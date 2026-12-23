@@ -5,6 +5,10 @@
   "psutil": "380bd2b59c67b0e1b04bbf3a90b11744f4f96644",
   "psutil_tree": "fbcdd8ac3304cde3e2b5f6c1d234d2a7149968c3",
   "builder": "termux/termux-docker@sha256:c14ffb703abf44f2d3bf7fdffdcc50df7d1454d09c705be190e0342a0b47f303",
+  "termux_libc": {
+    "path": "/data/data/com.termux/files/usr/opt/aosp/lib64/libc.so",
+    "sha256": "f9eacc7c6402ae1cca97e6e080340e12203bcd43cb44b054522239a7eed64fc4"
+  },
   "canary": {
     "Package": "hermes-agent",
     "Version": "0.23.6~canary.20261204T064749Z-1",

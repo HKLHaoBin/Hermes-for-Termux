@@ -60,3 +60,15 @@ class RecipeTests(unittest.TestCase):
             git('add','.')
             with self.assertRaises(ValueError):
                 recipe.clean_source(repo)
+
+    def test_libc_uses_exact_system_target_in_termux_docker(self):
+        from probe import mapped_bionic
+        target = '/data/data/com.termux/files/usr/opt/aosp/lib64/libc.so'
+        self.assertTrue(mapped_bionic([target], target))
+        for path in ('/system/lib64/libc.so', '/apex/com.android.runtime/lib64/bionic/libc.so'):
+            self.assertTrue(mapped_bionic([path], path))
+        for path in ('/tmp/libc.so', '/work/libc.so', '/system/fake/libc.so',
+                     target.replace('lib64', 'lib'), target+'.6'):
+            self.assertFalse(mapped_bionic([path], target), path)
+        self.assertFalse(mapped_bionic([target], '/system/lib64/libc.so'))
+        self.assertFalse(mapped_bionic(['/tmp/libc.so'], '/tmp/libc.so'))

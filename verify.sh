@@ -9,9 +9,13 @@ image=$(jq -er .builder pins.json)
 docker pull --platform linux/arm64 "$image"
 # This fresh container has no mount for the builder, its site, or the original package.
 run=(docker run --rm --platform linux/arm64 --user 1000:1000 --network none
-     -v "$PWD/.work/runtime:/isolated/work/hft test:ro" "$image" bash "/isolated/work/hft test/hermes-ft")
+     -e HERMES_HOME=/work/old-profile -e PYTHONHOME=/work/old-python -e PYTHONPATH=/work/old-site
+     -v "$PWD/.work/runtime:/isolated/work/hft test:ro" "$image" "/isolated/work/hft test/hermes-ft")
 "${run[@]}" --verify-runtime > out/imports.json
-jq -e '.platform == "android" and .arch == "aarch64" and (.installed | length == 75)' out/imports.json
+jq -e --slurpfile pins pins.json '
+    .platform == "android" and .arch == "aarch64" and (.installed | length == 75) and
+    (.modules | keys) == (.installed | keys) and .bionic == $pins[0].termux_libc and
+    .home == "/data/data/com.termux/files/home/.hermes-ft"' out/imports.json
 "${run[@]}" --version | tee out/version.txt
 grep -F '1.0.8' out/version.txt
 "${run[@]}" webapp --help > out/webapp-help.txt
