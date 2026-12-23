@@ -1,0 +1,17 @@
+#!/data/data/com.termux/files/usr/bin/sh
+set -eu
+root=$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd)
+export PREFIX=/data/data/com.termux/files/usr
+unset PYTHONHOME PYTHONPATH PYTHONUSERBASE PYTHONSTARTUP VIRTUAL_ENV HERMES_PROFILE HERMES_HOME HERMES_ROOT
+export HERMES_HOME="${HFT_HOME:-$HOME/.hermes-ft}"
+case "$HERMES_HOME" in /*) ;; *) echo 'HFT_HOME must be absolute' >&2; exit 2;; esac
+export HERMES_RUNTIME_DIR="$root/tools" HERMES_PYTHON_SRC_ROOT="$root/app"
+export HERMES_PYTHON="$root/tools/python$PREFIX/bin/python3.14" HERMES_SITE="$root/site"
+export HERMES_NODE="$root/tools/node$PREFIX/bin/node" HERMES_WEBAPP_DIST="$root/dist-webapp"
+export LD_LIBRARY_PATH="$root/tools/python$PREFIX/lib:$root/tools/node$PREFIX/lib:$root/tools/ffmpeg$PREFIX/lib:$root/runtime-libs/lib"
+export PATH="$root/tools/python$PREFIX/bin:$root/tools/node$PREFIX/bin:$root/tools/npm/bin:$root/tools/uv$PREFIX/bin:$root/tools/ffmpeg$PREFIX/bin:$root/tools/ripgrep:$PREFIX/bin:/system/bin"
+export PYTHONPATH="$root/app:$root/site" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
+if [ "${1-}" = --verify-runtime ]; then
+    exec "$HERMES_PYTHON" -P "$root/probe.py"
+fi
+exec "$HERMES_PYTHON" -P -c 'import sys; from hermes_cli.main import main; sys.argv[0]="hermes-ft"; sys.exit(main())' "$@"

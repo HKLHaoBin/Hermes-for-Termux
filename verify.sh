@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir out
+(cd .work && sha256sum -c SHA256SUMS && tar -xzf runtime.tar.gz && tar -xzf native.tar.gz)
+mv .work/web/{dist-webapp,webapp.json} .work/runtime/
+cmp pins.json .work/runtime/pins.json
+python3 verify_inputs.py
+image=$(jq -er .builder pins.json)
+docker pull --platform linux/arm64 "$image"
+# This fresh container has no mount for the builder, its site, or the original package.
+run=(docker run --rm --platform linux/arm64 --user 1000:1000 --network none
+     -v "$PWD/.work/runtime:/isolated/hft:ro" "$image" bash /isolated/hft/hermes-ft)
+"${run[@]}" --verify-runtime > out/imports.json
+jq -e '.platform == "android" and .arch == "aarch64" and (.installed | length == 75)' out/imports.json
+"${run[@]}" --version | tee out/version.txt
+grep -F '1.0.8' out/version.txt
+"${run[@]}" webapp --help > out/webapp-help.txt
+grep -F -- '--no-open' out/webapp-help.txt
+cp pins.json .work/runtime/webapp.json out/
+tar -C .work/runtime -czf out/hermes-ft-aarch64.tar.gz .
+(cd out && sha256sum *.tar.gz *.json *.txt > SHA256SUMS)
