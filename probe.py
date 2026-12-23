@@ -96,8 +96,10 @@ def main():
     libs = sorted({line.split(None, 5)[5] for line in Path('/proc/self/maps').read_text().splitlines() if '/' in line and '.so' in line})
     for mod in ('pydantic_core._pydantic_core', 'anydoc._anydoc', '_pillow_heif', 'psutil._psutil'):
         check(files[mod]['path'].endswith('.so') and files[mod]['path'] in libs, mod+' not mapped')
-    for name in ('libpython3.14.so', 'libheif.so'):
-        check(any(Path(lib).name.startswith(name) and Path(lib).is_relative_to(root) for lib in libs), name)
+    python_lib = root/'tools/python/data/data/com.termux/files/usr/lib'
+    for name in ('libpython3.14.so', 'libpython3.so'):
+        check([lib for lib in libs if Path(lib).name == name] == [str(python_lib/name)], name)
+    check(any(Path(lib).name.startswith('libheif.so') and Path(lib).is_relative_to(root) for lib in libs), 'libheif.so')
     libc = mapped_bionic(libs, str(Path('/system/lib64/libc.so').resolve()))
     if libc is None:
         raise RuntimeError('Bionic libc not mapped: ' + repr([s for s in libs if '/libc.' in s]))

@@ -64,6 +64,25 @@ class RecipeTests(unittest.TestCase):
                 self.assertFalse(link.readlink().is_absolute())
                 self.assertTrue(link.samefile(moved/base))
 
+    def test_launcher_abi3_search_path(self):
+        import os
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path) / 'moved root'
+            reporter = root/'venv/bin/python'
+            reporter.parent.mkdir(parents=True)
+            # Report what the launcher actually exports, without executing Android code.
+            reporter.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH"\n')
+            reporter.chmod(0o755)
+            (root/'hermes-ft').write_bytes((recipe.HERE/'hermes-ft').read_bytes())
+            lib = root/'tools/python/data/data/com.termux/files/usr/lib'
+            lib.mkdir(parents=True)
+            (lib/'libpython3.so').touch()
+            env = {**os.environ, 'LD_LIBRARY_PATH':'/work/old-lib'}
+            cmd = ['sh', '-c', 'pwd -P; exec sh ./hermes-ft --verify-runtime']
+            cwd, search = subprocess.check_output(cmd, env=env, cwd=root, text=True).splitlines()
+            self.assertEqual(search.split(':')[0], cwd+'/tools/python/data/data/com.termux/files/usr/lib')
+            self.assertNotIn('/work/old-lib', search)
+
     def test_donor_tools_are_under_packages(self):
         hashes = {n: 'a'*64 for n in ('python','uv','node','npm','ripgrep','ffmpeg')}
         lock = {n:{'artifacts':{'any' if n == 'npm' else 'linux-arm64-bionic':{'sha256':h}}}
