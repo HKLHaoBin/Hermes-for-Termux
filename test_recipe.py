@@ -25,6 +25,45 @@ class RecipeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recipe.allowed('tools/../bin/hermes')
 
+    def test_relocated_payload(self):
+        import json
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as path:
+            original = Path(path) / 'staging'
+            base = 'tools/python/data/data/com.termux/files/usr/bin/python3.14'
+            (original / base).parent.mkdir(parents=True)
+            (original / base).touch()
+            donor = original / recipe.SITE
+            info = donor / 'sample-1.dist-info'
+            info.mkdir(parents=True)
+            (info/'METADATA').write_text('Name: sample\nVersion: 1\n')
+            (info/'RECORD').write_text('sample.py,,\nold.pth,,\n')
+            (donor/'sample.py').write_text('value = 42\n')
+            (donor/'old.pth').write_text('/work/old-site\n')
+            (original/'venv/pyvenv.cfg').write_text('home = /work/old-python\n')
+            with patch.dict(recipe.P, dependencies={'sample':['1','1','reuse']}):
+                recipe.keep_unchanged(original)
+            moved = original.rename(Path(path) / 'moved root')
+            self.assertTrue((moved/'manifest.json').is_file(), 'missing sealed payload manifest')
+            manifest = json.loads((moved/'manifest.json').read_bytes())
+            self.assertEqual((manifest['repo'], manifest['store'], manifest['target']),
+                             ('app', 'tools', 'linux-arm64-bionic'))
+            self.assertEqual(manifest['runtime']['commands']['hermes'], 'hermes-ft')
+            self.assertEqual(manifest['runtime']['storePython'], base)
+            venv = moved / manifest['venv']
+            self.assertEqual(venv, moved/'venv')
+            site = venv/'lib/python3.14/site-packages'
+            self.assertEqual(site, moved/manifest['runtime']['sitePackages'])
+            self.assertEqual((site/'sample.py').read_text(), 'value = 42\n')
+            self.assertFalse((site/'old.pth').exists())
+            self.assertFalse((moved/'site').exists())
+            cfg = (venv/'pyvenv.cfg').read_text().splitlines()
+            self.assertEqual(set(cfg), {'version = 3.14.6', 'include-system-site-packages = false'})
+            for name in ('python', 'python3', 'python3.14'):
+                link = venv/'bin'/name
+                self.assertFalse(link.readlink().is_absolute())
+                self.assertTrue(link.samefile(moved/base))
+
     def test_donor_tools_are_under_packages(self):
         hashes = {n: 'a'*64 for n in ('python','uv','node','npm','ripgrep','ffmpeg')}
         lock = {n:{'artifacts':{'any' if n == 'npm' else 'linux-arm64-bionic':{'sha256':h}}}

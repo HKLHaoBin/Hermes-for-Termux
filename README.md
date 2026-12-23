@@ -14,6 +14,8 @@
 
 `pins.json` 中 dependencies 三列是旧版本、目标版本、输入。目标为上游 `uv.lock` 的核心 + `acp`，Android / aarch64 / CPython 3.14.6。52 个原安装依赖按 RECORD 留用，22 个差异项取锁定文件（其中三个源码包），另从锁定 Git 提交 `380bd2b59c67b0e1b04bbf3a90b11744f4f96644` 构建 psutil，不声称旧包 8.0.0 的来源已证。已安装文件从不冒充 wheel。
 
+构建时重新生成 `manifest.json` 和 `venv`。所有依赖都在 `venv/lib/python3.14/site-packages`；`venv/bin/python` 通过相对链接指向包内解释器，新建的 `pyvenv.cfg` 不引用旧安装目录。启动器默认使用 `$HOME/.hermes-ft`，可用绝对路径 `HFT_HOME` 指定独立目录。`HERMES_INSTALL_STATE_DIR` 固定在该目录下的 `install-state`，让上游 PM 只选随包环境，不读取原安装的选择记录，也不支持原地变更依赖。探针先调用上游 PM 并核对实际选择、解释器和导入目录，再验证模块；CLI 仍走未修改的上游启动逻辑。
+
 ## 在测试用 Termux 中复核
 
 从同一次成功的 Actions 下载 `verified-termux-v1.0.8`，解压外层 ZIP，在该目录执行。不要在 Android 共享存储内解包运行时；不要使用 `pkg install` 安装旧包。命令会创建全新的目录，仅使用相对本次运行时的路径。

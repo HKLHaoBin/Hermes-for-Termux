@@ -10,7 +10,7 @@ import platform
 import sys
 
 root = Path(__file__).resolve().parent
-site = root / 'site'
+site = root / 'venv/lib/python3.14/site-packages'
 pins = json.loads((root / 'pins.json').read_bytes())
 
 
@@ -39,6 +39,16 @@ def main():
     check(Path(sys.executable).resolve() == (root/'tools/python/data/data/com.termux/files/usr/bin/python3.14').resolve(), sys.executable)
     check(not Path('/work').exists() and not Path('/data/data/com.termux/files/usr/lib/hermes-agent').exists(), 'old installation still visible')
     check(all(Path(p).resolve().is_relative_to(root) for p in sys.path), sys.path)
+    from pm import environments as pm
+    app, venv = root/'app', root/'venv'
+    check(Path(sys.prefix) == venv and Path(sys.base_prefix).is_relative_to(root/'tools/python'), 'Python prefixes')
+    check(pm.payload_root(app) == root and pm.committed_venv(app) == venv, 'PM payload selection')
+    check(pm.project_python(app) == Path(sys.executable) and pm.site_packages(venv) == site, 'PM Python layout')
+    check(pm.install_state_dir(app) == Path(os.environ['HERMES_HOME'])/'install-state', 'PM state')
+    pm.activate_dependencies(app)
+    check(sys.path[:2] == [str(app), str(site)] and pm.running_from_selected_environment(app), 'PM activation')
+    check(all(Path(p).resolve().is_relative_to(root) for p in sys.path), sys.path)
+    print('PM selected', venv, 'base', sys.base_prefix, file=sys.stderr)
     installed = {}
     for dist in metadata.distributions(path=[str(site)]):
         key = re.sub(r'[-_.]+', '-', dist.name.lower())
@@ -98,6 +108,7 @@ def main():
     check(not any(s.startswith(('/data/data/com.termux/files/usr/lib/hermes-agent/', '/work/')) or 'libc.so.6' in s for s in libs), 'unexpected library')
     print(json.dumps({'upstream':pins['upstream'], 'python':sys.version, 'platform':sys.platform,
                       'arch':platform.machine(), 'executable':sys.executable, 'paths':sys.path, 'installed':installed,
+                      'venv':str(venv), 'base_prefix':sys.base_prefix, 'pm_state':str(pm.install_state_dir(app)),
                       'home':str(expected_home), 'modules':modules, 'imports':files, 'libraries':libs, 'bionic':bionic, 'libheif':heif, 'psutil_source':pins['psutil'],
                       'functional':['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS']}, indent=2))
 

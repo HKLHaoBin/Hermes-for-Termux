@@ -3,7 +3,7 @@ import json
 import os
 import zipfile
 from pathlib import PurePosixPath
-from recipe import HERE, P, WORK, canonical, require, sha
+from recipe import HERE, P, SITE, WORK, canonical, require, sha
 
 root = WORK / 'runtime'
 web = json.loads((root / 'webapp.json').read_bytes())
@@ -26,7 +26,7 @@ for wheel in sorted((WORK/'native').glob('*-android_24_arm64_v8a.whl')):
             require(not rel.is_absolute() and '..' not in rel.parts, member)
             raw = z.read(member)
             require(raw[:6] == b'\x7fELF\x02\x01' and int.from_bytes(raw[18:20], 'little') == 183
-                    and b'libc.so.6\x00' not in raw and (root/'site'/rel).read_bytes() == raw, member)
+                    and b'libc.so.6\x00' not in raw and (root/SITE/rel).read_bytes() == raw, member)
             images[member] = sha(raw)
     require(images, wheel.name)
     receipt['wheels'][key] = {'wheel':wheel.name, 'sha256':sha(wheel.read_bytes()), 'images':images}

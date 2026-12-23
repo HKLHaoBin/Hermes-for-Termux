@@ -44,9 +44,11 @@ done
 native=(native/*-android_24_arm64_v8a.whl)
 [[ ${#native[@]} == 4 ]]
 sha256sum "${native[@]}"
+site=/work/runtime/venv/lib/python3.14/site-packages
+[[ -d $site ]]
 "$PY" -m pip --isolated install --no-index --no-deps --no-compile --disable-pip-version-check \
     --only-binary=:all: --platform android_24_arm64_v8a --ignore-installed \
-    --target /work/runtime/site "${native[@]}" wheels/*.whl
+    --target "$site" "${native[@]}" wheels/*.whl
 # Console scripts generated in the builder have absolute shebangs. The isolated
 # runtime uses only its own relative launcher, never these build-time shims.
-rm -rf /work/runtime/site/bin
+rm -rf "$site/bin"

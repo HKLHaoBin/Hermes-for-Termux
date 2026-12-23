@@ -204,6 +204,24 @@ def keep_unchanged(root):
                 shutil.copy2(src, out)
     require(observed == {k:v[0] for k,v in P['dependencies'].items() if v[0]}, 'donor inventory')
     shutil.rmtree(root / 'venv')
+    # PM recognizes a packaged environment via the payload manifest. Rebuild
+    # its layout from the retained files, not the donor's launchers or config.
+    venv = root / 'venv'
+    source.parent.mkdir(parents=True)
+    dest.rename(source)
+    python = 'tools/python/data/data/com.termux/files/usr/bin/python3.14'
+    require((root/python).is_file(), 'missing packaged Python')
+    (venv/'bin').mkdir()
+    (venv/'bin/python').symlink_to(Path('../..') / python)
+    for name in ('python3', 'python3.14'):
+        (venv/'bin'/name).symlink_to('python')
+    # CPython 3.14 follows the executable symlink when home is omitted.
+    (venv/'pyvenv.cfg').write_text('version = 3.14.6\ninclude-system-site-packages = false\n')
+    manifest = {'schema':1, 'target':'linux-arm64-bionic', 'repo':'app', 'venv':'venv',
+                'store':'tools', 'launchers':['hermes'], 'runtime':{
+                    'repoDir':'app', 'toolsDir':'tools', 'storePython':python,
+                    'sitePackages':SITE.rstrip('/'), 'commands':{'hermes':'hermes-ft'}}}
+    (root/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     print('reused installed distributions:', sum(v[2]=='reuse' for v in P['dependencies'].values()))
 
 
