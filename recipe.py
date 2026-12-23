@@ -129,12 +129,16 @@ def unpack(raw, root):
     require(json.loads(meta['manifest.json'])['target'] == 'linux-arm64-bionic', 'donor target')
     require(sha(meta['app/pm/termux_runtime_libs.json']) == P['inputs']['pm/termux_runtime_libs.json'], 'runtime lib lock')
     packages = json.loads((SOURCE / 'pm/lock.json').read_bytes())['packages']
-    facts = json.loads((root / 'tools/facts.json').read_bytes())
+    check_tools(json.loads((root / 'tools/facts.json').read_bytes()), packages)
+    print('donor', P['old_commit'], sha(raw), sorted(packages))
+
+
+def check_tools(document, packages):
+    facts = document['packages']
     require(set(facts) == {'python', 'uv', 'node', 'npm', 'ffmpeg', 'ripgrep'}, 'donor tools')
     for name, tool in facts.items():
         art = packages[name]['artifacts']['any' if name == 'npm' else 'linux-arm64-bionic']
         require(tool['artifacts'] == [art['sha256']], 'tool mismatch: '+name)
-    print('donor', P['old_commit'], sha(raw), sorted(facts))
 
 
 def keep_unchanged(root):

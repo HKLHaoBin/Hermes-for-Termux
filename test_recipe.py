@@ -22,3 +22,13 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(recipe.allowed('runtime-libs/lib/libheif.so'), 'runtime-libs/lib/libheif.so')
         with self.assertRaises(ValueError):
             recipe.allowed('tools/../bin/hermes')
+
+    def test_donor_tools_are_under_packages(self):
+        hashes = {n: 'a'*64 for n in ('python','uv','node','npm','ripgrep','ffmpeg')}
+        lock = {n:{'artifacts':{'any' if n == 'npm' else 'linux-arm64-bionic':{'sha256':h}}}
+                for n,h in hashes.items()}
+        wrapped = {'packages': {n:{'artifacts':[h]} for n,h in hashes.items()}, 'schema':1}
+        recipe.check_tools(wrapped, lock)
+        wrapped['packages']['node']['artifacts'] = ['b'*64]
+        with self.assertRaises(ValueError):
+            recipe.check_tools(wrapped, lock)
