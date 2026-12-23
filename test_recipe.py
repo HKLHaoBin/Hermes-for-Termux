@@ -1,4 +1,6 @@
 import unittest
+import subprocess
+import tempfile
 from pathlib import Path
 import recipe
 
@@ -32,3 +34,29 @@ class RecipeTests(unittest.TestCase):
         wrapped['packages']['node']['artifacts'] = ['b'*64]
         with self.assertRaises(ValueError):
             recipe.check_tools(wrapped, lock)
+
+    def test_requires_exact_published_snapshot(self):
+        trust = Path(__file__).parent / 'trust'
+        with self.assertRaises(ValueError):
+            recipe.index_entry((trust/'InRelease').read_bytes()+b'changed', (trust/'Packages').read_bytes())
+
+    def test_dirty_source_rejected_including_index_and_ignored(self):
+        with tempfile.TemporaryDirectory() as path:
+            repo = Path(path)
+            def git(*args):
+                subprocess.run(['git','-C',repo,*args], check=True, capture_output=True)
+            git('init','-q')
+            (repo/'.gitignore').write_text('ignored\n')
+            git('add','.')
+            git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','seed')
+            recipe.clean_source(repo)
+            (repo/'ignored').write_text('extra')
+            with self.assertRaises(ValueError):
+                recipe.clean_source(repo)
+            (repo/'ignored').unlink()
+            (repo/'.gitignore').write_text('new\n')
+            with self.assertRaises(ValueError):
+                recipe.clean_source(repo)
+            git('add','.')
+            with self.assertRaises(ValueError):
+                recipe.clean_source(repo)

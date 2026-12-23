@@ -9,7 +9,7 @@ image=$(jq -er .builder pins.json)
 docker pull --platform linux/arm64 "$image"
 # This fresh container has no mount for the builder, its site, or the original package.
 run=(docker run --rm --platform linux/arm64 --user 1000:1000 --network none
-     -v "$PWD/.work/runtime:/isolated/hft:ro" "$image" bash /isolated/hft/hermes-ft)
+     -v "$PWD/.work/runtime:/isolated/work/hft test:ro" "$image" bash "/isolated/work/hft test/hermes-ft")
 "${run[@]}" --verify-runtime > out/imports.json
 jq -e '.platform == "android" and .arch == "aarch64" and (.installed | length == 75)' out/imports.json
 "${run[@]}" --version | tee out/version.txt

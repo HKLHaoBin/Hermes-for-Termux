@@ -63,13 +63,13 @@ check(hermes_cli.__version__ == pins['tag'][1:], hermes_cli.__version__)
 stamp = json.loads((root/'app/install-stamp.json').read_bytes())
 check(stamp['commit'] == pins['upstream'] == json.loads((root/'webapp.json').read_bytes())['upstream'], 'mixed commits')
 check(webapp_dist_dir(root/'app') == root/'dist-webapp' and (root/'dist-webapp/index.html').stat().st_size, 'Webapp')
-libs = sorted({line.split()[-1] for line in Path('/proc/self/maps').read_text().splitlines() if '/' in line and '.so' in line})
+libs = sorted({line.split(None, 5)[5] for line in Path('/proc/self/maps').read_text().splitlines() if '/' in line and '.so' in line})
 for mod in ('pydantic_core._pydantic_core', 'anydoc._anydoc', '_pillow_heif', 'psutil._psutil'):
     check(files[mod]['path'].endswith('.so') and files[mod]['path'] in libs, mod+' not mapped')
 for name in ('libpython3.14.so', 'libheif.so'):
     check(any(Path(lib).name.startswith(name) and Path(lib).is_relative_to(root) for lib in libs), name)
 check(any(s.endswith('/libc.so') and (s.startswith('/system/') or s.startswith('/apex/')) for s in libs), 'Bionic libc not mapped')
-check(not any('/lib/hermes-agent/' in s or '/work/' in s or 'libc.so.6' in s for s in libs), 'unexpected library')
+check(not any(s.startswith(('/data/data/com.termux/files/usr/lib/hermes-agent/', '/work/')) or 'libc.so.6' in s for s in libs), 'unexpected library')
 print(json.dumps({'upstream':pins['upstream'], 'python':sys.version, 'platform':sys.platform,
                   'arch':platform.machine(), 'executable':sys.executable, 'paths':sys.path, 'installed':installed,
                   'imports':files, 'libraries':libs, 'libheif':heif, 'psutil_source':pins['psutil'],

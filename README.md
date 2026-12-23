@@ -6,9 +6,9 @@
 
 `.github/workflows/m0.yml` 在实现分支及 main 推送时运行，进入默认分支后可手动触发。只需要 `contents: read`。固定的 Action 使用完整提交，checkout 不保留凭据，不用发布密钥。上游源码仅在 runner 检出。
 
-- **bionic**：原生 ARM64 runner，先在宿主验证 Git 树、锁、签名索引及原包，再用上游锁定的 Termux Docker 镜像内的 Rust / Clang / maturin 和包内 Python 3.14.6 编译。不用 glibc wheel；仅在 Android 内对本次本机生成的 `linux_aarch64` 标签调用上游 retag 工具。编译工具来自构建时的 Termux 签名仓库，不承诺工具链字节可重复。
+- **bionic**：原生 ARM64 runner，先在宿主验证 Git 树、锁、签名索引及原包，再用上游锁定的 Termux Docker 镜像内的 Rust / Clang / maturin 和包内 Python 3.14.6 编译。不用 glibc wheel；仅在 Android 内对本次本机生成的 `linux_aarch64` 标签调用上游 retag 工具。编译工具来自构建时的 Termux 签名仓库，不承诺工具链字节可重复。AnyDoc 的 Python 源码包移除了 Node/WASM 工作区，锁仍含相关条目；按 Cargo 实际解析结果移除 23 个不再使用的条目和 5 个可选依赖边，锁的前后摘要均固定，保留的 168 项不升级版本或更换来源，仍用 `--locked` 编译。
 - **webapp**：Linux x64，按 `pm/lock.json` 校验 Node 与 pnpm，调用 `node apps/desktop/scripts/build-webapp.mjs` 冻结安装、构建，保存 `dist-webapp` 与逐文件清单。不是 Dashboard。
-- **verify**：在另一台 ARM64 runner 上核对原生 wheel 和落盘 `.so` 一致性及前端文件摘要；全新、离线、无开发目录的 Termux 容器只读挂载 `/isolated/hft`，核对解释器、模块来源、Bionic 映射、动态库、依赖和功能，试跑 `--version`、`webapp --help`。只看 `verified-termux-v1.0.8` 作为验证完成的组合产物。
+- **verify**：在另一台 ARM64 runner 上核对原生 wheel 和落盘 `.so` 一致性及前端文件摘要；全新、离线、无开发目录的 Termux 容器只读挂载 `/isolated/work/hft test`，核对解释器、模块来源、Bionic 映射、动态库、依赖和功能，试跑 `--version`、`webapp --help`。只看 `verified-termux-v1.0.8` 作为验证完成的组合产物。
 
 `trust/` 为官方 canary 的公钥和签名快照（2026-12-04），用于索引滚动后的离线验证。公钥主指纹以官方 Termux 指南为锚。原包取自 `https://hermes-assets.nousresearch.com/releases/termux/canary/` 加签名字段 Filename；取不到或任何校验失败时停止，不换用 latest。只提取工具、运行库、旧 site 的 RECORD 所有文件，不执行安装脚本。旧 `bin`、`app`、`.pth`、`pyvenv.cfg`、绝对 venv 链接均不进入最终运行时。
 

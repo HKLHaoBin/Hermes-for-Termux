@@ -34,6 +34,7 @@ def sha(data):
 
 
 def index_entry(signed, index):
+    require(sha(signed) == '6e29db26e57f259f8def708d036a57e3241a4eb4c5b287f35d9b523d111ad5f0', 'wrong InRelease snapshot')
     rows = [s.split() for s in signed.decode().split('SHA256:\n', 1)[1].split('SHA512:', 1)[0].splitlines()]
     require([sha(index), str(len(index)), 'main/binary-aarch64/Packages'] in rows, 'index not signed')
     require(b'\n\n' not in index.strip(), 'ambiguous index')
@@ -43,16 +44,17 @@ def index_entry(signed, index):
 
 
 def authenticate():
+    snapshot = (TRUST / 'InRelease').read_bytes()
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
         key = Path(tmp) / 'pub.gpg'
         subprocess.run(['gpg', '--batch', '--homedir', tmp, '--dearmor', '-o', str(key),
                         str(TRUST / 'key.asc')], check=True)
         status = subprocess.check_output(['gpgv', '--homedir', '.', '--keyring', './pub.gpg',
-                                          '--status-fd=1', str(TRUST / 'InRelease')], cwd=tmp, text=True)
+                                          '--status-fd=1', '-'], cwd=tmp, input=snapshot).decode('utf-8')
         require([s.split()[2] for s in status.splitlines() if s.startswith('[GNUPG:] VALIDSIG ')]
                 == [P['fingerprint']], 'wrong release signer')
     print('VALIDSIG', P['fingerprint'])
-    return index_entry((TRUST / 'InRelease').read_bytes(), (TRUST / 'Packages').read_bytes())
+    return index_entry(snapshot, (TRUST / 'Packages').read_bytes())
 
 
 def fetch(url, digest, size=None):
@@ -66,7 +68,13 @@ def git_id(path, rev):
     return subprocess.check_output(['git', '-C', path, 'rev-parse', '--verify', rev], text=True).strip()
 
 
+def clean_source(path):
+    require(not subprocess.check_output(['git', '-C', path, 'status', '--porcelain',
+                                         '--untracked-files=all', '--ignored=matching']), 'dirty source checkout')
+
+
 def checkout():
+    clean_source(SOURCE)
     require(git_id(SOURCE, 'HEAD') == git_id(SOURCE, P['tag']+'^{commit}') == P['upstream']
             and git_id(SOURCE, 'HEAD^{tree}') == P['tree'], 'upstream mismatch')
     for name, digest in P['inputs'].items():
@@ -94,6 +102,31 @@ def selected(lock):
             require(len(matches) == 1, 'unlocked input: '+name)
             files.append(matches[0])
     return files
+
+
+def anydoc_python_lock(raw):
+    # The published Python sdist omits the Node/WASM workspace members, but
+    # includes their lock entries. Reproduce Cargo's pruning, not a re-resolve.
+    require(sha(raw) == '1994680217dc5faa63b5c5465abb66b1a68133cd0cc3ba94a1350d526f71ec04', 'unexpected AnyDoc Cargo.lock')
+    omitted = set((
+        'anydoc-node anydoc-wasm convert_case ctor futures futures-channel futures-executor '
+        'futures-io futures-macro futures-sink libloading napi napi-build napi-derive '
+        'napi-derive-backend napi-sys nohash-hasher rustc-hash semver serde '
+        'serde-wasm-bindgen serde_bytes unicode-segmentation '
+    ).split())
+    header, *blocks = raw.decode().split('[[package]]\n')
+    output = [header]
+    for block in blocks:
+        row = tomllib.loads(block)
+        if row['name'] in omitted:
+            continue
+        if row['name'] == 'futures-util':
+            for edge in ('futures-channel','futures-io','futures-macro','futures-sink','memchr'):
+                block = block.replace(f' "{edge}",\n', '')
+        output += ['[[package]]\n', block]
+    result = ''.join(output).encode()
+    require(sha(result) == '1096bcd99759ba30ef082fa807529d10000e9c113e6d7c2995ac1f00b55c83ac', 'AnyDoc Python workspace lock mismatch')
+    return result
 
 
 def allowed(name):
@@ -180,6 +213,7 @@ def prepare():
     root.mkdir()
     unpack(fetch(BASE+entry['Filename'], entry['SHA256'], entry['Size']), root)
     keep_unchanged(root)
+    clean_source(WORK / 'psutil')
     require(git_id(WORK / 'psutil', 'HEAD') == P['psutil'] and
             git_id(WORK / 'psutil', 'HEAD^{tree}') == P['psutil_tree'], 'psutil checkout')
     lock = tomllib.loads((SOURCE / 'uv.lock').read_text())
@@ -201,6 +235,9 @@ def prepare():
                 tar.extractall(WORK / 'sources', filter='data')
     subprocess.run(['git', '-C', WORK/'psutil', 'checkout-index', '--all',
                     '--prefix='+str(WORK/'sources/psutil')+'/'], check=True)
+    cargo = WORK/'sources/firecrawl_anydoc-0.2.5/Cargo.lock'
+    cargo.write_bytes(anydoc_python_lock(cargo.read_bytes()))
+    print('AnyDoc Python lock:', sha(cargo.read_bytes()))
     shutil.copy2(SOURCE / 'scripts/termux/retag_wheel.py', WORK)
     shutil.copy2(HERE / 'pins.json', WORK)
     shutil.copy2(HERE / 'pins.json', root)
