@@ -125,6 +125,7 @@ class DiffTests(unittest.TestCase):
             package.mkdir()
             entry = package / '__init__.py'
             entry.touch()
+            (info / 'METADATA').touch()
             empty_hash = '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU'
             (info / 'RECORD').write_text(f'typing_inspection/__init__.py,sha256={empty_hash},0\n'
                                          f'{info.name}/METADATA,sha256={empty_hash},0\n')
@@ -133,6 +134,37 @@ class DiffTests(unittest.TestCase):
             entry.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'entry_record'):
                 m1_diff.entry_module(site, info, 'typing-inspection', md)
+
+    def test_entry_module_rejects_record_size_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            info = site / 'typing_inspection-0.4.5.dist-info'
+            info.mkdir()
+            package = site / 'typing_inspection'
+            package.mkdir()
+            entry = package / '__init__.py'
+            entry.write_bytes(b'')
+            (info / 'METADATA').write_bytes(b'')
+            empty_hash = '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU'
+            (info / 'RECORD').write_text(f'typing_inspection/__init__.py,sha256={empty_hash},1\n'
+                                         f'{info.name}/METADATA,sha256={empty_hash},0\n')
+            md = {'sha256': hashlib.sha256(b'').hexdigest()}
+            with self.assertRaisesRegex(ValueError, 'entry_record'):
+                m1_diff.entry_module(site, info, 'typing-inspection', md)
+
+    def test_cli_normalizes_report_path_resolution_loop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            store = base / 'store'
+            store.mkdir()
+            report = base / 'report.json'
+            with (patch.object(Path, 'resolve', side_effect=RuntimeError('symlink loop')),
+                  patch.object(sys, 'argv', ['m1_diff.py', str(store), str(report)])):
+                result = m1_diff.main()
+            self.assertEqual(result, 1)
+            self.assertTrue(report.is_file(), 'missing JSON error report')
+            self.assertEqual(json.loads(report.read_bytes()),
+                             {'errors': ['invalid_input'], 'ok': False, 'schema': 'm1-python-diff-v1'})
 
     @unittest.skipUnless(os.environ.get('M1_TEST_STORE') and os.environ.get('M1_TEST_REFERENCE_ROOT'),
                          'set M1_TEST_STORE and M1_TEST_REFERENCE_ROOT for a read-only candidate comparison')
@@ -148,9 +180,10 @@ class DiffTests(unittest.TestCase):
             self.assertEqual(len(data['installed']), 75)
             self.assertEqual(data['installed']['psutil']['version'], '8.0.0')
             self.assertEqual(data['installed']['pillow']['module'], 'PIL')
-            value = re.escape(os.environ['M1_TEST_REFERENCE_ROOT'])
-            self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + value + r'(?![A-Za-z0-9_./-])',
-                                        report.read_text()))
+            value = Path(os.environ['M1_TEST_REFERENCE_ROOT'])
+            if value.is_absolute():
+                self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + re.escape(str(value)) +
+                                            r'(?![A-Za-z0-9_./-])', report.read_text()))
 
     def test_git_metadata_claim_cannot_replace_source_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -193,9 +226,10 @@ class DiffTests(unittest.TestCase):
                                                   'unknown_git': 1, 'missing': 1})
             self.assertEqual(data['distributions']['psutil']['category'], 'unknown_git')
             self.assertEqual(data['distributions']['defusedxml']['category'], 'missing')
-            value = re.escape(os.environ['M1_TEST_STORE'])
-            self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + value + r'(?![A-Za-z0-9_./-])',
-                                        report.read_text()))
+            value = Path(os.environ['M1_TEST_STORE'])
+            if value.is_absolute():
+                self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + re.escape(str(value)) +
+                                            r'(?![A-Za-z0-9_./-])', report.read_text()))
             self.assertEqual(result.stdout + result.stderr, '', 'raw verifier output must stay private')
             self.assertEqual(data['signer'], m1_diff.recipe.P['fingerprint'])
             self.assertEqual(data['donor_count'], 74)

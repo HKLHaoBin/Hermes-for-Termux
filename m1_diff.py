@@ -371,7 +371,10 @@ def entry_module(site, info, name, md):
     # typing_inspection's genuine __init__.py is empty, but still has a RECORD digest.
     for path, digest in ((entry, sha(local(site / entry, minimum=0))), (info.name + '/METADATA', md['sha256'])):
         expected = 'sha256=' + base64.urlsafe_b64encode(bytes.fromhex(digest)).decode().rstrip('=')
-        check([r[1] for r in records if r[0] == path] == [expected], 'entry_record:' + name)
+        actual = site / path
+        local(actual, minimum=0)
+        check([r[1:3] for r in records if r[0] == path] ==
+              [[expected, str(actual.stat().st_size)]], 'entry_record:' + name)
     return module
 
 
@@ -443,11 +446,11 @@ def main():
     parser.add_argument('--root', type=Path)
     args = parser.parse_args()
     target = args.report
-    if target.is_symlink() or any(target.resolve().is_relative_to(p.resolve())
-                                  for p in (args.store, args.root) if p is not None):
-        parser.error('choose a report outside the inputs and runtime')
     result = {'schema': 'm1-python-diff-v1', 'ok': False, 'errors': []}
     try:
+        if target.is_symlink() or any(target.resolve().is_relative_to(p.resolve())
+                                      for p in (args.store, args.root) if p is not None):
+            parser.error('choose a report outside the inputs and runtime')
         result.update(analyze(args.store, args.root))
         result['ok'] = not result['errors']
     except Mismatch as e:
