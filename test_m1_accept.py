@@ -1,4 +1,5 @@
 """Local contract tests. Never start a Gateway, access a profile or call a model."""
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -13,6 +14,44 @@ import m1_accept as accept
 
 
 HERE = Path(__file__).resolve().parent
+ROUTES = ('foreground', 'background', 'pty', 'execute_code')
+
+
+def python_reports(*, external=True):
+    """Serialized child-probe fixtures shared with the host CI command tests."""
+    base = 'tools/python/data/data/com.termux/files/usr/'
+    std = base+'lib/python3.14/'
+    dyn = std+'lib-dynload/'
+    inside = {'ssl': std+'ssl.py', 'sqlite3': std+'sqlite3/__init__.py',
+              'array': dyn+'array.cpython-314.so', '_sqlite3': dyn+'_sqlite3.so',
+              '_ssl': dyn+'_ssl.cpython-314-aarch64-linux-android.so',
+              'anydoc._anydoc': 'venv/lib/python3.14/site-packages/anydoc/_anydoc.abi3.so'}
+    outside = {'ssl': 'lib/python3.13/ssl.py', 'sqlite3': 'lib/python3.13/sqlite3/__init__.py',
+               'array': 'built-in', '_sqlite3': 'lib/python3.13/lib-dynload/_sqlite3.cpython-313.so',
+               '_ssl': 'lib/python3.13/lib-dynload/_ssl.so'}
+    internal = dict(version='3.14.6', python=['libpython3.14.so', 'libpython3.so'],
+                    imports=['array', 'ssl', 'sqlite3', 'anydoc'])
+    host = (dict(status='verified', version='3.13.5', python=['libpython3.13.so'],
+                 imports=['array', 'ssl', 'sqlite3']) if external else {'status':'not-installed'})
+    shared = ['runtime-libs/lib/libssl.so.3', 'runtime-libs/lib/libcrypto.so.3',
+              'runtime-libs/lib/libsqlite3.so', base+'lib/libpython3.14.so', base+'lib/libpython3.so']
+    system = ['lib/libssl.so.3.1', 'lib/libcrypto.so.3', 'lib/libsqlite3.so', 'lib/libpython3.13.so']
+    paths = dict(upstream='a6a705983d77be85fa50121eb5f7768f4f6c321d', complete=external)
+    for route in ROUTES:
+        extra = {}
+        if route in ('background', 'pty'):
+            extra = dict(process_status=['running', 'exited'])
+        if route == 'execute_code':
+            extra = dict(cell_status='success', kernel_ended=True)
+
+        def proof(control, exe, modules, libs):
+            mapped = sorted(libs + [p for p in modules.values() if p.endswith('.so')])
+            return deepcopy(dict(control, exe=exe, modules=modules, libraries=mapped, isatty=route == 'pty',
+                                 exit_code=0, challenge_verified=True, child_verified=True, status='verified', **extra))
+
+        paths[route] = dict(internal=proof(internal, base+'bin/python3.14', inside, shared),
+                            external_python=proof(host, 'bin/python3.13', outside, system) if external else host.copy())
+    return dict(internal=internal, external_python=host, tool_paths=paths)
 
 
 class Acceptance(unittest.TestCase):
@@ -28,7 +67,7 @@ class Acceptance(unittest.TestCase):
     def test_refuse_non_termux_before_touching_paths(self):
         env = {'SYSTEMROOT': os.environ.get('SYSTEMROOT', ''), 'HOME': 'private-value'}
         for phase in ('offline', 'online'):
-            result = subprocess.run([sys.executable, '-IB', HERE/'m1_accept.py', phase,
+            result = subprocess.run([sys.executable, '-IBS', HERE/'m1_accept.py', phase,
                                      self.root, self.home, self.out], env=env, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, b'')
@@ -178,8 +217,7 @@ class Acceptance(unittest.TestCase):
         private = [node+'lib/'+name for name in libs]
         children = dict(node=sorted(private), node_version='v26.15.1', external_shell='verified',
                         ffmpeg=['runtime-libs/lib/libz.so.1',ff+'libavcodec.so.62',ff+'libavformat.so.62'],
-                        internal=dict(version='3.14.6', python=python, imports=['array','ssl','sqlite3','anydoc']),
-                        external_python={'status':'not-installed'}, gateway='module-help', tools=['rg','uv','ffprobe'])
+                        gateway='module-help', tools=['rg','uv','ffprobe'], **python_reports())
         offline = dict(ok=True, mode='offline', node='v26.15.1', platform='android', arch='arm64',
                        openssl='4.1.1', icu='79.1', npm='12.2.2', npx='12.2.2',
                        npm_execpath='tools/npm/lib/node_modules/npm/bin/npm-cli.js',
@@ -219,6 +257,11 @@ class Acceptance(unittest.TestCase):
             report = accept.probes(paths, 'offline', lambda: None)
             self.assertNotIn('omit-me', str(report))
             self.assertNotIn(str(self.home), str(report))
+            self.assertEqual(report.get('tool_paths'), {
+                'routes':['foreground', 'background', 'pty', 'execute_code'],
+                'complete':True, 'internal':'verified', 'external_python':'verified'})
+            self.assertIs(report['tool_paths']['complete'], True)
+            self.assertNotIn('libpython', str(report))
             self.assertEqual(seen, [['--verify-runtime'], ['--verify-children'], ['--version'],
                                     [self.root/'node_probe.cjs', 'offline']])
             accept.probes(paths, 'online', lambda: None)
@@ -311,6 +354,156 @@ class Acceptance(unittest.TestCase):
             'ffmpeg-z-name':dict(child, ffmpeg=[ff[0]+'.other.so',*ff[1:]]),
         })
 
+    def test_device_requires_exact_tool_matrix_and_both_interpreters(self):
+        reports = self.probe_reports()
+        child = reports['--verify-children']
+        matrix = child['tool_paths']
+        absent = python_reports(external=False)
+        bad = {'not-installed':dict(child, **absent), 'unexpected-top-level':dict(child, pid=123),
+               'extra-control':dict(child, internal=dict(child['internal'], status='verified')),
+               'no-external-control':dict(child, external_python=absent['external_python'])}
+        for key in matrix:
+            bad['missing-'+key] = dict(child, tool_paths={k:v for k,v in matrix.items() if k != key})
+        for field, value in [('upstream', 'f'*40), ('complete', 1), ('complete', False), ('other', {}),
+                             ('foreground', []), ('execute_code', None)]:
+            bad[f'{field}-{value}'] = dict(child, tool_paths=dict(matrix, **{field:value}))
+        for route in ROUTES:
+            pair = matrix[route]
+            for label, wrong in [('internal-only', {'internal':pair['internal']}),
+                                 ('external-only', {'external_python':pair['external_python']}),
+                                 ('third', dict(pair, other={})), ('absent', absent['tool_paths'][route])]:
+                bad[route+'-'+label] = dict(child, tool_paths=dict(matrix, **{route:wrong}))
+        self.reject_reports(reports, '--verify-children', bad)
+
+    def test_each_tool_requires_typed_child_completion_and_its_own_lifecycle(self):
+        reports = self.probe_reports()
+        child = reports['--verify-children']
+        matrix = child['tool_paths']
+        for route in ROUTES:
+            for role, proof in matrix[route].items():
+                changes = [('status', 'success'), ('challenge_verified', 1), ('child_verified', 1),
+                           ('challenge_verified', False), ('child_verified', False), ('exit_code', True),
+                           ('exit_code', False), ('exit_code', 0.0), ('exit_code', 1), ('exit_code', '0'),
+                           ('isatty', int(proof['isatty'])), ('isatty', not proof['isatty']),
+                           ('version', '3.14.5'), ('imports', proof['imports'][::-1]), ('python', []),
+                           ('session_id', 'omit-me'), ('pty_fallback', False), ('error', None)]
+                if route in ('background', 'pty'):
+                    changes += [('process_status', ['running']), ('process_status', ['exited', 'running']),
+                                ('process_status', ['running', 'failed'])]
+                else:
+                    changes.append(('process_status', ['running', 'exited']))
+                if route == 'execute_code':
+                    changes += [('cell_status', 'error'), ('kernel_ended', False), ('kernel_ended', 1)]
+                else:
+                    changes.append(('kernel_ended', True))
+                wrong = {f'{k}-{v}':dict(proof, **{k:v}) for k,v in changes}
+                wrong.update({'missing-'+k:{a:b for a,b in proof.items() if a != k} for k in proof})
+                bad = {}
+                for case, item in wrong.items():
+                    pair = dict(matrix[route], **{role:item})
+                    bad[case] = dict(child, tool_paths=dict(matrix, **{route:pair}))
+                with self.subTest(route=route, role=role):
+                    self.reject_reports(reports, '--verify-children', bad)
+
+    def test_matching_routes_still_need_real_origins_and_unique_providers(self):
+        reports = self.probe_reports()
+        child = reports['--verify-children']
+        for role, proof in child['tool_paths']['foreground'].items():
+            # Corrupt every route together so equality alone is insufficient.
+            def replace(**fields):
+                wrong = deepcopy(child)
+                for key in ('version', 'python', 'imports'):
+                    if key in fields:
+                        wrong[role][key] = fields[key]
+                for route in ROUTES:
+                    wrong['tool_paths'][route][role].update(fields)
+                return wrong
+
+            mods, libs = proof['modules'], proof['libraries']
+            def remap(old, new):
+                return sorted(new if p == old else p for p in libs)
+
+            bad = {'absolute':replace(exe='/'+proof['exe']), 'venv':replace(exe='venv/bin/python'),
+                   'wrong-exe':replace(exe='bin/python3.12'), 'exe-type':replace(exe=True),
+                   'bad-modules':replace(modules=[]), 'extra-module':replace(modules=dict(mods, other='built-in')),
+                   'mixed-type':replace(libraries=[*libs, {}]), 'duplicate':replace(libraries=sorted(libs+libs[:1])),
+                   'unordered':replace(libraries=libs[::-1]), 'unknown':replace(libraries=sorted(libs+['lib/other.so'])),
+                   'bad-version':replace(version=proof['version']+'rc1'), 'imports-order':replace(imports=proof['imports'][::-1])}
+            for path in libs:
+                bad['missing-'+path] = replace(libraries=[p for p in libs if p != path])
+            for name, path in mods.items():
+                bad['missing-'+name] = replace(modules={k:v for k,v in mods.items() if k != name})
+                bad['type-'+name] = replace(modules=dict(mods, **{name:None}))
+                for prefix in ('/', './', 'lib/../', 'tools/node/'):
+                    bad[prefix+name] = replace(modules=dict(mods, **{name:prefix+path}),
+                                               libraries=remap(path, prefix+path))
+            for suffix in ('.cpython-999.so', '.abi3.so', '.so.1', '.so\n', '.cpython-x/alias.so'):
+                path = mods['_ssl'].split('_ssl.')[0]+'_ssl'+suffix
+                bad[suffix] = replace(modules=dict(mods, _ssl=path), libraries=remap(mods['_ssl'], path))
+            bad['builtin-ssl'] = replace(modules=dict(mods, _ssl='built-in'),
+                                         libraries=[p for p in libs if p != mods['_ssl']])
+            if role == 'internal':
+                bad['array-still-mapped'] = replace(modules=dict(mods, array='built-in'))
+                bad['unordered-python'] = replace(python=proof['python'][::-1])
+                bad['ssl-provider'] = replace(libraries=remap('runtime-libs/lib/libssl.so.3', 'lib/libssl.so.3'))
+            else:
+                for name in ('libssl.so.3.1', 'libcrypto.so.3', 'libsqlite3.so'):
+                    bad['provider-'+name] = replace(libraries=sorted(libs+['lib/'+name+'.1']))
+                    bad['suffix-'+name] = replace(libraries=remap('lib/'+name, 'lib/'+name+'.bad'))
+                for names in (['libpython3.so'], ['libpython3.14.so'], ['libpython3.13.so.bad'],
+                              ['libpython3.13.so', 'libpython3.13.so.1'],
+                              ['libpython3.13.so', 'libpython3.so', 'libpython3.so.1']):
+                    bad[str(names)] = replace(python=names, libraries=sorted(
+                        [p for p in libs if p != 'lib/libpython3.13.so']+['lib/'+p for p in names]))
+            with self.subTest(role=role):
+                self.reject_reports(reports, '--verify-children', bad)
+
+    def test_valid_provider_variants_must_match_controls_and_all_four_routes(self):
+        reports = self.probe_reports()
+        child = reports['--verify-children']
+        variant = deepcopy(child)
+        names = ['libpython3.13.so.1.0', 'libpython3.so.1']
+        variant['external_python']['python'] = names
+        for route in ROUTES:
+            pair = variant['tool_paths'][route]
+            inside, host = pair['internal'], pair['external_python']
+            inside['libraries'].remove(inside['modules']['array'])
+            inside['modules']['array'] = 'built-in'
+            host['libraries'].remove('lib/libpython3.13.so')
+            host['python'] = names
+            host['modules']['array'] = 'lib/python3.13/lib-dynload/array.so'
+            host['libraries'] = sorted(host['libraries']+[host['modules']['array']]+['lib/'+p for p in names])
+        paths = accept.Trial(self.root, self.home, self.out)
+        with self.probe_runner({**reports, '--verify-children':variant}, []):
+            self.assertIs(accept.probes(paths, 'offline', lambda: None)['children'], True)
+        drift = {'control-only':dict(child, external_python=variant['external_python'])}
+        for route in ROUTES:
+            item = deepcopy(child)
+            item['tool_paths'][route]['internal'] = variant['tool_paths'][route]['internal']
+            drift['array-'+route] = item
+            item = deepcopy(child)
+            libs = item['tool_paths'][route]['external_python']['libraries']
+            libs[libs.index('lib/libssl.so.3.1')] = 'lib/libssl.so.3.2'
+            drift['ssl-'+route] = item
+        self.reject_reports(reports, '--verify-children', drift)
+
+    def test_offline_rejects_legacy_children_even_with_external_control(self):
+        reports = self.probe_reports()
+        child = reports['--verify-children']
+        child.pop('tool_paths', None)
+        child['external_python'] = dict(status='verified', imports=['array','ssl','sqlite3'],
+                                        version='3.13.5', python=['libpython3.13.so'])
+        paths = accept.Trial(self.root, self.home, self.out)
+        seen = []
+        with self.probe_runner(reports, seen), patch.object(accept, 'confirm'), patch.object(accept, 'free'), \
+                patch.object(accept, 'Disconnected'), patch.object(accept, 'gateway') as gateway:
+            with self.assertRaises(accept.Blocked):
+                accept.offline(paths, {'tree_sha256':accept.tree(self.root)})
+            self.assertEqual(seen[-1], ['--verify-children'])
+            gateway.assert_not_called()
+        self.assertFalse((self.out/'offline.json').exists())
+        self.assertFalse((self.home/'.accept-seal').exists())
+
     def test_invalid_children_stop_before_gateway_and_offline_receipt(self):
         reports = self.probe_reports()
         reports['--verify-children']['node'] = []
@@ -372,6 +565,32 @@ class Acceptance(unittest.TestCase):
             paths = accept.Trial(self.root, self.home, self.out)
             self.assertEqual(accept.probes(paths, 'online', lambda: None), {'node_probe':'online'})
 
+    def test_online_rejects_bound_legacy_offline_before_authorization(self):
+        reports = self.probe_reports()
+        paths = accept.Trial(self.root, self.home, self.out)
+        meta = {'tree_sha256':accept.tree(self.root)}
+        with self.probe_runner(reports, []), patch.object(accept, 'confirm'), patch.object(accept, 'free'), \
+                patch.object(accept, 'Disconnected'), patch.object(accept, 'gateway'):
+            accept.offline(paths, meta)
+        prior = self.out/'offline.json'
+        receipt = json.loads(prior.read_bytes())
+        probes = receipt['probes']
+        summary = probes.pop('tool_paths', {})
+        incomplete = dict(summary, complete=False, external_python='not-installed')
+        for case, wrong in [('legacy', probes), ('partial', dict(probes, tool_paths=incomplete)),
+                            ('coerced', dict(probes, tool_paths=dict(summary, complete=1))),
+                            ('missing-route', dict(probes, tool_paths=dict(summary, routes=list(ROUTES[:-1])))),
+                            ('children-int', dict(probes, children=1, tool_paths=summary))]:
+            prior.write_bytes(accept.encode(dict(receipt, probes=wrong)))
+            # Test the receipt contract independently of the continuity check.
+            (self.home/'.accept-seal').write_bytes(accept.binding(paths, meta))
+            with self.subTest(case=case), patch.object(accept, 'confirm', side_effect=accept.Blocked('unexpected-online')) as confirm:
+                with self.assertRaisesRegex(accept.Blocked, '^invalid-offline$'):
+                    accept.interact(paths, meta)
+                confirm.assert_not_called()
+        self.assertFalse((self.home/'.online-started').exists())
+        self.assertFalse((self.out/'online.json').exists())
+
     def test_bad_tls_stops_before_challenge_and_online_receipt(self):
         reports = self.probe_reports()
         reports['online']['network']['tls']['authorized'] = False
@@ -382,6 +601,8 @@ class Acceptance(unittest.TestCase):
             accept.offline(paths, meta)
             prior = (self.out/'offline.json').read_bytes()
             self.assertNotIn(b'omit-me', prior)
+            self.assertNotIn(b'libpython', prior)
+            self.assertIs(json.loads(prior)['probes']['tool_paths']['complete'], True)
             gateway.reset_mock()
             gateway.side_effect = accept.Blocked('unexpected-gateway')
             with self.assertRaisesRegex(accept.Blocked, '^node-network$'):

@@ -388,6 +388,7 @@ python3() { [[ $* == '-B ci/checks.py offline' ]]; }
 
 class ContainerEvidence(unittest.TestCase):
     def test_offline_gate_checks_real_probe_fields_before_allowing_network(self):
+        from test_m1_accept import python_reports
         cli = ROOT/'ci/checks.py'
         self.assertTrue(cli.is_file(), 'no runner gate for offline reports')
         home = '/data/data/com.termux/files/home/.hermes-ft'
@@ -408,10 +409,9 @@ class ContainerEvidence(unittest.TestCase):
             libs = ['libz.so.1', 'libcares.so', 'libsqlite3.so', 'libffi.so', 'libcrypto.so.4',
                     'libssl.so.4', 'libicui18n.so.79', 'libicuuc.so.79', 'libicudata.so.79', 'libc++_shared.so']
             private = [node+'lib/'+lib for lib in libs]
-            children = {'node_version': 'v26.15.1', 'node': private, 'gateway': 'module-help',
+            children: dict = {'node_version': 'v26.15.1', 'node': private, 'gateway': 'module-help',
                         'tools': ['rg', 'uv', 'ffprobe'], 'external_shell': 'verified',
-                        'external_python': {'status': 'not-installed'},
-                        'internal': {'version': '3.14.6', 'imports': ['array','ssl','sqlite3','anydoc']},
+                        **python_reports(external=False),
                         'ffmpeg': [ffmpeg+'lib/libavcodec.so.62', ffmpeg+'lib/libavformat.so.62',
                                    'runtime-libs/lib/libz.so.1']}
             offline = {'ok': True, 'mode': 'offline', 'node': 'v26.15.1', 'platform': 'android', 'arch': 'arm64',
@@ -422,9 +422,40 @@ class ContainerEvidence(unittest.TestCase):
 
             def gate(**changed):
                 (out/'imports.json').write_text(json.dumps({**imports, **changed}))
-                return subprocess.run([sys.executable, '-B', cli, 'offline'], cwd=tmp,
+                return subprocess.run([sys.executable, '-IBS', cli, 'offline'], cwd=tmp,
                                       capture_output=True, text=True).returncode
             self.assertEqual(gate(), 0)
+            legacy = {k:v for k,v in children.items() if k != 'tool_paths'}
+            verified: dict = dict(children, **python_reports())
+            missing = children['tool_paths']
+            full = verified['tool_paths']
+            no_pty = dict(missing['pty']['internal'], isatty=False)
+            no_ssl = dict(full['execute_code']['external_python'])
+            no_ssl['libraries'] = [p for p in no_ssl['libraries'] if '/libssl.' not in p]
+            invalid = {
+                'legacy':legacy,
+                'wrong-pin':dict(children, tool_paths=dict(missing, upstream='f'*40)),
+                'false-int':dict(children, tool_paths=dict(missing, complete=0)),
+                'false-complete':dict(children, tool_paths=dict(missing, complete=True)),
+                'external-hidden':dict(verified, tool_paths=missing),
+                'mixed':dict(children, tool_paths=dict(missing, foreground=full['foreground'])),
+                'missing-role':dict(children, tool_paths=dict(missing, background={})),
+                'extra-status':dict(children, tool_paths=dict(missing, pty=dict(missing['pty'],
+                                   external_python={'status':'not-installed', 'version':None}))),
+                'internal-tty':dict(children, tool_paths=dict(missing, pty=dict(missing['pty'], internal=no_pty))),
+                'external-ssl':dict(verified, tool_paths=dict(full, execute_code=dict(full['execute_code'],
+                                    external_python=no_ssl))),
+                'foreign-map':dict(children, ffmpeg=children['ffmpeg']+private[:1]),
+                'duplicate-map':dict(children, node=private+private[:1]),
+            }
+            raw = json.dumps(children)
+            rejected = {k:json.dumps(v) for k,v in invalid.items()}
+            rejected['duplicate-key'] = raw.replace('"exit_code": 0', '"exit_code": 1, "exit_code": 0', 1)
+            for case, payload in rejected.items():
+                with self.subTest(offline=case):
+                    (out/'children.json').write_text(payload)
+                    self.assertNotEqual(gate(), 0)
+            (out/'children.json').write_text(json.dumps(children))
             for key, wrong in [('home', '/work/old-profile'), ('pm_state', '/work/old-state'),
                                ('upstream', 'b'*40), ('bionic', {}), ('arch', 'armhf'), ('modules', {}),
                                ('installed', {**installed, 'psutil': '0'}), ('functional', [])]:
@@ -475,8 +506,27 @@ class ContainerEvidence(unittest.TestCase):
             def publish(net, actual=after):
                 (out/'node-online.json').write_text(json.dumps({**offline, 'mode': 'online', 'network': net}))
                 (out/'installed.json').write_text(json.dumps(actual))
-                return subprocess.run([sys.executable, '-B', cli, 'receipt'], cwd=tmp, capture_output=True,
+                return subprocess.run([sys.executable, '-IBS', cli, 'receipt'], cwd=tmp, capture_output=True,
                                       env=dict(os.environ, GITHUB_SHA=HEAD, GITHUB_RUN_ID='1', GITHUB_RUN_ATTEMPT='1'))
+            for case in ('legacy', 'mixed', 'internal-tty', 'external-ssl', 'duplicate-key'):
+                with self.subTest(receipt=case):
+                    (out/'children.json').write_text(rejected[case])
+                    self.assertNotEqual(publish(network).returncode, 0)
+                    self.assertFalse(receipt.exists())
+            (out/'children.json').write_text(json.dumps(verified))
+            self.assertEqual(gate(), 0)
+            complete = publish(network)
+            self.assertEqual(complete.returncode, 0, complete.stderr)
+            summary = json.loads(receipt.read_bytes())
+            with self.subTest(container='both'):
+                self.assertEqual(summary['scope'], 'arm64-bionic-container-only')
+                self.assertEqual(summary.get('tool_paths'), {
+                    'routes':['foreground', 'background', 'pty', 'execute_code'],
+                    'complete':True, 'internal':'verified', 'external_python':'verified'})
+                self.assertIs(summary['tool_paths']['complete'], True)
+                self.assertNotIn('libpython', receipt.read_text())
+            receipt.unlink()
+            (out/'children.json').write_text(json.dumps(children))
             for net in (None, {**network, 'dns': {'lookup': 0, 'resolve4': 1}},
                         {**network, 'tls': {**network['tls'], 'wrongNameRejected': False}}):
                 self.assertNotEqual(publish(net).returncode, 0)
@@ -501,4 +551,11 @@ class ContainerEvidence(unittest.TestCase):
             self.assertEqual(result['sha256']['kit'], seal)
             self.assertEqual(result['sha256']['native'], recipe.sha(saved))
             self.assertEqual(result['sha256']['installed'], recipe.sha((out/'installed.json').read_bytes()))
+            self.assertEqual(result['sha256']['children'], recipe.sha((out/'children.json').read_bytes()))
+            self.assertEqual(result['scope'], 'arm64-bionic-container-only')
+            self.assertEqual(result.get('tool_paths'), {
+                'routes':['foreground', 'background', 'pty', 'execute_code'],
+                'complete':False, 'internal':'verified', 'external_python':'not-installed'})
+            self.assertIs(result['tool_paths']['complete'], False)
+            self.assertNotIn('libpython', receipt.read_text())
             self.assertNotIn(tmp, receipt.read_text())

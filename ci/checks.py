@@ -9,6 +9,7 @@ import sys
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import m1_accept
 from offline import check_seal, identity, read_seal
 from recipe import P, SITE, require, sha
 from verify_inputs import NATIVE, check_native, check_web, native_names, wheel_files
@@ -91,7 +92,6 @@ def staged(work, head):
 
 PREFIX = 'data/data/com.termux/files/usr/'
 NODE = 'tools/node/'+PREFIX
-FFMPEG = 'tools/ffmpeg/'+PREFIX
 NODE_LIBS = {NODE+'lib/'+name for name in (
     'libz.so.1', 'libcares.so', 'libsqlite3.so', 'libffi.so', 'libcrypto.so.4', 'libssl.so.4',
     'libicui18n.so.79', 'libicuuc.so.79', 'libicudata.so.79', 'libc++_shared.so')}
@@ -112,19 +112,15 @@ def node_report(path, mode):
 
 
 def child_report(path):
-    data = report(path)
-    require(data['tools'] == ['rg', 'uv', 'ffprobe'] and data['gateway'] == 'module-help'
-            and data['external_shell'] == 'verified' and data['node_version'] == 'v26.15.1'
-            and data['internal']['version'] == '3.14.6'
-            and data['internal']['imports'] == ['array', 'ssl', 'sqlite3', 'anydoc'], 'incomplete child probe')
-    external = data['external_python']
-    require(external == {'status': 'not-installed'} or (external['status'] == 'verified'
-            and external['imports'] == ['array', 'ssl', 'sqlite3']), 'invalid external Python result')
-    require({NODE+'lib/libcrypto.so.4', NODE+'lib/libssl.so.4'} <= set(data['node']) <= NODE_LIBS,
-            'wrong child Node mappings')
-    for lib in (FFMPEG+'lib/libavcodec.so.', FFMPEG+'lib/libavformat.so.', 'runtime-libs/lib/libz.so'):
-        require(any(p.startswith(lib) for p in data['ffmpeg']), 'incomplete FFmpeg mappings')
-    return data
+    # Same strict parser and process/mapping gates as the standalone device
+    # verifier. Only a uniformly absent external interpreter is CI-specific.
+    require(P['upstream'] == m1_accept.AGENT, 'wrong child probe pin')
+    try:
+        raw = m1_accept.read(path, limit=4*1024*1024)
+        summary = m1_accept.child_evidence(m1_accept.document(raw), container=True)
+    except m1_accept.Blocked as exc:
+        raise ValueError('invalid child probe: '+str(exc)) from None
+    return summary, sha(raw)
 
 
 def offline(out):
@@ -139,14 +135,15 @@ def offline(out):
             and data['home'] == '/data/data/com.termux/files/home/.hermes-ft', 'unisolated runtime')
     require(re.search(r'(?<![\d.])v?'+re.escape(P['tag'][1:])+r'(?![\d.])', (out/'version.txt').read_text())
             and '--no-open' in (out/'webapp-help.txt').read_text(), 'wrong CLI or Webapp')
-    child_report(out/'children.json')
+    children = child_report(out/'children.json')
     node_report(out/'node-offline.json', 'offline')
+    return children
 
 
 def receipt(work, out, head, run, attempt):
     require(re.fullmatch('[0-9a-f]{40}', head) and all(re.fullmatch('[1-9][0-9]*', n) for n in (run, attempt)),
             'wrong run identity')
-    offline(out)
+    tool_paths, children_sha256 = offline(out)
     online = node_report(out/'node-online.json', 'online')['network']
     require(online['host'] == 'registry.npmjs.org'
             and all(type(online['dns'][k]) is int and online['dns'][k] > 0 for k in ('lookup', 'resolve4'))
@@ -174,12 +171,13 @@ def receipt(work, out, head, run, attempt):
     hashes, _ = sealed_handoff(work, out, identity(head))
     files = {'before': work/'before.json', 'installed': out/'installed.json',
              'archive': out/'hermes-ft-aarch64.tar.gz', 'audit': out/'audit.json',
-             'imports': out/'imports.json', 'children': out/'children.json',
+             'imports': out/'imports.json',
              'node_offline': out/'node-offline.json', 'node_online': out/'node-online.json'}
     return {'schema': 1, 'scope': 'arm64-bionic-container-only', 'head': head, 'run': run, 'attempt': attempt,
             'upstream': P['upstream'], 'psutil': P['psutil'], 'tree_sha256': tree['tree_sha256'],
             'revision': audit['revision'], 'page_scope': audit['page_scope'], 'release_ready': audit['release_ready'],
-            'sha256': hashes | {key: digest(path) for key, path in files.items()}}
+            'tool_paths': tool_paths,
+            'sha256': hashes | {'children': children_sha256} | {key: digest(path) for key, path in files.items()}}
 
 
 if __name__ == '__main__':

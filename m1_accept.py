@@ -299,20 +299,117 @@ def runtime_evidence(paths, data):
     return len(packages)
 
 
-def child_evidence(data):
+TOOL_ROUTES = ('foreground', 'background', 'pty', 'execute_code')
+CONTROL_FIELDS = {'version', 'python', 'imports'}
+PROOF_FIELDS = CONTROL_FIELDS | {'exe', 'libraries', 'modules', 'status', 'challenge_verified',
+                                 'child_verified', 'isatty', 'exit_code'}
+NOT_INSTALLED = {'status': 'not-installed'}
+
+
+def tool_origins(proof, *, internal):
+    # Compare wire strings, not normalized filesystem paths: no aliases, absolute
+    # paths, extra providers or unrelated system mappings belong in this subset.
+    prefix = 'tools/python'+PREFIX.as_posix()+'/' if internal else ''
+    minor = proof['version'].split('.')[1]
+    interpreter = 'python3.'+minor
+    stdlib = prefix+'lib/'+interpreter+'/'
+    fixed = {'ssl': stdlib+'ssl.py', 'sqlite3': stdlib+'sqlite3/__init__.py'}
+    if internal:
+        fixed['anydoc._anydoc'] = 'venv/lib/python3.14/site-packages/'+NATIVE['anydoc._anydoc']
+    modules = proof['modules']
+    extensions = {'array', '_ssl', '_sqlite3'}
+    require(proof['exe'] == prefix+'bin/'+interpreter and isinstance(modules, dict)
+            and modules.keys() == fixed.keys() | extensions
+            and all(modules[k] == path for k, path in fixed.items()), 'tool-origins')
+    for name in extensions:
+        origin = modules[name]
+        if name == 'array' and origin == 'built-in':
+            continue
+        stem = stdlib+'lib-dynload/'+name
+        require(isinstance(origin, str) and origin.startswith(stem) and re.fullmatch(
+            rf'(?:\.cpython-3{minor}[a-z]*(?:-[0-9A-Za-z_]+)*)?\.so', origin[len(stem):]), 'tool-origins')
+
+    libraries = mappings(proof['libraries'], 'tool-libraries')
+    expected = {path for path in modules.values() if path.endswith('.so')}
+    if internal:
+        expected.update(prefix+'lib/'+name for name in PYTHON_LIBS)
+        expected.update(SHARED+name for name in ('libssl.so.3', 'libcrypto.so.3', 'libsqlite3.so'))
+    else:
+        def provider(name, *, optional=False):
+            pattern = re.escape('lib/'+name)+r'(?:\.[0-9]+)*'
+            matches = {p for p in libraries if re.fullmatch(pattern, p)}
+            require(len(matches) == 1 or (optional and not matches), 'tool-libraries')
+            return matches
+
+        python = provider('lib'+interpreter+'.so') | provider('libpython3.so', optional=True)
+        require(proof['python'] == sorted(p.removeprefix('lib/') for p in python), 'tool-libraries')
+        expected.update(python)
+        for name in ('libssl.so', 'libcrypto.so', 'libsqlite3.so'):
+            expected.update(provider(name))
+    require(proof['libraries'] == sorted(expected), 'tool-libraries')
+
+
+def tool_proof(route, proof, control):
+    require(isinstance(proof, dict), 'tool-proof')
+    fields = PROOF_FIELDS
+    if route in ('background', 'pty'):
+        fields = fields | {'process_status'}
+        require(proof.get('process_status') == ['running', 'exited'], 'tool-process')
+    elif route == 'execute_code':
+        fields = fields | {'cell_status', 'kernel_ended'}
+        require(proof.get('cell_status') == 'success' and proof.get('kernel_ended') is True, 'tool-kernel')
+    require(proof.keys() == fields and proof['status'] == 'verified'
+            and proof['challenge_verified'] is True and proof['child_verified'] is True
+            and proof['isatty'] is (route == 'pty')
+            and type(proof['exit_code']) is int and proof['exit_code'] == 0
+            and all(proof[k] == control[k] for k in CONTROL_FIELDS), 'tool-proof')
+
+
+def tool_summary(complete):
+    # Only fixed labels leave the verifier, never a probe-supplied path or ID.
+    return {'routes': list(TOOL_ROUTES), 'internal': 'verified', 'complete': complete,
+            'external_python': 'verified' if complete else 'not-installed'}
+
+
+def tool_matrix(data, *, container):
+    paths = data['tool_paths']
+    complete = data['external_python'] != NOT_INSTALLED
+    require(isinstance(paths, dict) and paths.keys() == {'upstream', 'complete', *TOOL_ROUTES}
+            and paths['upstream'] == AGENT and paths['complete'] is complete
+            and (complete or container), 'tool-paths')
+    for route in TOOL_ROUTES:
+        pair = paths[route]
+        require(isinstance(pair, dict) and pair.keys() == {'internal', 'external_python'}, 'tool-paths')
+        for role, proof in pair.items():
+            if role == 'external_python' and not complete:
+                require(proof == NOT_INSTALLED, 'tool-paths')
+                continue
+            tool_proof(route, proof, data[role])
+            # The direct controls publish only version, imports and libpython
+            # names. Validate one full set of origins, then require exact repeats.
+            if route == 'foreground':
+                tool_origins(proof, internal=role == 'internal')
+            else:
+                require(all(proof[k] == paths['foreground'][role][k] for k in ('exe', 'libraries', 'modules')),
+                        'tool-origins')
+    return tool_summary(complete)
+
+
+def child_evidence(data, *, container=False):
+    require(isinstance(data, dict) and data.keys() == {'tools', 'gateway', 'external_shell', 'node_version',
+            'node', 'ffmpeg', 'internal', 'external_python', 'tool_paths'}, 'child-proof')
     internal, external = data.get('internal'), data.get('external_python')
     require(data.get('tools') == ['rg', 'uv', 'ffprobe'] and data.get('gateway') == 'module-help'
             and data.get('external_shell') == 'verified' and data.get('node_version') == 'v26.15.1'
-            and isinstance(internal, dict) and internal.get('version') == '3.14.6'
+            and isinstance(internal, dict) and internal.keys() == CONTROL_FIELDS and internal['version'] == '3.14.6'
             and internal.get('imports') == ['array', 'ssl', 'sqlite3', 'anydoc']
-            and mappings(internal.get('python'), 'child-proof') == PYTHON_LIBS, 'child-proof')
-    if external != {'status': 'not-installed'}:
-        require(isinstance(external, dict) and external.get('status') == 'verified'
+            and internal['python'] == sorted(PYTHON_LIBS), 'child-proof')
+    if external != NOT_INSTALLED:
+        require(isinstance(external, dict) and external.keys() == CONTROL_FIELDS | {'status'}
+                and external['status'] == 'verified'
                 and external.get('imports') == ['array', 'ssl', 'sqlite3']
                 and isinstance(external.get('version'), str)
-                and re.fullmatch(r'3\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?\+?', external['version'])
-                and all(re.fullmatch(r'libpython3(?:\.\d+)?[a-z]*\.so(?:\.\d+)*', name)
-                        for name in mappings(external.get('python'), 'child-proof')), 'child-proof')
+                and re.fullmatch(r'3\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', external['version']), 'child-proof')
     node = mappings(data.get('node'), 'child-mappings')
     require({NODE+'lib/libcrypto.so.4', NODE+'lib/libssl.so.4'} <= node <= NODE_LIBS, 'child-mappings')
     ff = mappings(data.get('ffmpeg'), 'child-mappings')
@@ -321,6 +418,7 @@ def child_evidence(data):
     for name in ('libavcodec.so', 'libavformat.so'):
         require(any(re.fullmatch(re.escape(FF_LIB+name)+r'(?:\.[0-9]+)+', p) for p in ff), 'child-mappings')
     require(any(re.fullmatch(r'runtime-libs/lib/libz\.so(?:\.[0-9]+)*', p) for p in ff), 'child-mappings')
+    return tool_matrix(data, container=container)
 
 
 def node_evidence(data, phase):
@@ -366,7 +464,7 @@ def probes(paths, phase, check):
     if phase == 'offline':
         entry = root/'hermes-ft'
         distributions = runtime_evidence(paths, evidence(entry, '--verify-runtime'))
-        child_evidence(evidence(entry, '--verify-children'))
+        report['tool_paths'] = child_evidence(evidence(entry, '--verify-children'))
         require(re.search(rb'(?<![0-9.])1\.0\.8(?![0-9.])', command(entry, '--version')), 'cli-version')
         report.update(distributions=distributions, mapped_native=len(NATIVE), children=True, cli_version='1.0.8')
     node_evidence(evidence(root/'bin/node', root/'node_probe.cjs', phase), phase)
@@ -649,10 +747,12 @@ def resume(paths, meta):
     require(present(marker) and set(paths.out.iterdir()) == {paths.out/'offline.json'}
             and read(marker, 32) == binding(paths, meta), 'offline-required-or-changed')
     prior = document(read(paths.out/'offline.json'))
-    require(prior.get('candidate') == meta and prior.get('phase') == 'offline'
-            and prior.get('gateway') == GATES and prior.get('routes_absent') is True
-            and prior.get('probes') == {'distributions':75, 'mapped_native':4, 'children':True,
-                                        'cli_version':'1.0.8', 'node_probe':'offline'}, 'invalid-offline')
+    expected = {'candidate':meta, 'phase':'offline', 'gateway':GATES, 'routes_absent':True,
+                'probes':{'distributions':75, 'mapped_native':4, 'children':True, 'tool_paths':tool_summary(True),
+                          'cli_version':'1.0.8', 'node_probe':'offline'}}
+    observed = {k:prior.get(k) for k in expected}
+    # Python equality alone would admit 1 for true or 75.0 for an integer.
+    require(observed == expected and encode(observed) == encode(expected), 'invalid-offline')
     return digest(paths.out/'offline.json')
 
 
