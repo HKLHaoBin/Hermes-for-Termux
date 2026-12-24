@@ -500,23 +500,143 @@ CAPABILITY = re.compile('[A-Za-z0-9_-]{43}')
 
 
 def page_scripts(markup):
-    # Commented-out markup is not executed by the browser.
-    markup = re.sub(rb'<!--(?:.*?-->|.*\Z)', b'', markup, flags=re.DOTALL)
-    # Browser attribute parsing: first src wins, value may be double-quoted,
-    # single-quoted, or unquoted, and is a script URL when its path ends in
-    # .js (query/fragment suffixes do not stop execution). Match each
-    # <script ...> tag non-greedily and record only its first src.
+    # Browser-accurate-enough tokenization for script URLs: scan tags respecting
+    # quoted attribute values (a '>' or '<!--' inside quotes is value text),
+    # drop real comments, and keep only the first src of each <script> start
+    # tag. Character references in the value are decoded, then URL whitespace
+    # handling applies (tab/LF/CR removed, leading/trailing C0-or-space cut).
+    import html.entities
+
+    _c1 = {0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026,
+           0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
+           0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D, 0x91: 0x2018, 0x92: 0x2019,
+           0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014,
+           0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153,
+           0x9E: 0x017E, 0x9F: 0x0178}
+    _entities = html.entities.html5
+
+    def decode_refs(value):
+        out = bytearray()
+        i = 0
+        while i < len(value):
+            if value[i:i + 1] != b'&':
+                out += value[i:i + 1]
+                i += 1
+                continue
+            match = re.match(rb'&#(?:([xX])([0-9A-Fa-f]+)|([0-9]+))(;?)', value[i:])
+            if match:
+                code = int(match.group(2) or match.group(3),
+                           16 if match.group(1) else 10)
+                if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+                    code = 0xFFFD
+                else:
+                    code = _c1.get(code, code)
+                out += chr(code).encode('utf-8')
+                i += match.end()
+                continue
+            match = re.match(rb'&([A-Za-z][A-Za-z0-9]*;?)', value[i:])
+            if match:
+                raw = match.group(1).decode('ascii')
+                hit = None
+                # Longest named reference; a semicolon-less legacy name is
+                # not decoded in an attribute when followed by alnum/'='.
+                for end in range(len(raw), 0, -1):
+                    name = raw[:end]
+                    if name in _entities and (name.endswith(';') or end == len(raw)
+                            and not (i + 1 + end < len(value)
+                                     and chr(value[i + 1 + end]) in
+                                     '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz=')):
+                        hit = (name, _entities[name])
+                        break
+                if hit:
+                    out += hit[1].encode('utf-8')
+                    i += 1 + len(hit[0])
+                    continue
+            out += b'&'
+            i += 1
+        return bytes(out)
+
+    def clean_url(value):
+        value = decode_refs(value).translate(None, b'\t\n\r')
+        return value.strip(bytes(range(0x21)))
+
+    def scan_tag(start):
+        # start at '<' of '<name' or '</name'; return (name, first_src, next_i or None at EOF).
+        i = start + (2 if markup[start:start + 2] == b'</' else 1)
+        name_start = i
+        while i < len(markup) and markup[i:i + 1] not in b' \t\n\f\r/>':
+            i += 1
+        name = markup[name_start:i].lower()
+        src = None
+        while True:
+            while i < len(markup) and markup[i:i + 1] in b' \t\n\f\r/':
+                i += 1
+            if i >= len(markup):
+                return name, None, None
+            if markup[i:i + 1] == b'>':
+                return name, src, i + 1
+            attr_start = i
+            while i < len(markup) and markup[i:i + 1] not in b' \t\n\f\r/>=':
+                i += 1
+            attr = markup[attr_start:i].lower()
+            while i < len(markup) and markup[i:i + 1] in b' \t\n\f\r':
+                i += 1
+            value = b''
+            if i < len(markup) and markup[i:i + 1] == b'=':
+                i += 1
+                while i < len(markup) and markup[i:i + 1] in b' \t\n\f\r':
+                    i += 1
+                if i < len(markup) and markup[i:i + 1] in b'"\'':
+                    quote = markup[i:i + 1]
+                    end = markup.find(quote, i + 1)
+                    if end < 0:
+                        return name, None, None
+                    value = markup[i + 1:end]
+                    i = end + 1
+                else:
+                    value_start = i
+                    while i < len(markup) and markup[i:i + 1] not in b' \t\n\f\r>':
+                        i += 1
+                    value = markup[value_start:i]
+            if attr == b'src' and src is None:
+                src = value
+
     scripts = []
-    for tag in re.finditer(rb'<script\b[^>]*>', markup, re.IGNORECASE):
-        match = re.search(
-            rb'(?<![\w-])src\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
-            tag.group(0), re.IGNORECASE)
-        if match is None:
-            continue
-        src = next(group for group in match.groups() if group is not None)
-        path = re.split(rb'[?#]', src, maxsplit=1)[0]
-        if path.lower().endswith(b'.js') and src:
-            scripts.append(src)
+    i = 0
+    while i < len(markup):
+        lt = markup.find(b'<', i)
+        if lt < 0:
+            break
+        following = markup[lt + 1:lt + 2]
+        if markup.startswith(b'<!--', lt):
+            rest = lt + 4
+            if markup.startswith(b'>', rest):
+                i = rest + 1
+            elif markup.startswith(b'->', rest):
+                i = rest + 2
+            else:
+                match = re.search(rb'--!?>', markup[rest:])
+                i = len(markup) if match is None else rest + match.end()
+        elif following in b'!?/':
+            if following == b'/' and markup[lt + 2:lt + 3].isalpha():
+                _, _, i = scan_tag(lt)
+                if i is None:
+                    break
+            else:
+                # Bogus comment (declaration, PI, '</' + non-letter): to next '>'.
+                end = markup.find(b'>', lt + 2)
+                i = len(markup) if end < 0 else end + 1
+        elif following.isalpha():
+            name, src, i = scan_tag(lt)
+            if i is None:
+                break
+            if name == b'script' and src is not None:
+                url = clean_url(src)
+                path = re.split(rb'[?#]', url, maxsplit=1)[0]
+                if path.lower().endswith(b'.js') and url:
+                    scripts.append(url)
+        else:
+            i = lt + 1
     return scripts
 
 

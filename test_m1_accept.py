@@ -797,6 +797,65 @@ class Acceptance(unittest.TestCase):
         # Pinned dist page itself still passes extraction (no weakening).
         self.assertEqual(accept.page_scripts((web/'index.html').read_bytes()), [b'./assets/app.js'])
 
+    def test_browser_detects_quoted_gt_and_obfuscated_script_urls(self):
+        # A '>' inside a quoted attribute does not end the tag in a browser.
+        self.assertEqual(
+            accept.page_scripts(b'<script data-x=">" src="evil.js"></script>'
+                                b'<script src="./assets/app.js"></script>'),
+            [b'evil.js', b'./assets/app.js'])
+        self.assertEqual(
+            accept.page_scripts(b"<script data-x='>' src='evil.js'></script>"),
+            [b'evil.js'])
+        self.assertEqual(
+            accept.page_scripts(b'<script data-x="a>b" src="evil.js" src="./assets/app.js"></script>'),
+            [b'evil.js'])
+        # Comment-like text inside a quoted attribute is attribute value, not a comment.
+        self.assertEqual(
+            accept.page_scripts(b'<script data-x="<!--" src="evil.js"></script>'),
+            [b'evil.js'])
+        # Abruptly closed comments do not hide the script that follows.
+        self.assertEqual(accept.page_scripts(b'<!--><script src="evil.js"></script>'), [b'evil.js'])
+        # Character references in the attribute value are decoded by the browser.
+        self.assertEqual(accept.page_scripts(b'<script src="evil&#46;js"></script>'), [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b'<script src="&#x65;vil.js"></script>'), [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b'<script src="evil.js&#63;x=1"></script>'),
+                         [b'evil.js?x=1'])
+        self.assertEqual(accept.page_scripts(b'<script src="evil&period;js"></script>'), [b'evil.js'])
+        # URL whitespace handling: tabs/newlines removed, C0/space trimmed at the ends.
+        self.assertEqual(accept.page_scripts(b'<script src="evi&#9;l.js"></script>'), [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b'<script src=" &#32;evil.js\n"></script>'), [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b'<script src="\tevil.js\r\n"></script>'), [b'evil.js'])
+        # Commented-out markup still is not executed.
+        self.assertEqual(accept.page_scripts(b'<!-- <script src="evil.js"></script> -->'), [])
+        # End-to-end: served pages a browser would run must not pass verification.
+        web = self.root/'dist-webapp'
+        web.mkdir()
+        (web/'index.html').write_bytes(b'<html><script type="module" src="./assets/app.js"></script></html>')
+        paths = accept.Trial(self.root, self.home, self.out)
+        session = self.home/'webapp/session-token'
+        session.parent.mkdir(parents=True)
+        session.write_text('a' * 43)
+        session.chmod(0o600)
+        launch = {'url': 'http://127.0.0.1:9120/webapp/launch#ticket='+'b'*43, 'private': True,
+                  'expires_in_seconds': 60}
+        page = [b'']
+
+        def control(verb):
+            self.assertEqual(verb, 'webapp-launch')
+            return launch
+
+        def http(method, path, headers):
+            return 200, page[0]
+
+        browser = accept.Browser(paths, control, http)
+        for markup in (b'<html><script data-x=">" src="evil.js"></script>'
+                       b'<script src="./assets/app.js"></script></html>',
+                       b'<html><script src="evil&#46;js"></script></html>',
+                       b'<html><script src="evi&#9;l.js"></script></html>'):
+            page[0] = markup
+            with self.subTest(markup=markup), self.assertRaisesRegex(accept.Blocked, '^wrong-html$'):
+                browser.verify()
+
     def test_python_multipart_import_alias(self):
         self.assertEqual(accept.IMPORT_ALIASES.get('python-multipart'), 'multipart')
         # runtime_evidence expectation built from the alias map must use multipart.
