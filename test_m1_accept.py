@@ -350,6 +350,16 @@ class Acceptance(unittest.TestCase):
             with self.assertRaisesRegex(accept.Blocked, '^runtime-proof$'):
                 accept.probes(paths, 'offline', lambda: None)
 
+    def test_runtime_rejects_swapped_import_origin_records(self):
+        paths = accept.Trial(self.root, self.home, self.out)
+        reports = self.probe_reports('/system/lib64/libc.so')
+        runtime = reports['--verify-runtime']
+        imports = dict(runtime['imports'])
+        imports['acp'], imports['aiohttp'] = imports['aiohttp'], imports['acp']
+        with self.probe_runner({**reports, '--verify-runtime': dict(runtime, imports=imports)}, []):
+            with self.assertRaisesRegex(accept.Blocked, '^runtime-proof$'):
+                accept.probes(paths, 'offline', lambda: None)
+
     def test_child_probe_requires_raw_process_observations(self):
         reports = self.probe_reports()
         child = reports['--verify-children']
@@ -718,6 +728,33 @@ class Acceptance(unittest.TestCase):
         with self.assertRaisesRegex(accept.Blocked, '^wrong-html$'):
             browser.verify()
 
+    def test_browser_rejects_commented_out_script_markup(self):
+        web = self.root/'dist-webapp'
+        web.mkdir()
+        (web/'index.html').write_bytes(b'<html><script type="module" src="./assets/app.js"></script></html>')
+        paths = accept.Trial(self.root, self.home, self.out)
+        session = self.home/'webapp/session-token'
+        session.parent.mkdir(parents=True)
+        session.write_text('a' * 43)
+        session.chmod(0o600)
+        launch = {'url': 'http://127.0.0.1:9120/webapp/launch#ticket='+'b'*43, 'private': True,
+                  'expires_in_seconds': 60}
+        page = [b'']
+
+        def control(verb):
+            self.assertEqual(verb, 'webapp-launch')
+            return launch
+
+        def http(method, path, headers):
+            return 200, page[0]
+
+        browser = accept.Browser(paths, control, http)
+        for markup in (b'<html><!-- <script src="./assets/app.js"></script> --></html>',
+                       b'<html><!--\n<script type="module" src="./assets/app.js"></script>\n--></html>'):
+            page[0] = markup
+            with self.subTest(markup=markup), self.assertRaisesRegex(accept.Blocked, '^wrong-html$'):
+                browser.verify()
+
     def test_gateway_port_and_foreground_process_ownership(self):
         from unittest.mock import Mock
         import signal
@@ -872,6 +909,44 @@ class Acceptance(unittest.TestCase):
                 db.execute(restore)
                 db.commit()
 
+    def test_resume_validates_offline_receipt_before_hashing(self):
+        self.home.mkdir()
+        self.out.mkdir()
+        paths = accept.Trial(self.root, self.home, self.out)
+        meta = {'tree_sha256': accept.tree(self.root)}
+        receipt = self.out/'offline.json'
+        marker = self.home/'.accept-seal'
+        original = b'{"phase":"offline"}'
+        receipt.write_bytes(original)
+        marker.write_bytes(accept.binding(paths, meta))
+        outside = self.base/'outside.json'
+        outside.write_bytes(original)
+
+        def fail_digest(path, *args, **kwargs):
+            if path == receipt:
+                raise AssertionError('hashed receipt before validation')
+            return original_digest(path, *args, **kwargs)
+
+        original_digest = accept.digest
+        for case in ('symlink', 'directory', 'oversized'):
+            with self.subTest(case=case):
+                if case == 'symlink':
+                    receipt.unlink()
+                    try:
+                        receipt.symlink_to(outside)
+                    except OSError:
+                        return
+                elif case == 'directory':
+                    receipt.unlink()
+                    receipt.mkdir()
+                else:
+                    if receipt.is_dir():
+                        receipt.rmdir()
+                    receipt.write_bytes(b'x' * (1048576 + 1))
+                with patch.object(accept, 'digest', side_effect=fail_digest):
+                    with self.assertRaisesRegex(accept.Blocked, '^unsafe-file$'):
+                        accept.resume(paths, meta)
+
     def test_online_requires_untouched_offline_binding(self):
         self.home.mkdir()
         self.out.mkdir()
@@ -925,6 +1000,159 @@ class Acceptance(unittest.TestCase):
                 accept.offline(paths, meta)
         self.assertEqual(observed, [False])
         self.assertFalse(receipt.exists())
+
+    def test_remove_owned_preserves_replacement_between_check_and_unlink(self):
+        path = self.base/'owned'
+        owner = {}
+        accept.exclusive(path, b'owned', owner)
+        original_lstat = accept.Path.lstat
+
+        def raced(target, *args, **kwargs):
+            info = original_lstat(target, *args, **kwargs)
+            if target == path:
+                path.unlink()
+                path.write_bytes(b'foreign')
+            return info
+
+        with patch.object(accept.Path, 'lstat', raced):
+            accept.remove_owned(path, owner)
+        self.assertEqual(path.read_bytes(), b'foreign')
+
+    def test_private_handoff_cleans_write_failures_and_preserves_replacement(self):
+        from contextlib import contextmanager
+        from unittest.mock import Mock
+
+        for index, mode in enumerate(('write-failure', 'replaced')):
+            root = self.base/f'root-handoff-{index}'
+            root.mkdir()
+            home, out = self.base/f'home-handoff-{index}', self.base/f'out-handoff-{index}'
+            home.mkdir()
+            (home/'workspace').mkdir()
+            out.mkdir()
+            paths = accept.Trial(root, home, out)
+            meta = {'tree_sha256': accept.tree(root)}
+            offline = b'{"phase":"offline"}'
+            (out/'offline.json').write_bytes(offline)
+            prior = hashlib.sha256(offline).hexdigest()
+            first = Mock(instance='first')
+            first.browser = Mock(session='a'*43)
+            first.browser.launch.return_value = accept.LAUNCH + 'b'*43
+
+            @contextmanager
+            def fake_gateway(*args, **kwargs):
+                yield first
+
+            original_exclusive = accept.exclusive
+            page = home/'open.html'
+
+            def page_exclusive(path, data, owner=None):
+                result = original_exclusive(path, data, owner)
+                if path == page and mode == 'write-failure':
+                    raise OSError('page-write')
+                return result
+
+            def fake_confirm(word, prompt):
+                if word == 'OPEN':
+                    if mode == 'replaced':
+                        page.unlink()
+                        page.write_bytes(b'foreign-page')
+                    raise RuntimeError('stop-after-open')
+
+            expected = RuntimeError if mode == 'replaced' else OSError
+            with self.subTest(mode=mode), patch.object(accept, 'resume', return_value=prior), \
+                    patch.object(accept, 'confirm', side_effect=fake_confirm), \
+                    patch.object(accept, 'free'), \
+                    patch.object(accept, 'probes', return_value={'node_probe':'online'}), \
+                    patch.object(accept, 'gateway', side_effect=fake_gateway), \
+                    patch.object(accept, 'exclusive', side_effect=page_exclusive):
+                with self.assertRaises(expected):
+                    accept.interact(paths, meta)
+            if mode == 'replaced':
+                self.assertEqual(page.read_bytes(), b'foreign-page')
+            else:
+                self.assertFalse(page.exists())
+
+    def test_online_receipt_rolls_back_on_write_failure_and_preserves_replacement(self):
+        from contextlib import contextmanager
+        from unittest.mock import Mock
+
+        for index, replaced in enumerate((False, True)):
+            root = self.base/f'root-online-{index}'
+            root.mkdir()
+            home, out = self.base/f'home-online-{index}', self.base/f'out-online-{index}'
+            home.mkdir()
+            (home/'workspace').mkdir()
+            out.mkdir()
+            paths = accept.Trial(root, home, out)
+            meta = {'tree_sha256': accept.tree(root)}
+            offline = b'{"phase":"offline"}'
+            (out/'offline.json').write_bytes(offline)
+            prior = hashlib.sha256(offline).hexdigest()
+            first, second = Mock(instance='first'), Mock(instance='second')
+            first.browser = Mock(session='a'*43)
+            second.browser = Mock(session='a'*43)
+            first.browser.launch.return_value = accept.LAUNCH + 'b'*43
+            gateways = iter((first, second))
+
+            @contextmanager
+            def fake_gateway(*args, **kwargs):
+                yield next(gateways)
+
+            original_exclusive = accept.exclusive
+
+            def fail_after_write(path, data, owner=None):
+                if path == out/'online.json':
+                    original_exclusive(path, data, owner)
+                    if replaced:
+                        path.unlink()
+                        path.write_bytes(b'foreign-online')
+                    raise OSError('fsync failed')
+                return original_exclusive(path, data, owner)
+
+            with self.subTest(replaced=replaced), patch.object(accept, 'resume', return_value=prior), \
+                    patch.object(accept, 'confirm'), patch.object(accept, 'free'), \
+                    patch.object(accept, 'probes', return_value={'node_probe':'online'}), \
+                    patch.object(accept, 'gateway', side_effect=fake_gateway), \
+                    patch.object(accept, 'conversation', return_value=accept.Proof('p', 2, 10)), \
+                    patch.object(accept, 'exclusive', side_effect=fail_after_write):
+                with self.assertRaisesRegex(OSError, '^fsync failed$'):
+                    accept.interact(paths, meta)
+            online = out/'online.json'
+            if replaced:
+                self.assertEqual(online.read_bytes(), b'foreign-online')
+            else:
+                self.assertFalse(online.exists())
+
+    def test_offline_seal_rechecks_directory_privacy_before_accepting(self):
+        for index, changed in enumerate(('home', 'out')):
+            root = self.base/f'root-{index}'
+            root.mkdir()
+            home, out = self.base/f'home-{index}', self.base/f'out-{index}'
+            paths = accept.Trial(root, home, out)
+            meta = {'tree_sha256': accept.tree(root)}
+            modes = {home: 0o700, out: 0o700}
+            original_stat = accept.Path.stat
+
+            def checked_stat(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path in modes:
+                    values = list(result)
+                    values[0] = (result.st_mode & ~0o777) | modes[path]
+                    return os.stat_result(values)
+                return result
+
+            def permissive_during_seal(*args, **kwargs):
+                modes[getattr(paths, changed)] = 0o755
+                return b'seal'
+
+            with self.subTest(directory=changed), patch.object(accept.Path, 'stat', checked_stat), \
+                    patch.object(accept, 'confirm'), patch.object(accept, 'Disconnected'), \
+                    patch.object(accept, 'free'), patch.object(accept, 'probes', return_value={'node_probe':'offline'}), \
+                    patch.object(accept, 'gateway'), patch.object(accept, 'binding', side_effect=permissive_during_seal):
+                with self.assertRaisesRegex(accept.Blocked, '^private-dir$'):
+                    accept.offline(paths, meta)
+            self.assertFalse((out/'offline.json').exists())
+            self.assertFalse((home/'.accept-seal').exists())
 
     def test_offline_cleanup_preserves_foreign_receipt_on_publish_race(self):
         paths = accept.Trial(self.root, self.home, self.out)

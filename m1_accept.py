@@ -18,6 +18,7 @@ import platform
 import stat
 import subprocess
 import sys
+import tempfile
 
 
 PREFIX = Path('/data/data/com.termux/files/usr')
@@ -264,6 +265,11 @@ def file_observation(record, directory=None):
             and isinstance(record.get('sha256'), str) and re.fullmatch('[0-9a-f]{64}', record['sha256']) is not None)
 
 
+def distribution_origin(module, site):
+    stem = module.replace('.', '/')
+    return site / (stem + '.py'), site / stem / '__init__.py'
+
+
 def runtime_evidence(paths, data):
     root, home = paths.root, paths.home
     base = root/'tools/python'/PREFIX.relative_to('/')
@@ -285,7 +291,9 @@ def runtime_evidence(paths, data):
             and modules == {name: IMPORT_ALIASES.get(name, name.replace('-', '_')) for name in packages}
             and isinstance(imports, dict)
             and len(set(modules.values())) == len(modules)
-            and all(isinstance(m, str) and m and file_observation(imports.get(m), site) for m in modules.values())
+            and all(isinstance(m, str) and m and file_observation(imports.get(m), site)
+                    and Path(imports[m]['path']) in distribution_origin(m, site)
+                    for m in modules.values())
             and len({imports[m]['path'] for m in modules.values()}) == len(modules)
             and data.get('functional') == ['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS'],
             'runtime-proof')
@@ -491,6 +499,13 @@ LAUNCH = ORIGIN + '/webapp/launch#ticket='
 CAPABILITY = re.compile('[A-Za-z0-9_-]{43}')
 
 
+def page_scripts(markup):
+    # Commented-out markup is not executed by the browser.
+    markup = re.sub(rb'<!--(?:.*?-->|.*\Z)', b'', markup, flags=re.DOTALL)
+    pattern = rb'<script\b[^>]*\ssrc\s*=\s*(["\x27])([^"\x27]+\.js)\1'
+    return [src for _, src in re.findall(pattern, markup, re.IGNORECASE)]
+
+
 class Browser:
     def __init__(self, paths, control, http):
         self.paths = paths
@@ -528,9 +543,8 @@ class Browser:
         token = self.credential()
         status, page = self.http('GET', '/', {})
         index = read(self.paths.root/'dist-webapp/index.html')
-        pattern = rb'<script\b[^>]*\ssrc\s*=\s*(["\x27])([^"\x27]+\.js)\1'
-        expected = [src for _, src in re.findall(pattern, index, re.IGNORECASE)]
-        actual = [src for _, src in re.findall(pattern, page, re.IGNORECASE)]
+        expected = page_scripts(index)
+        actual = page_scripts(page)
         require(status == 200 and token.encode() not in page and expected and actual == expected, 'wrong-html')
         self.ticket(denied=True)
         headers = {'Origin': ORIGIN, 'X-Hermes-Window-Ticket': self.launch()[len(LAUNCH):]}
@@ -732,24 +746,33 @@ def conversation(home, target, value, since, previous=None):
     return Proof(prefix, calls, output)
 
 
+def file_stamp(info):
+    return (info.st_mode, info.st_uid, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def remember_owner(owner, fd):
+    info = os.fstat(fd)
+    owner['identity'] = info.st_dev, info.st_ino
+    owner['stamp'] = file_stamp(info)
+
+
 def exclusive(path, data, owner=None):
     stream = None
     try:
         stream = path.open('xb')
         if owner is not None:
-            info = os.fstat(stream.fileno())
-            owner['identity'] = info.st_dev, info.st_ino
+            remember_owner(owner, stream.fileno())
         stream.write(data)
         stream.flush()
         os.fsync(stream.fileno())
+        if owner is not None:
+            remember_owner(owner, stream.fileno())
     except BaseException:
-        if owner is not None and stream is not None and 'identity' not in owner:
+        if owner is not None and stream is not None:
             try:
-                info = os.fstat(stream.fileno())
+                remember_owner(owner, stream.fileno())
             except OSError:
                 pass
-            else:
-                owner['identity'] = info.st_dev, info.st_ino
         raise
     finally:
         if stream is not None:
@@ -760,16 +783,60 @@ def remove_owned(path, owner):
     identity = owner.get('identity')
     if identity is None:
         return
+    stamp = owner.get('stamp')
+
+    def owned(info, moved=False):
+        if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                and (info.st_dev, info.st_ino) == identity):
+            return False
+        if stamp is None:
+            return True
+        expected, actual = (stamp, file_stamp(info))
+        if moved:
+            expected, actual = expected[:4], actual[:4]
+        return actual == expected
+
     try:
         info = path.lstat()
     except OSError:
         return
-    if stat.S_ISREG(info.st_mode) and info.st_nlink == 1 \
-            and (info.st_dev, info.st_ino) == identity:
+    if not owned(info):
+        return
+    quarantine = None
+    try:
+        quarantine = Path(tempfile.mkdtemp(prefix='.accept-remove-', dir=str(path.parent)))
+        moved = quarantine / 'item'
+        os.rename(path, moved)
+    except OSError:
+        if quarantine is not None:
+            try:
+                os.rmdir(quarantine)
+            except OSError:
+                pass
+        return
+    try:
+        info = moved.lstat()
+    except OSError:
+        info = None
+    if info is not None and owned(info, True):
         try:
-            path.unlink()
+            moved.unlink()
         except OSError:
             pass
+    else:
+        # The pathname was replaced before the atomic move: restore it without overwriting.
+        try:
+            os.link(moved, path)
+        except OSError:
+            return
+        try:
+            moved.unlink()
+        except OSError:
+            pass
+    try:
+        os.rmdir(quarantine)
+    except OSError:
+        pass
 
 
 def binding(paths, meta, receipt_data=None):
@@ -795,17 +862,19 @@ def binding(paths, meta, receipt_data=None):
 
 def resume(paths, meta):
     marker = paths.home/'.accept-seal'
+    receipt_path = paths.out/'offline.json'
     require(tree(paths.root) == meta.get('tree_sha256'), 'candidate-changed')
-    require(present(marker) and set(paths.out.iterdir()) == {paths.out/'offline.json'}
-            and read(marker, 32) == binding(paths, meta), 'offline-required-or-changed')
-    prior = document(read(paths.out/'offline.json'))
+    receipt_data = read(receipt_path)
+    require(present(marker) and set(paths.out.iterdir()) == {receipt_path}
+            and read(marker, 32) == binding(paths, meta, receipt_data), 'offline-required-or-changed')
+    prior = document(receipt_data)
     expected = {'candidate':meta, 'phase':'offline', 'gateway':GATES, 'routes_absent':True,
                 'probes':{'distributions':75, 'mapped_native':4, 'children':True, 'tool_paths':tool_summary(True),
                           'cli_version':'1.0.8', 'node_probe':'offline'}}
     observed = {k:prior.get(k) for k in expected}
     # Python equality alone would admit 1 for true or 75.0 for an integer.
     require(observed == expected and encode(observed) == encode(expected), 'invalid-offline')
-    return digest(paths.out/'offline.json')
+    return hashlib.sha256(receipt_data).hexdigest()
 
 
 def confirm(word, prompt):
@@ -815,6 +884,13 @@ def confirm(word, prompt):
 
 GATES = {'origin': 'loopback:9120', 'peer_pid_checked': True, 'anonymous': 401,
          'exchange_replay': 403, 'authenticated_ticket': True, 'revoked': 401, 'exited': True}
+
+
+def require_private(paths):
+    for folder in (paths.home, paths.out):
+        info = folder.stat()
+        require(not folder.is_symlink() and stat.S_ISDIR(info.st_mode)
+                and not info.st_mode & 0o077, 'private-dir')
 
 
 def offline(paths, meta):
@@ -838,7 +914,9 @@ def offline(paths, meta):
     marker_owner, receipt_owner = {}, {}
     try:
         seal = binding(paths, meta, receipt_data)
+        require_private(paths)
         exclusive(marker, seal, marker_owner)
+        require_private(paths)
         exclusive(receipt_path, receipt_data, receipt_owner)
     except BaseException:
         remove_owned(receipt_path, receipt_owner)
@@ -861,14 +939,15 @@ def interact(paths, meta):
         # Same private-page pattern as webapp_launcher._open_privately. Never expose
         # even a short-lived launch ticket on stdout, to argv or to a second listener.
         page = paths.home/'open.html'
-        confirm('READY', 'Prepare the trusted private browser handoff described in docs/accept.md')
-        link = first.browser.launch()
-        exclusive(page, ('<meta name="referrer" content="no-referrer"><a rel="noreferrer" href="'
-                         + link + '">Open Hermes</a>').encode())
+        page_owner = {}
         try:
+            confirm('READY', 'Prepare the trusted private browser handoff described in docs/accept.md')
+            link = first.browser.launch()
+            exclusive(page, ('<meta name="referrer" content="no-referrer"><a rel="noreferrer" href="'
+                             + link + '">Open Hermes</a>').encode(), page_owner)
             confirm('OPEN', 'Open private open.html within 60 seconds. Confirm authenticated Webapp')
         finally:
-            page.unlink()
+            remove_owned(page, page_owner)
         since = time.time()
         confirm('STREAM', 'Configure authorized provider yourself. Send test 1; confirm live Chinese streaming')
         first.verify()
@@ -892,7 +971,13 @@ def interact(paths, meta):
                'probes':report, 'gateway_instances':2, 'same_history':True, 'linked_read_file':True,
                'model_calls_before_restart':initial.calls, 'model_calls_after_restart':final.calls,
                'tester_confirmed':['physical-termux','stream','refresh','continuation'], 'finished':int(time.time())}
-    exclusive(paths.out/'online.json', encode(receipt))
+    online_path = paths.out/'online.json'
+    online_owner = {}
+    try:
+        exclusive(online_path, encode(receipt), online_owner)
+    except BaseException:
+        remove_owned(online_path, online_owner)
+        raise
 
 
 def main(args):
