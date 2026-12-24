@@ -102,10 +102,11 @@ def page_properties(headers, loads):
         end = relro[0].va + relro[0].mem
         if end % 16384 == 0:
             status = 'aligned'
-        elif any(h.flags & 2 and h.va <= end < h.va + h.mem for h in loads):
-            status = 'writable-tail'
         else:
-            status = 'end-of-load'
+            page_end = ((end // 16384) + 1) * 16384
+            writable_tail = any(h.flags & 2 and h.va < page_end and h.va + h.mem > end
+                                for h in loads)
+            status = 'writable-tail' if writable_tail else 'end-of-load'
     return {'min_load_align': min(h.align for h in loads),
             'incongruent_16k': any((h.va - h.off) % 16384 != 0 for h in loads),
             'relro': status, 'relro_end': end,
@@ -130,7 +131,7 @@ def parse_elf(data):
     loads = [h for h in headers if h.kind == 1]
     require(loads and all(h.mem >= h.size for h in loads))
     row.update(page_properties(headers, loads))
-    row['entry_executable'] = any(h.flags & 4 and h.va <= entry < h.va + h.mem for h in loads)
+    row['entry_executable'] = any(h.flags & 1 and h.va <= entry < h.va + h.mem for h in loads)
     notes = []
     for h in headers:
         if h.kind == 4:  # PT_NOTE
@@ -186,6 +187,7 @@ class Tree:
         self.dirs = {}
         self.links = {}
         self.elf = {}
+        self.consumed_links = set()
         self.aliases = {}
         self.errors = []
         self.blockers = []
@@ -312,6 +314,8 @@ def providers(tree):
                 else:
                     tree.errors.append(issue('missing-needed', name, needed=lib))
                 continue
+            if match in tree.links:
+                tree.consumed_links.add(match)
             target = tree.links[match].get('resolved') if match in tree.links else match
             provider = tree.elf.get(target)
             if not provider or provider['type'] != 3 or provider['interpreter']:
@@ -362,6 +366,12 @@ def validate_runtime(tree):
                 tree.errors.append(issue('missing-executable-entry', path))
         if path == RG and tree.elf.get(actual, {}).get('type') != 2:
             tree.errors.append(issue('expected-static-rg', path))
+    for name, link in tree.links.items():
+        if (name.startswith('tools/node/') and LIBRARY_SUFFIX.search(name)
+                and name not in tree.consumed_links):
+            target = link.get('resolved')
+            if target and not target.startswith('tools/node/'):
+                tree.errors.append(issue('mixed-node-libraries', name, provider=target))
     for name, row in tree.elf.items():
         if row['type'] == 1:
             if not name.endswith('.o'):
@@ -369,6 +379,8 @@ def validate_runtime(tree):
             continue
         if row['type'] == 2 and name != RG:
             tree.errors.append(issue('unexpected-static', name))
+        if row['type'] == 2 and not row['entry_executable']:
+            tree.errors.append(issue('missing-executable-entry', name))
         if row['api'] is None and name != RG:
             data_only = re.fullmatch(r'libicudata\.so(?:\.\d+)*', name.split('/')[-1])
             if not data_only or row['needed'] or row['interpreter']:
@@ -455,6 +467,8 @@ def notice_text(tree, path):
         code = 'notice-invalid'
     elif not text:
         code = 'notice-empty'
+    elif any(not (ch.isprintable() or ch in '\t\r\n') for ch in text):
+        code = 'notice-invalid'
     elif not any(ch.isprintable() and not ch.isspace() for ch in text):
         code = 'notice-invalid'
     elif re.match(r'(?i)(?:http/[0-9.]+\s+)?404(?:[\s:-]*not\s+found\b|$)', text) or (
@@ -526,6 +540,8 @@ def rights(tree, materials):
     candidates.update(name for name in tree.links
                       if name.startswith('tools/npm/') and
                       re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', name))
+    candidates.update(name for name in tree.links
+                      if name.startswith('venv/') and name.endswith('.dist-info'))
     for parent in sorted(candidates):
         if (parent.startswith('tools/npm/') and
                 re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', parent)):
@@ -536,11 +552,17 @@ def rights(tree, materials):
                 continue
             path = actual_parent + '/package.json'
         elif parent.endswith('.dist-info') and parent.startswith('venv/'):
-            kind, actual_parent, path = 'python', parent, parent + '/METADATA'
+            kind = 'python'
+            try:
+                actual_parent = tree.resolve(parent)
+            except ValueError:
+                continue
+            path = actual_parent + '/METADATA'
         else:
             continue
         found = notices.get(actual_parent, []) + notices.get(actual_parent + '/licenses', [])
-        identity = package_identity(kind, actual_parent, evidence_bytes(tree, path))
+        identity = package_identity(kind, parent if kind == 'npm' else actual_parent,
+                                    evidence_bytes(tree, path))
         present = path in tree.files or path in tree.links
         if not identity:
             tree.blockers.append(issue('metadata-invalid' if present else 'metadata-missing', parent))

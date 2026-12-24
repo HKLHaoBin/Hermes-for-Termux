@@ -1,5 +1,6 @@
 """Exercise the audit CLI on disposable candidate trees. Never launch a payload."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,9 @@ RG = 'tools/ripgrep/rg'
 
 
 def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
-        align=16384, writable_tail=0, static=False, split_writable_load=False):
+        align=16384, writable_tail=0, static=False, split_writable_load=False,
+        writable_load_offset=4096, entry_in_nonexec_load=False,
+        executable_load=True):
     """Synthetic, sectionless, non-runnable program headers and dynamic tags."""
     import struct
     pack = struct.pack
@@ -32,7 +35,7 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
             strings.extend(value.encode() + b'\0')
     tags += [(5, base + 2048), (10, len(strings)), (0, 0)]
     dynamic = b''.join(pack('<QQ', *row) for row in tags)
-    data = bytearray(4096)
+    data = bytearray(8192)
     headers = []
 
     def segment(kind, flags, offset, body, memory=None, alignment=4):
@@ -41,9 +44,11 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
                             memory or len(body), alignment))
 
     load_flags = 7 if (interp or static) and writable_tail else 5 if (interp or static) else 6
-    segment(1, load_flags, 0, data[:], 4096 + writable_tail, align)
+    if (interp or static) and not executable_load:
+        load_flags &= ~1
+    segment(1, load_flags, 0, data[:4096], 4096 + writable_tail, align)
     if split_writable_load:
-        segment(1, 6, 4096, b'', memory=4096, alignment=4096)
+        segment(1, 6, writable_load_offset, b'', memory=4096, alignment=4096)
     segment(0x6474e552, 4, 0, b'', 4096)
     if api is not None:
         segment(4, 4, 512, pack('<III8sI', 8, 4, 1, b'Android\0', api))
@@ -52,8 +57,9 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
     if not static:
         segment(2, 6, 1024, dynamic, alignment=8)
         data[2048:2048 + len(strings)] = strings
+    entry = base + writable_load_offset if entry_in_nonexec_load else base if interp or static else 0
     data[:64] = pack('<16sHHI3QI6H', b'\x7fELF\x02\x01\x01', 2 if static else 3,
-                     machine, 1, base if interp or static else 0, 64, 0, 0,
+                     machine, 1, entry, 64, 0, 0,
                      64, 56, len(headers), 0, 0, 0)
     data[64:64 + len(headers) * 56] = b''.join(headers)
     return bytes(data)
@@ -283,6 +289,19 @@ class AuditTests(unittest.TestCase):
         self.put(webp, elf('libm.so', align=2048))
         self.assertIn('load-4k', {r['code'] for r in self.audit()['errors']})
 
+    def test_entry_must_be_inside_a_pf_x_load(self):
+        self.candidate()
+        self.put(NODE, elf('libc.so', interp='/system/bin/linker64', executable_load=False))
+        report = self.audit()
+        self.assertIn({'code': 'missing-executable-entry', 'path': NODE}, report['errors'])
+
+    def test_static_entry_must_be_inside_an_executable_load(self):
+        self.candidate()
+        self.put(RG, elf(api=None, static=True, align=4096, split_writable_load=True,
+                        entry_in_nonexec_load=True))
+        report = self.audit()
+        self.assertIn({'code': 'missing-executable-entry', 'path': RG}, report['errors'])
+
     def test_writable_load_starting_at_relro_end_blocks_16k_release(self):
         self.candidate()
         self.put(RG, elf(api=None, static=True, align=4096, split_writable_load=True))
@@ -293,6 +312,28 @@ class AuditTests(unittest.TestCase):
         release = self.audit(mode='release')
         blockers = {(item['code'], item['path']) for item in release['release_blockers']}
         self.assertIn(('relro-16k', RG), blockers)
+
+    def test_writable_load_later_in_relro_page_blocks_16k_release(self):
+        self.candidate()
+        self.put(RG, elf(api=None, static=True, align=4096, split_writable_load=True,
+                        writable_load_offset=8192))
+        report = self.audit(expected=0)
+        self.assertEqual(report['elf'][RG]['relro'], 'writable-tail')
+        release = self.audit(mode='release')
+        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
+        self.assertIn(('relro-16k', RG), blockers)
+
+    def test_unconsumed_node_library_link_cannot_escape_node_subtree(self):
+        self.candidate()
+        outside = 'runtime-libs/lib/libnode-extra.so'
+        self.put(outside, elf('libc.so', soname='libnode-extra.so'))
+        link = f'tools/node/{U}/lib/libnode-extra.so'
+        link_path = self.root / link
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        link_path.symlink_to(os.path.relpath(self.root / outside, link_path.parent))
+        report = self.audit()
+        self.assertIn({'code': 'mixed-node-libraries', 'path': link, 'provider': outside},
+                      report['errors'])
 
     def test_each_consumer_uses_its_own_reachable_provider(self):
         self.candidate()
@@ -411,6 +452,35 @@ class AuditTests(unittest.TestCase):
                           if r['code'] == 'notice-missing' and r['path'] in components},
                          {py, second, npm + '/node_modules/example'})
 
+    def test_symlinked_python_dist_info_is_discovered(self):
+        self.candidate()
+        actual = 'package-store/fetch_use-0.4.0.dist-info'
+        alias = f'{SITE}/fetch_use-0.4.0.dist-info'
+        self.put(actual + '/METADATA', b'Name: fetch-use\nVersion: 0.4.0\n')
+        self.put(actual + '/NOTICE', b'valid notice text\n')
+        link = self.root / alias
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        report = self.audit(expected=0)
+        component = report['rights']['components'][alias]
+        self.assertEqual((component['name'], component['version']), ('fetch-use', '0.4.0'))
+        self.assertEqual(component['metadata'], alias + '/METADATA')
+        self.assertEqual(component['notices'], [actual + '/NOTICE'])
+
+    def test_npm_identity_matches_installed_symlink_path_and_metadata(self):
+        self.candidate()
+        actual = 'package-store/node_modules/actual'
+        alias = 'tools/npm/lib/node_modules/claimed'
+        self.put(actual + '/package.json', b'{"name":"actual","version":"1.2.3"}')
+        self.put(actual + '/NOTICE', b'valid notice text\n')
+        link = self.root / alias
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        report = self.audit(expected=0)
+        component = report['rights']['components'][alias]
+        self.assertEqual((component['name'], component['version']), (None, None))
+        self.assertIn({'code': 'metadata-invalid', 'path': alias}, report['release_blockers'])
+
     def test_no_identity_from_absent_ambiguous_or_untrusted_metadata(self):
         self.candidate()
         npm = 'tools/npm/lib/node_modules/'
@@ -481,6 +551,18 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(after['rights']['notices'][ff.rpartition('/')[0]], [ff])
         self.assertNotEqual(doc['revision'], after['revision'])
         self.assertFalse(after['release_ready'])
+
+    def test_binary_notice_with_printable_utf8_bytes_is_invalid(self):
+        self.candidate()
+        py = f'{SITE}/binary-1.dist-info'
+        self.put(py + '/METADATA', b'Name: binary\nVersion: 1\n')
+        binary = py + '/LICENSE'
+        valid = py + '/NOTICE'
+        self.put(binary, b'\x01\x02binary-looking text\n')
+        self.put(valid, b'valid notice text\n')
+        report = self.audit(expected=0)
+        self.assertEqual(report['rights']['components'][py]['notices'], [valid])
+        self.assertIn({'code': 'notice-invalid', 'path': binary}, report['release_blockers'])
 
     def use_recipe_materials(self):
         raw = (HERE / 'materials.lock.json').read_bytes()
