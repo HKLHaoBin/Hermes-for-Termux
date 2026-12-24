@@ -1,6 +1,8 @@
 """Host contracts. Never execute the target interpreter or an Android ELF here."""
+import ast
 import json
 import re
+import shlex
 import shutil
 import struct
 import sys
@@ -9,6 +11,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import python_probe as probe
 
 
 HERE = Path(__file__).resolve().parent
@@ -47,6 +52,28 @@ printf '%s\\n' "$LD_LIBRARY_PATH" "$PYTHONPATH" "$PYTHONHOME" "$VIRTUAL_ENV" "$P
         self.assertEqual((home, state), ('/isolated/home dir', '/isolated/home dir/install-state'))
         self.assertEqual(args[-1], cwd+'/probe.py')
 
+    @unittest.skipUnless(os.name == 'posix', 'POSIX launcher')
+    def test_children_entry_requires_real_tool_paths(self):
+        # Source contract at the launcher's actual destination. No upstream import
+        # or platform spoofing: the host interpreter must refuse this entry.
+        script = self.root/'python_probe.py'
+        shutil.copyfile(HERE/script.name, script)
+        route = self.launch('--verify-children')
+        self.assertEqual(route.returncode, 0, route.stderr)
+        self.assertEqual(route.stdout.splitlines()[-3:], ['-I', '-B', str(script)])
+        tree = ast.parse(script.read_bytes())
+        fields = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
+                  and isinstance(node.value, str)} | {node.arg for node in ast.walk(tree) if isinstance(node, ast.keyword)}
+        self.assertTrue('tool_paths' in fields, 'children report omits tool_paths')
+        calls = {ast.unparse(node.func).split('.')[-1] for node in ast.walk(tree) if isinstance(node, ast.Call)}
+        self.assertTrue({'terminal_tool', 'execute_code'} <= calls, 'missing upstream calls')
+        (self.root/'venv/bin/python').write_text('#!/bin/sh\nexec '+shlex.quote(sys.executable)+' "$@"\n')
+        denied = self.launch('--verify-children')
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertEqual(denied.stdout.splitlines(), [str(self.root)])  # launch() prints pwd
+        self.assertNotIn(str(self.root), denied.stderr)
+        self.assertIn('requires ARM64 Bionic', denied.stderr)
+
     def test_cli_uses_gateway_module_identity_and_forwards_argv(self):
         args = ['--profile', 'default', 'gateway', 'run', '--help', 'two words', '*' if os.name == 'posix' else '--other']
         result = self.launch(*args)
@@ -61,6 +88,236 @@ UV = Path('tools/uv'+PREFIX)
 SITE = Path('venv/lib/python3.14/site-packages')
 SHARED = Path('runtime-libs/lib')
 ABI3 = SITE/'anydoc/_anydoc.abi3.so'
+
+
+@unittest.skipUnless(os.name == 'posix', 'POSIX path contract')
+class PythonEvidenceTests(unittest.TestCase):
+    """Synthetic observations only. No actual Hermes tools, target executable or receipt."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+        self.root = self.temp/"moved root's files"
+        self.prefix = self.temp/'external prefix'
+        context = patch.multiple(probe, ROOT=self.root, PREFIX=self.prefix,
+                                 PY=self.root/PY, SITE=self.root/SITE, SHARED=self.root/SHARED)
+        context.start()
+        self.addCleanup(context.stop)
+
+    def sample(self, internal=False):
+        prefix = self.root/PY if internal else self.prefix
+        stdlib = prefix/'lib/python3.14'
+        dyn = stdlib/'lib-dynload'
+        shared = self.root/SHARED if internal else prefix/'lib'
+        origins = {name: dyn/(name+'.cpython-314.so') for name in ('array', '_ssl', '_sqlite3')}
+        libs = [prefix/'lib/libpython3.14.so', *origins.values(), shared/'libssl.so.3',
+                shared/'libcrypto.so.3', shared/'libsqlite3.so']
+        imports = ['array', 'ssl', 'sqlite3']
+        if internal:
+            libs.extend((prefix/'lib/libpython3.so', self.root/ABI3))
+            imports.append('anydoc')
+            origins['anydoc._anydoc'] = self.root/ABI3
+        origins.update(ssl=stdlib/'ssl.py', sqlite3=stdlib/'sqlite3/__init__.py')
+        exe = prefix/'bin/python3.14'
+        for p in [exe, *libs, *origins.values()]:
+            p.parent.mkdir(exist_ok=True, parents=True)
+            p.touch()  # Non-executable path identities only
+        return dict(exe=str(exe), base=str(prefix), prefix=str(self.root/'venv' if internal else prefix),
+                    version='3.14.6', paths=[str(stdlib)], imports=imports,
+                    modules={k:str(p) for k,p in origins.items()}, libs=list(map(str, libs)))
+
+    def test_external_rejects_second_ssl_outside_the_prefix(self):
+        sample = self.sample()
+        sample['origins'] = list(sample['modules'].values())  # also exercise the legacy control
+        with patch.object(probe, 'run', return_value=json.dumps(sample)):
+            self.assertEqual(probe.python_child(Path(sample['exe']), False)['imports'], sample['imports'])
+        foreign = self.temp/'another tree/libssl.so.4'
+        foreign.parent.mkdir()
+        foreign.touch()
+        sample['libs'].append(str(foreign))
+        with patch.object(probe, 'run', return_value=json.dumps(sample)), self.assertRaises(RuntimeError):
+            probe.python_child(Path(sample['exe']), False)
+
+
+    def test_mappings_and_origins_are_bound_to_each_runtime(self):
+        for internal in (True, False):
+            with self.subTest(internal=internal):
+                data = self.sample(internal)
+                exe = Path(data['exe'])
+                proof = probe.python_evidence(data, exe, internal)
+                self.assertEqual(proof['exe'], str(PY/'bin/python3.14' if internal else 'bin/python3.14'))
+                self.assertNotIn(str(self.temp), json.dumps(proof))
+                self.assertEqual(len(proof['libraries']), 9 if internal else 7)
+                for name in ('array', '_ssl', '_sqlite3'):
+                    self.assertIn(proof['modules'][name], proof['libraries'])
+                # Each library must be present in addition to the import and __file__.
+                for lib in data['libs']:
+                    with self.subTest(missing=Path(lib).name), self.assertRaises(RuntimeError):
+                        probe.python_evidence(dict(data, libs=[p for p in data['libs'] if p != lib]), exe, internal)
+                other = self.sample(not internal)
+                for key in ('base', 'prefix', 'paths', 'exe'):
+                    with self.subTest(field=key), self.assertRaises(RuntimeError):
+                        probe.python_evidence(dict(data, **{key: other[key]}), exe, internal)
+                for name in ('array', 'ssl', 'sqlite3', '_ssl', '_sqlite3'):
+                    bad = dict(data['modules'], **{name: other['modules'][name]})
+                    with self.subTest(origin=name), self.assertRaises(RuntimeError):
+                        probe.python_evidence(dict(data, modules=bad), exe, internal)
+
+    def test_in_tree_contamination_and_duplicate_libpython_do_not_pass(self):
+        data = self.sample(True)
+        with self.subTest(case='wrong search directory'), self.assertRaises(RuntimeError):
+            probe.python_evidence(dict(data, paths=[str(self.root/'tools/node')]), Path(data['exe']), True)
+        data = self.sample()
+        duplicate = self.prefix/'lib/libpython3.14.so.1.0'
+        duplicate.touch()
+        data['libs'].append(str(duplicate))
+        with self.assertRaises(RuntimeError):
+            probe.python_evidence(data, Path(data['exe']), False)
+
+    def test_maps_preserve_spaces_and_distinct_same_named_objects(self):
+        a, b = self.root/'lib x.so', self.prefix/'lib x.so'
+        (self.temp/'maps').write_text(''.join('1-3 r--p 00 01:00 77 '+str(p)+'\n' for p in (a, b, a))+
+                                      '1-3 r--p 00 01:00 0 [heap]\n')
+        self.assertEqual(probe.mapped(self.temp), sorted(map(str, (a, b))))
+
+    def test_dangling_or_cross_tree_interpreter_is_not_absent(self):
+        directory = self.prefix/'bin'
+        directory.mkdir(parents=True)
+        self.assertIsNone(probe.external_interpreter())
+        path = directory/'python3'
+        path.symlink_to('missing')
+        with self.assertRaises(OSError):
+            probe.external_interpreter()
+        path.unlink()
+        path.symlink_to(sys.executable)
+        with self.assertRaises(RuntimeError):
+            probe.external_interpreter()
+
+    def test_uninstalled_is_explicit_and_incomplete_on_all_routes(self):
+        seen = []
+        def measure(tools, route, exe, internal):
+            seen.append((route, internal))
+            return {'fixture': internal}
+        with patch.object(probe, 'load_tools', return_value=()), patch.object(probe, 'tool_child', measure):
+            controls = {'internal': {'fixture': True}, 'external_python': {'fixture': False}}
+            for external in (None, self.prefix/'bin/python3'):
+                seen.clear()
+                paths = probe.tool_paths(external, controls)
+                routes = ('foreground', 'background', 'pty', 'execute_code')
+                self.assertEqual(paths.keys(), {'upstream', 'complete', *routes})
+                self.assertIs(paths['complete'], external is not None)
+                self.assertEqual(seen, [(k, v) for k in routes for v in ([True, False] if external else [True])])
+                for key in routes:
+                    self.assertEqual(paths[key]['external_python'], controls['external_python'] if external
+                                     else {'status': 'not-installed'})
+            controls['internal']['fixture'] = False
+            with self.assertRaises(RuntimeError):
+                probe.tool_paths(None, controls)
+
+
+    def test_live_host_pipe_exchange_is_not_a_target_receipt(self):
+        # A real host interpreter exercises runpy, the quoted command, challenge,
+        # /proc handshake and reaping. It must NOT pass Android path validation.
+        self.root.mkdir()
+        script = self.root/'python_probe.py'
+        shutil.copyfile(HERE/script.name, script)
+        events = []
+
+        class HostPipe:
+            def terminal_tool(self, *, command, task_id, background, pty, timeout, workdir):
+                events.append((background, pty))
+                done = subprocess.run(['sh', '-c', command], cwd=workdir, timeout=timeout,
+                                      env={'PATH': '/usr/bin:/bin', 'HOME': str(script.parent),
+                                           'TMPDIR': tempfile.gettempdir(), 'PYTHONNOUSERSITE': '1'},
+                                      stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                return json.dumps({'output': done.stdout, 'exit_code': done.returncode, 'error': None})
+
+        def require_host(info, exe, internal, kernel):
+            self.assertFalse(internal)
+            self.assertIsNone(kernel)
+            self.assertEqual(Path(info['exe']), Path(sys.executable).resolve())
+            self.assertIn(info['modules']['_ssl'], info['libs'])
+            self.assertIn(info['modules']['_sqlite3'], info['libs'])
+            events.append(tuple(info['imports']))
+            return {'fixture': 'host'}
+
+        with patch.object(probe, '__file__', str(script)), patch.object(probe, 'python_evidence', require_host):
+            result = probe.tool_child((HostPipe(), None, None, None), 'foreground', Path(sys.executable), False)
+        self.assertEqual(events, [(False, False), ('array', 'ssl', 'sqlite3')])
+        self.assertEqual(result, dict(fixture='host', isatty=False, challenge_verified=True,
+                                      child_verified=True, status='verified', exit_code=0))
+
+    def test_reject_replay_fake_pid_live_child_and_exit_confusion(self):
+        proc = self.temp/'proc'
+        proc.mkdir()
+        pid, answer = 12, [1, 2, 3, 4]
+        evidence = (proc, 11, [pid, answer], {})
+        reply = {'exit_code': 0, 'output': json.dumps([pid, answer])}
+        for fault in ({'exit_code': False}, {'exit_code': 1}, {'session_id': 'still-running'},
+                      {'output_cut': 8}, {'error': 'refused'}, {'output': '[12, [1,2,3,5]]'},
+                      {'output': '[13, [1,2,3,4]]'}, {'output': '[12, [true,2,3,4]]'}):
+            with self.subTest(fault=fault), self.assertRaises(RuntimeError):
+                probe.verify_reply(evidence, {**reply, **fault}, {})
+        with patch.object(probe, 'identity', return_value=(1, 11)), self.assertRaises(RuntimeError):
+            probe.verify_reply(evidence, reply, {})
+
+    def test_background_only_waits_for_owned_session_and_rejects_pipe_fallback(self):
+        from types import SimpleNamespace
+        task, sid = 'mine', 'proc_0123456789ab'
+        session = SimpleNamespace(id=sid, owner_task_id=task, command='cmd', pid=10,
+                                  detached=False, exited=False, _pty=object(), pty_fallback='')
+        events = []
+        def poll(key):
+            events.append(('poll', key))
+            return dict(status='running', session_id=key, pid=10)
+        def wait(key, timeout):
+            events.append(('wait', key))
+            session.exited = True
+            return dict(status='exited', exit_code=0, command='cmd', output='[]', completion_reason='exited',
+                        termination_source='')
+        registry = SimpleNamespace(get=lambda key: session, poll=poll, wait=wait)
+        launch = dict(session_id=sid, pid=10, error=None, exit_code=0)
+        def dispatch():
+            with tempfile.TemporaryDirectory() as t:
+                return probe.background_result(registry, launch, 'cmd', task, 'pty', Path(t), Path('exe'), True)
+        with patch.object(probe, 'witness', return_value='fixture'):
+            data, done, extra = dispatch()
+            self.assertEqual((data, done['exit_code'], extra), ('fixture', 0, {'process_status':['running','exited']}))
+            self.assertEqual(events, [('poll', sid), ('wait', sid)])
+            events.clear()
+            session.exited, session.pty_fallback, session._pty = False, 'pipe', None
+            with self.assertRaises(RuntimeError):
+                dispatch()
+            self.assertEqual(events, [('poll', sid), ('wait', sid)])
+            events.clear()
+            session.owner_task_id = 'other'
+            with self.assertRaises(RuntimeError):
+                dispatch()
+            self.assertEqual(events, [])
+
+    def test_execute_code_project_selection_and_owned_kernel_disposal(self):
+        from types import SimpleNamespace
+        calls = []
+        reply = dict(status='success', tool_calls_made=0, stdout_truncated=False, exit_code=0,
+                     kernel=dict(mode='session', execution_count=1, reused=False, state_reset=False, ended=True))
+        def invoke(*, code, task_id, enabled_tools, reset):
+            calls.append((code, task_id, enabled_tools, reset, os.environ.get('VIRTUAL_ENV')))
+            return json.dumps(reply)
+        kernels = SimpleNamespace(_resolve_owner=lambda key: key, shutdown_kernels_for_owner=calls.append)
+        with patch.dict(os.environ, {}, clear=True):
+            for internal in (True, False):
+                calls.clear()
+                result, fields = probe.code_result(SimpleNamespace(execute_code=invoke), kernels, 'pass', 'mine', internal)
+                self.assertEqual(result, reply)
+                self.assertEqual(fields, {'cell_status': 'success', 'kernel_ended': True})
+                self.assertEqual(calls, [('pass\nraise SystemExit(0)', 'mine', [], False,
+                                           None if internal else str(self.prefix)), 'mine'])
+                self.assertNotIn('VIRTUAL_ENV', os.environ)
+            for key, value in [('ended', False), ('execution_count', 2), ('reused', True)]:
+                with self.subTest(key=key), patch.dict(reply['kernel'], {key:value}), self.assertRaises(RuntimeError):
+                    probe.code_result(SimpleNamespace(execute_code=invoke), kernels, 'pass', 'mine', False)
+                self.assertNotIn('VIRTUAL_ENV', os.environ)
+                self.assertEqual(calls[-1], 'mine')
 
 
 def elf(*needed, static=False, mixed=False):
