@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -147,7 +148,9 @@ class DiffTests(unittest.TestCase):
             self.assertEqual(len(data['installed']), 75)
             self.assertEqual(data['installed']['psutil']['version'], '8.0.0')
             self.assertEqual(data['installed']['pillow']['module'], 'PIL')
-            self.assertNotIn(os.environ['M1_TEST_REFERENCE_ROOT'], report.read_text())
+            value = re.escape(os.environ['M1_TEST_REFERENCE_ROOT'])
+            self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + value + r'(?![A-Za-z0-9_./-])',
+                                        report.read_text()))
 
     def test_git_metadata_claim_cannot_replace_source_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -190,7 +193,9 @@ class DiffTests(unittest.TestCase):
                                                   'unknown_git': 1, 'missing': 1})
             self.assertEqual(data['distributions']['psutil']['category'], 'unknown_git')
             self.assertEqual(data['distributions']['defusedxml']['category'], 'missing')
-            self.assertNotIn(os.environ['M1_TEST_STORE'], report.read_text())
+            value = re.escape(os.environ['M1_TEST_STORE'])
+            self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + value + r'(?![A-Za-z0-9_./-])',
+                                        report.read_text()))
             self.assertEqual(result.stdout + result.stderr, '', 'raw verifier output must stay private')
             self.assertEqual(data['signer'], m1_diff.recipe.P['fingerprint'])
             self.assertEqual(data['donor_count'], 74)

@@ -798,14 +798,25 @@ class Acceptance(unittest.TestCase):
         first = verify()
         resume(first)
         self.assertEqual(verify(first).calls, 3)
-        for sql in ("UPDATE messages SET tool_call_id='wrong' WHERE role='tool'",
-                    "UPDATE messages SET content='draft' WHERE id=6",
-                    "UPDATE session_model_usage SET task='title_generation'",
-                    "UPDATE messages SET session_id='other' WHERE id=6"):
-            db.execute(sql)
+        mutations = (
+            ("UPDATE messages SET tool_call_id='wrong' WHERE role='tool'",
+             "UPDATE messages SET tool_call_id='one' WHERE role='tool'"),
+            ("UPDATE messages SET content='draft' WHERE id=6",
+             "UPDATE messages SET content='数字是1357246802468135' WHERE id=6"),
+            ("UPDATE session_model_usage SET task='title_generation'",
+             "UPDATE session_model_usage SET task=''"),
+            ("UPDATE messages SET session_id='other' WHERE id=6",
+             "UPDATE messages SET session_id='test' WHERE id=6"),
+        )
+        for mutate, restore in mutations:
+            db.execute(mutate)
             db.commit()
-            with self.assertRaises(accept.Blocked):
-                verify(first)
+            try:
+                with self.assertRaises(accept.Blocked):
+                    verify(first)
+            finally:
+                db.execute(restore)
+                db.commit()
 
     def test_online_requires_untouched_offline_binding(self):
         self.home.mkdir()

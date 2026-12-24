@@ -427,14 +427,25 @@ def reject_foreign(paths, allowed):
 def observe(child, exe, allowed, required):
     proc = Path('/proc')/str(child.pid)
     deadline = time.monotonic()+20
+    previous = None
+    stable = 0
     while time.monotonic() < deadline:
         check(child.poll() is None, 'early child exit')
         libs = {Path(parts[5]) for line in (proc/'maps').read_text().splitlines()
                 if len(parts := line.split(None, 5)) == 6 and parts[5].startswith('/') and '.so' in parts[5]}
         if (proc/'exe').resolve() == exe.resolve() and libs and all(any(
                 p.name.startswith(name) and p.is_relative_to(directory) for p in libs) for name, directory in required):
-            reject_foreign(libs, allowed)
-            return sorted(str(p.relative_to(ROOT)) for p in libs if p.is_relative_to(ROOT))
+            stable = stable + 1 if libs == previous else 0
+            previous = libs
+            # Do not publish the first matching startup snapshot.  Require a
+            # second identical maps read so late Bionic/FFmpeg/Node mappings
+            # cannot be omitted from the evidence.
+            if stable >= 1:
+                reject_foreign(libs, allowed)
+                return sorted(str(p.relative_to(ROOT)) for p in libs if p.is_relative_to(ROOT))
+        else:
+            previous = None
+            stable = 0
         time.sleep(0.05)
     raise RuntimeError('child executable or mappings not confirmed: '+exe.name)
 

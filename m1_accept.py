@@ -78,7 +78,10 @@ def trial(phase, root, home, out):
         old.extend(Path(entry) / name for name in ('hermes', 'hermes-ft', 'hermes-agent'))
     require(not any(map(present, old)), 'old-installation-or-cache')
     paths = root, home, out
+    reserved = tuple(old)
     for path in paths:
+        require(not any(path == item or item in path.parents for item in reserved),
+                'old-installation-or-cache')
         require(path.is_absolute() and USER_HOME in path.parents and '..' not in path.parts
                 and not any(p in path.parents for p in paths)
                 and all(ord(c) >= 32 and c != ':' for c in str(path.relative_to(USER_HOME))), 'unsafe-path')
@@ -274,7 +277,9 @@ def runtime_evidence(paths, data):
             and data.get('psutil_source') == pins['psutil'] and len(packages) == 75
             and data.get('installed') == {k: v[1] for k, v in packages.items()}
             and isinstance(modules, dict) and modules.keys() == packages.keys() and isinstance(imports, dict)
+            and len(set(modules.values())) == len(modules)
             and all(isinstance(m, str) and m and file_observation(imports.get(m), site) for m in modules.values())
+            and len({imports[m]['path'] for m in modules.values()}) == len(modules)
             and data.get('functional') == ['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS'],
             'runtime-proof')
     libs = mappings(data.get('libraries'), 'native-proof')
@@ -744,6 +749,7 @@ def binding(paths, meta):
 
 def resume(paths, meta):
     marker = paths.home/'.accept-seal'
+    require(tree(paths.root) == meta.get('tree_sha256'), 'candidate-changed')
     require(present(marker) and set(paths.out.iterdir()) == {paths.out/'offline.json'}
             and read(marker, 32) == binding(paths, meta), 'offline-required-or-changed')
     prior = document(read(paths.out/'offline.json'))
@@ -780,8 +786,16 @@ def offline(paths, meta):
         require(tree(paths.root) == meta['tree_sha256'], 'runtime-changed')
     receipt = {'phase':'offline', 'candidate':meta, 'routes_absent':True, 'probes':report,
                'gateway':GATES, 'finished':int(time.time())}
-    exclusive(paths.out/'offline.json', encode(receipt))
-    exclusive(paths.home/'.accept-seal', binding(paths, meta))
+    receipt_path = paths.out/'offline.json'
+    marker = paths.home/'.accept-seal'
+    try:
+        exclusive(receipt_path, encode(receipt))
+        seal = binding(paths, meta)
+        exclusive(marker, seal)
+    except BaseException:
+        receipt_path.unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
+        raise
 
 
 def interact(paths, meta):

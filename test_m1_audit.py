@@ -40,7 +40,8 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
         headers.append(pack('<II6Q', kind, flags, offset, base + offset, 0, len(body),
                             memory or len(body), alignment))
 
-    segment(1, 6, 0, data[:], 4096 + writable_tail, align)
+    load_flags = 7 if (interp or static) and writable_tail else 5 if (interp or static) else 6
+    segment(1, load_flags, 0, data[:], 4096 + writable_tail, align)
     segment(0x6474e552, 4, 0, b'', 4096)
     if api is not None:
         segment(4, 4, 512, pack('<III8sI', 8, 4, 1, b'Android\0', api))

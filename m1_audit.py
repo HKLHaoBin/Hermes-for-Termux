@@ -118,17 +118,19 @@ def parse_elf(data):
     ident, kind, machine, version, entry, phoff, _, _, ehsize, stride, count = header[:11]
     require(ident[:7] == b'\x7fELF\x02\x01\x01' and machine == 183, 'elf-abi')
     require(version == 1 and ehsize == 64 and kind in (1, 2, 3))
-    row = {'type': kind, 'machine': machine, 'class': 64, 'endian': 'little',
+    row = {'type': kind, 'machine': machine, 'class': 64, 'endian': 'little', 'entry': entry,
            'interpreter': None, 'needed': [], 'api': None, 'runpath': [], 'rpath': [], 'soname': None}
     if kind == 1:  # ET_REL (e.g., CPython's python.o) is not a loadable DSO.
         require(count == 0)
         return row
-    require(stride == 56 and 0 < count <= 512 and phoff >= 64)
+    require(stride == 56 and 0 < count <= 512 and phoff >= 64
+            and phoff <= len(data) - stride * count)
     headers = [Segment(*struct.unpack_from('<II6Q', data, phoff + i * stride)) for i in range(count)]
     require(all(h.off + h.size <= len(data) for h in headers))
     loads = [h for h in headers if h.kind == 1]
     require(loads and all(h.mem >= h.size for h in loads))
     row.update(page_properties(headers, loads))
+    row['entry_executable'] = any(h.flags & 4 and h.va <= entry < h.va + h.mem for h in loads)
     notes = []
     for h in headers:
         if h.kind == 4:  # PT_NOTE
@@ -247,7 +249,7 @@ class Tree:
                             self.errors.append(issue('api-level', name))
                     except InvalidELF as exc:
                         self.errors.append(issue(str(exc), name))
-                    except (struct.error, UnicodeError):
+                    except (struct.error, UnicodeError, OverflowError):
                         self.errors.append(issue('elf-format', name))
                 elif LIBRARY_SUFFIX.search(name):
                     if expected != digest or mode & 0o7111:
@@ -352,8 +354,12 @@ def validate_runtime(tree):
         record = tree.files.get(actual, {})
         if not record.get('size') or (os.name != 'nt' and not record['mode'] & stat.S_IXUSR):
             tree.errors.append(issue('missing-entry', path))
-        if path in NATIVE and not tree.elf.get(actual, {}).get('interpreter'):
-            tree.errors.append(issue('missing-executable-elf', path))
+        if path in NATIVE:
+            row = tree.elf.get(actual, {})
+            if not row.get('interpreter'):
+                tree.errors.append(issue('missing-executable-elf', path))
+            if not row.get('entry_executable'):
+                tree.errors.append(issue('missing-executable-entry', path))
         if path == RG and tree.elf.get(actual, {}).get('type') != 2:
             tree.errors.append(issue('expected-static-rg', path))
     for name, row in tree.elf.items():
@@ -371,6 +377,9 @@ def validate_runtime(tree):
         if row['rpath'] or len(row['search']) != len(row['runpath']):
             tree.errors.append(issue('unsafe-runpath', name))
             row['runpath'] = row['rpath'] = ['<rejected>']
+        node_actual = tree.links.get(NATIVE[0], {}).get('resolved', NATIVE[0])
+        if name == node_actual and not name.startswith('tools/node/'):
+            tree.errors.append(issue('mixed-node-libraries', NATIVE[0], provider=name))
         for dest in row['search'] + list(row['providers'].values()):
             if dest != 'android' and name.startswith('tools/node/') != (dest + '/').startswith('tools/node/'):
                 tree.errors.append(issue('mixed-node-libraries', name, provider=dest))
@@ -446,6 +455,8 @@ def notice_text(tree, path):
         code = 'notice-invalid'
     elif not text:
         code = 'notice-empty'
+    elif not any(ch.isprintable() and not ch.isspace() for ch in text):
+        code = 'notice-invalid'
     elif re.match(r'(?i)(?:http/[0-9.]+\s+)?404(?:[\s:-]*not\s+found\b|$)', text) or (
             text.startswith('<') and re.search(r'(?i)\b404[\s:-]+not\s+found\b', text[:4096])):
         code = 'notice-placeholder'
@@ -511,21 +522,30 @@ def rights(tree, materials):
                     and (base.lower() == 'licenses_bundled.txt' or 'libheif' in text.lower())):
                 heif_notice(tree, path, text, materials)
     components = {}
-    for parent in tree.dirs:
+    candidates = set(tree.dirs)
+    candidates.update(name for name in tree.links
+                      if name.startswith('tools/npm/') and
+                      re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', name))
+    for parent in sorted(candidates):
         if (parent.startswith('tools/npm/') and
                 re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', parent)):
-            kind, path = 'npm', parent + '/package.json'
+            kind = 'npm'
+            try:
+                actual_parent = tree.resolve(parent)
+            except ValueError:
+                continue
+            path = actual_parent + '/package.json'
         elif parent.endswith('.dist-info') and parent.startswith('venv/'):
-            kind, path = 'python', parent + '/METADATA'
+            kind, actual_parent, path = 'python', parent, parent + '/METADATA'
         else:
             continue
-        found = notices.get(parent, []) + notices.get(parent + '/licenses', [])
-        identity = package_identity(kind, parent, evidence_bytes(tree, path))
+        found = notices.get(actual_parent, []) + notices.get(actual_parent + '/licenses', [])
+        identity = package_identity(kind, actual_parent, evidence_bytes(tree, path))
         present = path in tree.files or path in tree.links
         if not identity:
             tree.blockers.append(issue('metadata-invalid' if present else 'metadata-missing', parent))
         name, version = identity or (None, None)
-        components[parent] = {'type': kind, 'metadata': path if present else None,
+        components[parent] = {'type': kind, 'metadata': parent + '/' + path.rpartition('/')[2] if present else None,
                               'name': name, 'version': version, 'notices': found}
         if not found:
             tree.blockers.append(issue('notice-missing', parent))
