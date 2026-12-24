@@ -64,6 +64,20 @@ class Acceptance(unittest.TestCase):
         self.home = self.base / 'private home'
         self.out = self.base / 'reports'
 
+    def private_dirs(self, paths):
+        original_stat = accept.Path.stat
+        directories = {paths.home, paths.out}
+
+        def private_mode(path, *args, **kwargs):
+            result = original_stat(path, *args, **kwargs)
+            if path in directories:
+                values = list(result)
+                values[0] = (result.st_mode & ~0o777) | 0o700
+                return os.stat_result(values)
+            return result
+
+        return patch.object(accept.Path, 'stat', private_mode)
+
     def test_refuse_non_termux_before_touching_paths(self):
         env = {'SYSTEMROOT': os.environ.get('SYSTEMROOT', ''), 'HOME': 'private-value'}
         for phase in ('offline', 'online'):
@@ -323,6 +337,18 @@ class Acceptance(unittest.TestCase):
             'libheif-name':dict(runtime, libraries=[p.replace('libheif.so.1','libheif.so.invalid') for p in libs]),
             'mixed':dict(runtime, libraries=libs+[str(self.root/'tools/node/libssl.so.4')]),
         })
+
+    def test_runtime_binds_each_distribution_to_its_import(self):
+        paths = accept.Trial(self.root, self.home, self.out)
+        reports = self.probe_reports('/system/lib64/libc.so')
+        runtime = reports['--verify-runtime']
+        first, second = list(runtime['modules'])[:2]
+        modules = dict(runtime['modules'])
+        modules[first], modules[second] = modules[second], modules[first]
+        reports = {**reports, '--verify-runtime': dict(runtime, modules=modules)}
+        with self.probe_runner(reports, []), patch.object(accept.Path, 'is_absolute', return_value=True):
+            with self.assertRaisesRegex(accept.Blocked, '^runtime-proof$'):
+                accept.probes(paths, 'offline', lambda: None)
 
     def test_child_probe_requires_raw_process_observations(self):
         reports = self.probe_reports()
@@ -664,6 +690,34 @@ class Acceptance(unittest.TestCase):
         with self.assertRaises(accept.Blocked):
             exercise(responses)
 
+    def test_browser_rejects_script_basename_in_body_without_script_element(self):
+        web = self.root/'dist-webapp'
+        web.mkdir()
+        (web/'index.html').write_bytes(b'<html><script type="module" src="./assets/app.js"></script></html>')
+        paths = accept.Trial(self.root, self.home, self.out)
+        session = self.home/'webapp/session-token'
+        session.parent.mkdir(parents=True)
+        session.write_text('a' * 43)
+        session.chmod(0o600)
+        origin = 'http://127.0.0.1:9120'
+        launch = {'url': origin+'/webapp/launch#ticket='+'b'*43, 'private': True,
+                  'expires_in_seconds': 60}
+        forbidden = (401, b'{"detail":"Unauthorized"}')
+        ok = (200, json.dumps({'ticket': 'c'*43, 'ttl_seconds': 30}).encode())
+        responses = [(200, b'<html><body>app.js</body></html>'), forbidden,
+                     (200, json.dumps({'token':'a'*43}).encode()), (403, b'{}'), ok]
+
+        def control(verb):
+            self.assertEqual(verb, 'webapp-launch')
+            return launch
+
+        def http(method, path, headers):
+            return responses.pop(0)
+
+        browser = accept.Browser(paths, control, http)
+        with self.assertRaisesRegex(accept.Blocked, '^wrong-html$'):
+            browser.verify()
+
     def test_gateway_port_and_foreground_process_ownership(self):
         from unittest.mock import Mock
         import signal
@@ -831,3 +885,67 @@ class Acceptance(unittest.TestCase):
         self.assertNotEqual(before, accept.binding(paths, {'fixture':2}))
         (self.home/'state.db').touch()
         self.assertNotEqual(before, accept.binding(paths, {'fixture':1}))
+
+    def test_binding_includes_home_and_receipt_directory_modes(self):
+        self.home.mkdir()
+        self.out.mkdir()
+        paths = accept.Trial(self.root, self.home, self.out)
+        (self.out/'offline.json').write_bytes(b'{}')
+        meta = {'fixture': 1}
+        for directory in (self.home, self.out):
+            before = accept.binding(paths, meta)
+            original_stat = accept.Path.stat
+
+            def changed_mode(path, *args, _directory=directory, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path == _directory:
+                    values = list(result)
+                    values[0] = (result.st_mode & ~0o777) | ((result.st_mode & 0o777) ^ 0o077)
+                    return os.stat_result(values)
+                return result
+
+            with patch.object(accept.Path, 'stat', changed_mode):
+                changed = accept.binding(paths, meta)
+            self.assertNotEqual(before, changed, directory)
+
+    def test_offline_seals_before_publishing_success_receipt(self):
+        paths = accept.Trial(self.root, self.home, self.out)
+        meta = {'tree_sha256': accept.tree(self.root)}
+        receipt = self.out/'offline.json'
+        observed = []
+
+        def seal(*args, **kwargs):
+            observed.append(receipt.exists())
+            raise accept.Blocked('continuity-failed')
+
+        with self.private_dirs(paths), patch.object(accept, 'confirm'), patch.object(accept, 'Disconnected'), \
+                patch.object(accept, 'free'), patch.object(accept, 'probes', return_value={'node_probe':'offline'}), \
+                patch.object(accept, 'gateway'), patch.object(accept, 'binding', side_effect=seal):
+            with self.assertRaisesRegex(accept.Blocked, '^continuity-failed$'):
+                accept.offline(paths, meta)
+        self.assertEqual(observed, [False])
+        self.assertFalse(receipt.exists())
+
+    def test_offline_cleanup_preserves_foreign_receipt_on_publish_race(self):
+        paths = accept.Trial(self.root, self.home, self.out)
+        meta = {'tree_sha256': accept.tree(self.root)}
+        receipt = self.out/'offline.json'
+        marker = self.home/'.accept-seal'
+        foreign = b'foreign-receipt'
+        original_exclusive = accept.exclusive
+
+        def raced(path, data, *args, **kwargs):
+            if path == receipt:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(foreign)
+                raise FileExistsError(path)
+            return original_exclusive(path, data, *args, **kwargs)
+
+        with self.private_dirs(paths), patch.object(accept, 'confirm'), patch.object(accept, 'Disconnected'), \
+                patch.object(accept, 'free'), patch.object(accept, 'probes', return_value={'node_probe':'offline'}), \
+                patch.object(accept, 'gateway'), patch.object(accept, 'binding', return_value=b'seal'), \
+                patch.object(accept, 'exclusive', side_effect=raced):
+            with self.assertRaises(FileExistsError):
+                accept.offline(paths, meta)
+        self.assertEqual(receipt.read_bytes(), foreign)
+        self.assertFalse(marker.exists())

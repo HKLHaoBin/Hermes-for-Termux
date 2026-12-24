@@ -243,6 +243,11 @@ NATIVE = {
     '_pillow_heif': '_pillow_heif.cpython-314-aarch64-linux-android.so',
     'psutil._psutil': 'psutil/_psutil.abi3.so',
 }
+IMPORT_ALIASES = {
+    'agent-client-protocol': 'acp', 'firecrawl-anydoc': 'anydoc', 'markdown-it-py': 'markdown_it',
+    'pillow': 'PIL', 'pyjwt': 'jwt', 'pypng': 'png', 'python-dateutil': 'dateutil',
+    'python-dotenv': 'dotenv', 'ruamel-yaml': 'ruamel.yaml',
+}
 
 
 def mappings(values, reason):
@@ -276,7 +281,9 @@ def runtime_evidence(paths, data):
             and all(isinstance(p, str) and Path(p).is_relative_to(root) and '..' not in Path(p).parts for p in search)
             and data.get('psutil_source') == pins['psutil'] and len(packages) == 75
             and data.get('installed') == {k: v[1] for k, v in packages.items()}
-            and isinstance(modules, dict) and modules.keys() == packages.keys() and isinstance(imports, dict)
+            and isinstance(modules, dict)
+            and modules == {name: IMPORT_ALIASES.get(name, name.replace('-', '_')) for name in packages}
+            and isinstance(imports, dict)
             and len(set(modules.values())) == len(modules)
             and all(isinstance(m, str) and m and file_observation(imports.get(m), site) for m in modules.values())
             and len({imports[m]['path'] for m in modules.values()}) == len(modules)
@@ -521,9 +528,10 @@ class Browser:
         token = self.credential()
         status, page = self.http('GET', '/', {})
         index = read(self.paths.root/'dist-webapp/index.html')
-        scripts = re.findall(rb'<script[^>]+src=["\x27]([^"\x27]+\.js)["\x27]', index)
-        require(status == 200 and token.encode() not in page and scripts
-                and all(script.split(b'/')[-1] in page for script in scripts), 'wrong-html')
+        pattern = rb'<script\b[^>]*\ssrc\s*=\s*(["\x27])([^"\x27]+\.js)\1'
+        expected = [src for _, src in re.findall(pattern, index, re.IGNORECASE)]
+        actual = [src for _, src in re.findall(pattern, page, re.IGNORECASE)]
+        require(status == 200 and token.encode() not in page and expected and actual == expected, 'wrong-html')
         self.ticket(denied=True)
         headers = {'Origin': ORIGIN, 'X-Hermes-Window-Ticket': self.launch()[len(LAUNCH):]}
         status, data = self.http('POST', '/webapp/window-session', headers)
@@ -724,17 +732,55 @@ def conversation(home, target, value, since, previous=None):
     return Proof(prefix, calls, output)
 
 
-def exclusive(path, data):
-    with path.open('xb') as stream:
+def exclusive(path, data, owner=None):
+    stream = None
+    try:
+        stream = path.open('xb')
+        if owner is not None:
+            info = os.fstat(stream.fileno())
+            owner['identity'] = info.st_dev, info.st_ino
         stream.write(data)
         stream.flush()
         os.fsync(stream.fileno())
+    except BaseException:
+        if owner is not None and stream is not None and 'identity' not in owner:
+            try:
+                info = os.fstat(stream.fileno())
+            except OSError:
+                pass
+            else:
+                owner['identity'] = info.st_dev, info.st_ino
+        raise
+    finally:
+        if stream is not None:
+            stream.close()
 
 
-def binding(paths, meta):
+def remove_owned(path, owner):
+    identity = owner.get('identity')
+    if identity is None:
+        return
+    try:
+        info = path.lstat()
+    except OSError:
+        return
+    if stat.S_ISREG(info.st_mode) and info.st_nlink == 1 \
+            and (info.st_dev, info.st_ino) == identity:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+def binding(paths, meta, receipt_data=None):
     # Local continuity check, not remote attestation. Do not read profile contents.
-    dirs = [(str(p), p.stat().st_dev, p.stat().st_ino) for p in (paths.root, paths.home, paths.out)]
-    evidence = hashlib.sha256(encode([dirs, meta, digest(paths.out/'offline.json')]))
+    dirs = []
+    for path in (paths.root, paths.home, paths.out):
+        info = path.stat()
+        dirs.append((str(path), info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid))
+    receipt_sha256 = (digest(paths.out/'offline.json') if receipt_data is None
+                      else hashlib.sha256(receipt_data).hexdigest())
+    evidence = hashlib.sha256(encode([dirs, meta, receipt_sha256]))
     for directory, dirs, files in paths.home.walk(on_error=raise_io):
         dirs.sort()
         for name in sorted(dirs + files):
@@ -788,13 +834,15 @@ def offline(paths, meta):
                'gateway':GATES, 'finished':int(time.time())}
     receipt_path = paths.out/'offline.json'
     marker = paths.home/'.accept-seal'
+    receipt_data = encode(receipt)
+    marker_owner, receipt_owner = {}, {}
     try:
-        exclusive(receipt_path, encode(receipt))
-        seal = binding(paths, meta)
-        exclusive(marker, seal)
+        seal = binding(paths, meta, receipt_data)
+        exclusive(marker, seal, marker_owner)
+        exclusive(receipt_path, receipt_data, receipt_owner)
     except BaseException:
-        receipt_path.unlink(missing_ok=True)
-        marker.unlink(missing_ok=True)
+        remove_owned(receipt_path, receipt_owner)
+        remove_owned(marker, marker_owner)
         raise
 
 
