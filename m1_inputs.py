@@ -279,8 +279,8 @@ def main():
         result = check_store(args.store, rows, fetch=args.command == 'fetch')
         if args.root is not None and not result['errors']:
             result.update(replace(args.store, args.root, rows))
-    except (ValueError, OSError) as e:
-        result = {'errors': {'inputs': str(e) if isinstance(e, ValueError) else type(e).__name__}}
+    except (ValueError, OSError, csv.Error) as e:
+        result = {'errors': {'inputs': str(e) if isinstance(e, (ValueError, csv.Error)) else type(e).__name__}}
     print(json.dumps(result, sort_keys=True))
     return int(bool(result['errors']))
 

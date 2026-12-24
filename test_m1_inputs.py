@@ -1,5 +1,6 @@
 """Behavior at the M1 material, offline verification and replacement boundaries."""
 import base64
+from contextlib import redirect_stdout
 import hashlib
 import io
 import json
@@ -100,6 +101,27 @@ class InputsTests(unittest.TestCase):
             (site / 'child').symlink_to(root, target_is_directory=True)
             with self.assertRaisesRegex(ValueError, 'link in site'):
                 m1_inputs.replace(base, root, [])
+
+    def test_replace_reports_malformed_donor_csv_as_json_error(self):
+        diff = json.loads((HERE / 'python-diff.json').read_bytes())
+        row = next(row for row in diff['distributions'].values()
+                   if row['action'] in ('replace', 'retain'))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / 'runtime'
+            record = root / recipe.SITE / row['directory'] / 'RECORD'
+            record.parent.mkdir(parents=True)
+            record.write_bytes(b'"unclosed donor record')
+            stdout = io.StringIO()
+            with (patch.object(m1_inputs, 'check_store', return_value={'count': 0, 'errors': {}}),
+                  patch.object(sys, 'argv', ['m1_inputs.py', 'replace', str(base / 'store'), str(root)]),
+                  redirect_stdout(stdout)):
+                result = m1_inputs.main()
+            self.assertEqual(result, 1)
+            error = json.loads(stdout.getvalue())
+            self.assertEqual(set(error), {'errors'})
+            self.assertEqual(set(error['errors']), {'inputs'})
+            self.assertTrue(error['errors']['inputs'])
 
     def test_only_complete_pure_wheels_are_replacement_sources(self):
         self.assertTrue(hasattr(m1_inputs, 'wheel_files'), 'no verified wheel projection')

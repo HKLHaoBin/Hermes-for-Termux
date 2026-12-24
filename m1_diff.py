@@ -367,13 +367,14 @@ def entry_module(site, info, name, md):
     check(len(paths) == 1, 'entry_module:' + name)
     entry = paths[0]
     records = list(csv.reader(io.StringIO(local(info / 'RECORD').decode()), strict=True))
+    check(all(len(r) == 3 for r in records), 'entry_record:' + name)
     # Check only records used as evidence here. Installation may have discarded scripts.
     # typing_inspection's genuine __init__.py is empty, but still has a RECORD digest.
     for path, digest in ((entry, sha(local(site / entry, minimum=0))), (info.name + '/METADATA', md['sha256'])):
         expected = 'sha256=' + base64.urlsafe_b64encode(bytes.fromhex(digest)).decode().rstrip('=')
         actual = site / path
         local(actual, minimum=0)
-        check([r[1:3] for r in records if r[0] == path] ==
+        check([r[1:] for r in records if r[0] == path] ==
               [[expected, str(actual.stat().st_size)]], 'entry_record:' + name)
     return module
 
@@ -390,7 +391,9 @@ def installed_runtime(root, upstream, project, uv, graphs, fixed, sources):
     for info in site.glob('*.dist-info'):
         name, md = parse_metadata(local(info / 'METADATA', 'runtime_metadata'))
         check(name in fixed, 'unexpected_distribution')
-        check(name not in installed and canon(info.name) == canon(name + '-' + md['version'] + '.dist-info'),
+        suffix = '-' + md['version'] + '.dist-info'
+        check(name not in installed and info.name.endswith(suffix) and
+              canon(info.name.removesuffix(suffix)) == name,
               'distribution_identity:' + name)
         check(md['version'] == graphs['Linux']['versions'][name], 'runtime_version:' + name)
         installed[name], info_dirs[name] = md, info
@@ -448,9 +451,16 @@ def main():
     target = args.report
     result = {'schema': 'm1-python-diff-v1', 'ok': False, 'errors': []}
     try:
-        if target.is_symlink() or any(target.resolve().is_relative_to(p.resolve())
-                                      for p in (args.store, args.root) if p is not None):
+        if (target.is_symlink() or any(target.resolve().is_relative_to(p.resolve())
+                                       for p in (args.store, args.root) if p is not None)):
             parser.error('choose a report outside the inputs and runtime')
+        if target.exists():
+            print('report_write_failed', file=sys.stderr)
+            return 2
+    except Exception:
+        print('report_write_failed', file=sys.stderr)
+        return 2
+    try:
         result.update(analyze(args.store, args.root))
         result['ok'] = not result['errors']
     except Mismatch as e:
@@ -461,7 +471,7 @@ def main():
         with tempfile.TemporaryDirectory(dir=target.parent) as temp:
             out = Path(temp) / 'report'
             out.write_bytes((json.dumps(result, indent=2, sort_keys=True) + '\n').encode())
-            os.replace(out, target)
+            os.link(out, target)
     except OSError:
         print('report_write_failed', file=sys.stderr)
         return 2

@@ -1,10 +1,11 @@
 """M1 public report and resolution checks; no payload imports."""
 import base64
-from contextlib import chdir
+from contextlib import chdir, redirect_stderr
 import hashlib
+import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import subprocess
 import sys
@@ -17,7 +18,35 @@ import m1_diff
 HERE = Path(__file__).resolve().parent
 
 
+def path_disclosed(text, value):
+    if not value.is_absolute():
+        return False
+    raw = str(value)
+    forms = {raw, raw.replace('\\', '/')}
+    variants = forms | {json.dumps(form)[1:-1] for form in forms}
+    pattern = (r'(?<![A-Za-z0-9_./\\-])(?:'
+               + '|'.join(sorted((re.escape(form) for form in variants), key=len, reverse=True))
+               + r')(?![A-Za-z0-9_.-])')
+    return re.search(pattern, text) is not None
+
+
 class DiffTests(unittest.TestCase):
+    def test_disclosure_oracle_catches_descendants_and_windows_escaped_paths(self):
+        posix = PurePosixPath('/srv/private/store')
+        windows = PureWindowsPath(r'C:\private\store')
+        for value in (posix, windows):
+            with self.subTest(value=value):
+                exact = str(value)
+                descendant = str(value / 'inputs' / 'uv.lock')
+                self.assertTrue(path_disclosed(json.dumps({'path': exact}), value))
+                self.assertTrue(path_disclosed(json.dumps({'path': descendant}), value))
+                self.assertTrue(path_disclosed('path=' + descendant, value))
+                self.assertTrue(path_disclosed('path=' + value.joinpath('inputs', 'uv.lock').as_posix(), value))
+        self.assertFalse(path_disclosed(json.dumps({'runtime_checked': True, 'store_name': 'store'}),
+                                        PurePosixPath('runtime')))
+        self.assertFalse(path_disclosed(json.dumps({'runtime_checked': True, 'store_name': 'store'}), posix))
+        self.assertFalse(path_disclosed(json.dumps({'sibling': '/srv/private/store-archive/file'}), posix))
+
     def test_installed_runtime_relative_parent(self):
         # A one-package comparison, including RECORD, source and non-executable ELF tables.
         from test_m1_python import elf
@@ -65,6 +94,28 @@ class DiffTests(unittest.TestCase):
                 (app / 'main.py').write_bytes(b'')
                 with self.assertRaisesRegex(m1_diff.Mismatch, '^app_entry$'):
                     compare(relative)
+
+    def test_installed_rejects_distribution_separator_substitution(self):
+        project = {'version': '1', 'dependencies': ['psutil'], 'optional-dependencies': {'acp': []},
+                   'scripts': {}}
+        uv = {'package': [{'name': 'psutil', 'version': '1', 'source': {'registry': 'https://pypi.org/simple'}},
+                          {'name': 'hermes-agent', 'version': '1', 'source': {'editable': '.'},
+                           'dependencies': [{'name': 'psutil'}]}]}
+        metadata = {'psutil': {'version': '1', 'requirements': []}}
+        graphs = {s: m1_diff.resolve(project, uv, metadata, s) for s in ('Linux', 'Android')}
+        for separator in ('_', '.'):
+            with self.subTest(separator=separator), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / 'runtime'
+                app = root / 'app'
+                app.mkdir(parents=True)
+                (app / 'install-stamp.json').write_text(json.dumps({'commit': m1_diff.recipe.P['upstream']}))
+                info = root / m1_diff.recipe.SITE / f'psutil{separator}1.dist-info'
+                info.mkdir(parents=True)
+                raw_metadata = b'Name: psutil\nVersion: 1\n'
+                (info / 'METADATA').write_bytes(raw_metadata)
+                fixed = {'psutil': {'metadata_sha256': hashlib.sha256(raw_metadata).hexdigest()}}
+                with self.assertRaisesRegex(m1_diff.Mismatch, '^distribution_identity:psutil$'):
+                    m1_diff.installed_runtime(root, {}, project, uv, graphs, fixed, {})
 
     def test_installed_rejects_unsafe_prefixes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -152,19 +203,56 @@ class DiffTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'entry_record'):
                 m1_diff.entry_module(site, info, 'typing-inspection', md)
 
-    def test_cli_normalizes_report_path_resolution_loop(self):
+    def test_entry_module_rejects_record_rows_with_wrong_field_count(self):
+        empty_hash = '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU'
+        entry_line = f'typing_inspection/__init__.py,sha256={empty_hash},0\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for case, record_line in {
+                    'extra entry field': entry_line.rstrip('\n') + ',extra\n',
+                    'extra unrelated field': f'unrelated.py,sha256={empty_hash},0,extra\n',
+                    'missing unrelated field': f'unrelated.py,sha256={empty_hash}\n'}.items():
+                site = base / case
+                info = site / 'typing_inspection-0.4.5.dist-info'
+                info.mkdir(parents=True)
+                package = site / 'typing_inspection'
+                package.mkdir()
+                (package / '__init__.py').write_bytes(b'')
+                (info / 'METADATA').write_bytes(b'')
+                metadata_line = f'{info.name}/METADATA,sha256={empty_hash},0\n'
+                record = (record_line + metadata_line if case == 'extra entry field'
+                          else entry_line + metadata_line + record_line)
+                (info / 'RECORD').write_text(record)
+                md = {'sha256': hashlib.sha256(b'').hexdigest()}
+                with self.subTest(case=case), self.assertRaisesRegex(ValueError, 'entry_record'):
+                    m1_diff.entry_module(site, info, 'typing-inspection', md)
+
+    def test_cli_report_path_resolution_error_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             store = base / 'store'
             store.mkdir()
             report = base / 'report.json'
             with (patch.object(Path, 'resolve', side_effect=RuntimeError('symlink loop')),
-                  patch.object(sys, 'argv', ['m1_diff.py', str(store), str(report)])):
+                  patch.object(sys, 'argv', ['m1_diff.py', str(store), str(report)]),
+                  redirect_stderr(io.StringIO()) as err):
                 result = m1_diff.main()
-            self.assertEqual(result, 1)
-            self.assertTrue(report.is_file(), 'missing JSON error report')
-            self.assertEqual(json.loads(report.read_bytes()),
-                             {'errors': ['invalid_input'], 'ok': False, 'schema': 'm1-python-diff-v1'})
+            self.assertEqual(result, 2)
+            self.assertIn('report_write_failed', err.getvalue())
+            self.assertFalse(report.exists(), 'wrote report despite unresolved path')
+
+    def test_cli_refuses_to_overwrite_existing_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            report = base / 'report.json'
+            original = b'{"keep": true}\n'
+            report.write_bytes(original)
+            with (patch.object(sys, 'argv', ['m1_diff.py', str(base / 'store'), str(report)]),
+                  redirect_stderr(io.StringIO()) as err):
+                result = m1_diff.main()
+            self.assertEqual(result, 2)
+            self.assertIn('report_write_failed', err.getvalue())
+            self.assertEqual(report.read_bytes(), original)
 
     @unittest.skipUnless(os.environ.get('M1_TEST_STORE') and os.environ.get('M1_TEST_REFERENCE_ROOT'),
                          'set M1_TEST_STORE and M1_TEST_REFERENCE_ROOT for a read-only candidate comparison')
@@ -181,9 +269,7 @@ class DiffTests(unittest.TestCase):
             self.assertEqual(data['installed']['psutil']['version'], '8.0.0')
             self.assertEqual(data['installed']['pillow']['module'], 'PIL')
             value = Path(os.environ['M1_TEST_REFERENCE_ROOT'])
-            if value.is_absolute():
-                self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + re.escape(str(value)) +
-                                            r'(?![A-Za-z0-9_./-])', report.read_text()))
+            self.assertFalse(path_disclosed(report.read_text(), value))
 
     def test_git_metadata_claim_cannot_replace_source_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -227,9 +313,7 @@ class DiffTests(unittest.TestCase):
             self.assertEqual(data['distributions']['psutil']['category'], 'unknown_git')
             self.assertEqual(data['distributions']['defusedxml']['category'], 'missing')
             value = Path(os.environ['M1_TEST_STORE'])
-            if value.is_absolute():
-                self.assertIsNone(re.search(r'(?<![A-Za-z0-9_./-])' + re.escape(str(value)) +
-                                            r'(?![A-Za-z0-9_./-])', report.read_text()))
+            self.assertFalse(path_disclosed(report.read_text(), value))
             self.assertEqual(result.stdout + result.stderr, '', 'raw verifier output must stay private')
             self.assertEqual(data['signer'], m1_diff.recipe.P['fingerprint'])
             self.assertEqual(data['donor_count'], 74)
