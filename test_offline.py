@@ -266,6 +266,21 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             offline.check_store(store, lock)
 
+    def test_collect_never_writes_into_its_source_stores_or_accepts_a_partial_snapshot(self):
+        materials = self.tmp/'cold materials'
+        node = self.tmp/'node'
+        materials.mkdir()
+        node.mkdir()
+        for store in (materials, node):
+            self.cli_failure('output inside inputs', 'collect', materials, node, store/'new')
+            self.assertEqual(list(store.iterdir()), [])
+        name = self.tmp/'new snapshot'
+        self.cli_failure('source store required', 'collect', materials, node/'missing', name)
+        self.assertFalse(name.exists())
+        self.cli_failure('missing blob', 'collect', materials, node, name)
+        self.assertFalse(name.exists())
+        self.assertEqual(set(self.tmp.iterdir()), {materials, node})
+
     def test_prepare_uses_immutable_inputs_not_live_download(self):
         import inspect
         import offline

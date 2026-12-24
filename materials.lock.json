@@ -2982,13 +2982,13 @@
       ],
       "kind": "tar.xz",
       "version": "26.15.1",
-      "abi": "linux-x64",
-      "sha256": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
-      "size": 34979808,
+      "abi": "linux-arm64",
+      "sha256": "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420",
+      "size": 33549536,
       "source": "pm/lock.json",
       "urls": [
-        "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz",
-        "https://hermes-assets.nousresearch.com/upstream/sha256/382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae"
+        "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.xz",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420"
       ],
       "license": "MIT + third-party"
     },
@@ -2999,13 +2999,13 @@
       ],
       "kind": "tgz",
       "version": "12.15.0",
-      "abi": "linux-x64",
-      "sha256": "402f7045b1e0587acb1542f18d38afbccb6babf3c7451394e6fb3d9f0160c6ca",
-      "size": 25056098,
+      "abi": "linux-arm64",
+      "sha256": "8117d65f28e627e949d5fc65d63342266326826a56fa374317bf13fe1166a50e",
+      "size": 22823456,
       "source": "pm/lock.json",
       "urls": [
-        "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.15.0.tgz",
-        "https://hermes-assets.nousresearch.com/upstream/sha256/402f7045b1e0587acb1542f18d38afbccb6babf3c7451394e6fb3d9f0160c6ca"
+        "https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.15.0.tgz",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/8117d65f28e627e949d5fc65d63342266326826a56fa374317bf13fe1166a50e"
       ],
       "license": "MIT + bundled components"
     }

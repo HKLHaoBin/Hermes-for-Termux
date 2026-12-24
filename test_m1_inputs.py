@@ -188,6 +188,28 @@ class InputsTests(unittest.TestCase):
                 m1_inputs.acquire(store, item, lambda u: io.BytesIO(payload[:-1]))
             self.assertEqual(list(store.iterdir()), [])
 
+    def test_web_tools_use_pinned_linux_arm64_not_android_or_x64(self):
+        expected = {'node': ('26.15.1', '47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420'),
+                    'pnpm': ('12.15.0', '8117d65f28e627e949d5fc65d63342266326826a56fa374317bf13fe1166a50e')}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'pm').mkdir()
+            tools = {}
+            for key, (version, digest) in expected.items():
+                main = {'sha256': digest, 'url': 'https://example.invalid/' + key}
+                tools[key] = {'version': version, 'artifacts': {
+                    'linux-arm64': main if key == 'node' else [main, {'sha256': 'f'*64}],
+                    'linux-x64': {'sha256': '1'*64}, 'linux-arm64-bionic': {'sha256': '2'*64}}}
+            (root/'pm/lock.json').write_text(json.dumps({'packages': tools}))
+            self.assertEqual({k: (v, obj['sha256']) for k, v, obj in recipe.web_tools(root)}, expected)
+        rows = [r for r in m1_inputs.inventory() if r['roles'] == ['web-build']]
+        self.assertEqual(len(rows), len(expected))
+        self.assertEqual({r['name']: (r['version'], r['sha256']) for r in rows}, expected)
+        for row in rows:
+            self.assertEqual(row['abi'], 'linux-arm64')
+            self.assertIn('linux-arm64', row['urls'][0])
+            self.assertEqual(row['source'], 'pm/lock.json')
+
     def test_pinned_inventory_covers_recipe_inputs_without_version_fallback(self):
         self.assertTrue(LOCK.is_file(), 'missing independent material lock')
         lock = json.loads(LOCK.read_bytes())

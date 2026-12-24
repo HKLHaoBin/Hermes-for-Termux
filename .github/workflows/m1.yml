@@ -5,57 +5,14 @@ name: M1 cold assembly and Bionic checks
 permissions:
   contents: read
 
-env:
-  M1_WEB: m1-web-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-
 defaults:
   run:
     shell: bash
 
 jobs:
-  webapp:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NousResearch/hermes-agent
-          ref: a6a705983d77be85fa50121eb5f7768f4f6c321d
-          path: .work/upstream
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: giampaolo/psutil
-          ref: 380bd2b59c67b0e1b04bbf3a90b11744f4f96644
-          path: .work/psutil
-          persist-credentials: false
-      - name: Check recipe, sources and locked inputs (Linux x64)
-        run: bash ci/fetch.sh x86_64
-      - name: Build only the pinned official Webapp
-        run: |
-          set -euo pipefail
-          mkdir .work/web-home
-          env -i HOME="$PWD/.work/web-home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 CI=true \
-            GITHUB_SHA="$GITHUB_SHA" python3 -B offline.py webapp .work/inputs .work/web \
-            >"$RUNNER_TEMP/web-build.log" 2>&1
-          python3 -B ci/web.py .work/web "$GITHUB_SHA"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ${{ env.M1_WEB }}
-          path: |
-            .work/web/dist-webapp
-            .work/web/webapp.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-
   bionic:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 150
+    timeout-minutes: 195
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -91,26 +48,16 @@ jobs:
             -v "$PWD/recipe.py:/recipe/recipe.py:ro" -v "$PWD/verify_inputs.py:/recipe/verify_inputs.py:ro" \
             "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1
           sudo chown -hR "$(id -u):$(id -g)" .work/build
-          test ! -e .work/web
-      # Exact pattern is allowed to match nothing while the parallel job finishes.
-      # A digest error is fatal; the last, named download may not miss.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: ${{ env.M1_WEB }}
-          merge-multiple: true
-          path: .work/web
-          digest-mismatch: error
-      - name: Allow for runner queue skew
-        if: hashFiles('.work/web/webapp.json') == ''
-        run: sleep 600
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: hashFiles('.work/web/webapp.json') == ''
-        with:
-          name: ${{ env.M1_WEB }}
-          path: .work/web
-          digest-mismatch: error
-      - name: Verify frontend inventory and the paired revisions
-        run: /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
+      # No artifact transport: the Webapp is not cleared for redistribution.
+      - name: Build and verify the pinned Webapp on the same ARM64 runner
+        run: |
+          set -euo pipefail
+          test ! -e .work/web && test ! -L .work/web || exit 1
+          mkdir .work/web-home
+          env -i HOME="$PWD/.work/web-home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 CI=true \
+            GITHUB_SHA="$GITHUB_SHA" python3 -B offline.py webapp .work/inputs .work/web \
+            >"$RUNNER_TEMP/web-build.log" 2>&1
+          /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
       - name: Freeze, assemble twice without a network, compare and audit
         run: bash ci/cold.sh >"$RUNNER_TEMP/cold.log" 2>&1
       - name: Round-trip locally, probe offline, then test Node online

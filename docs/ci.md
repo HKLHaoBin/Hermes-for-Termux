@@ -1,12 +1,12 @@
 # M1：原料交接、冷组装与容器验证
 
-`m1.yml` 只在 `feat/issue-2-independent-runtime` 或 `integration/m1-runtime` 的 push 上运行，不使用 M0 的工作流或产物。仅 `contents: read`，Action 固定提交，checkout 不持久化凭据。两个 job 独立检出本次 SHA、Agent 和 psutil 的固定提交；另取真实 v1.0.8 标签供 `recipe.checkout()` 核对剥离后的提交。不能用同名分支或自行补打标签代替。
+`m1.yml` 只在 `feat/issue-2-independent-runtime` 或 `integration/m1-runtime` 的 push 上运行，不使用 M0 的工作流或产物。仅 `contents: read`，Action 固定提交，checkout 不持久化凭据。同一个 Linux ARM64 job 检出本次 SHA、Agent 和 psutil 的固定提交；另取真实 v1.0.8 标签供 `recipe.checkout()` 核对原始标签对象、剥离后的提交及树。不能用同名分支或自行补打标签代替。
 
 ## 交接边界
 
-- 两个 runner 分别运行配方测试和 `offline.py fetch .work/inputs`。x64 的 `offline.py webapp` 用上游同一提交锁定的 Node、pnpm 和官方 Webapp 脚本联网构建。上传前和下载后都验证清单、锁、提交及隐藏标记；跨 job 只传 `dist-webapp/` 和 `webapp.json`，保留一天。
-- ARM64 并行执行 `offline.py prepare .work/inputs .work/build`，后者必须是新目录。只将此工作目录和所需只读配方文件交给指定镜像的 UID 1000。`native.sh HEAD INPUTS_SHA256` 用暂存 CPython 在 Bionic 内构建四个 wheel；`ci/native.py` 核对准备身份，记录真实 dpkg 包版本、头文件摘要、目标和 wheel 校验值。不从构建目录交付运行时。Termux 编译工具及 Cargo 依赖获取、Webapp 依赖安装均可能联网，不声称从源编译完全离线或逐字节可重现。
-- ARM64 原生构建之后才取本 run、attempt 和 SHA 的前端；第一次精确模式未命中时等待十分钟，再按名称强制下载。仍未就绪或任一校验失败就停止。部分重跑不会取旧 attempt 的 Webapp，应重跑两个 job。没有可供其他任务下载的 Bionic 包。
+- 单个 `ubuntu-24.04-arm` runner 运行配方测试及 `offline.py fetch .work/inputs`，在本机分开构建 Bionic 原生轮和 Linux Webapp。未经许可审查的前端、原生轮、KIT 和运行时不经过跨作业制品服务。
+- `offline.py prepare .work/inputs .work/build` 的目标必须是新目录。只将此工作目录和所需只读配方文件交给指定镜像的 UID 1000。`native.sh HEAD INPUTS_SHA256` 用暂存 CPython 在 Bionic 内构建四个 wheel；`ci/native.py` 核对准备身份，记录真实 dpkg 包版本、头文件摘要、目标和 wheel 校验值。不从构建目录交付运行时。
+- Bionic 步骤结束后，`offline.py webapp` 在 Linux 主机上使用空环境、独立 HOME 及上游 `pm/lock.json` 的 `linux-arm64` Node 和 pnpm 调用官方构建脚本，不执行 Android Node。`ci/web.py` 核对本次配方提交、前端清单、锁及实际文件后才可冻结。任一检查失败即停止，重跑时重新准备两套输入。Termux 编译工具、Cargo 和前端依赖获取可能联网；断网证明只覆盖下述组装和离线探针。
 
 ## 冷组装与运行检查
 

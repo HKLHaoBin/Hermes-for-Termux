@@ -1,6 +1,7 @@
 {
   "upstream": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
   "tag": "v1.0.8",
+  "tag_object": "23d9d59566e36e5ac6c611ec73328ed4af73762c",
   "tree": "0226d3eb1179b675d4cc54ea522c58d9244c3b04",
   "psutil": "380bd2b59c67b0e1b04bbf3a90b11744f4f96644",
   "psutil_tree": "fbcdd8ac3304cde3e2b5f6c1d234d2a7149968c3",

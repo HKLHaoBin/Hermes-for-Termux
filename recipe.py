@@ -70,15 +70,8 @@ def read_blob(store, digest, size=None):
     return raw
 
 
-def fetch(url, digest, size=None):
-    raw = subprocess.check_output(['curl', '-fsSL', '--proto', '=https', '--retry', '4',
-                                   '--max-time', '540', url])
-    require(sha(raw) == digest and (size is None or len(raw) == int(size)), 'integrity: ' + url)
-    return raw
-
-
 def git_id(path, rev):
-    return subprocess.check_output(['git', '-C', path, 'rev-parse', '--verify', rev], text=True).strip()
+    return subprocess.check_output(['git', '--no-replace-objects', '-C', path, 'rev-parse', '--verify', rev], text=True).strip()
 
 
 def clean_source(path):
@@ -88,7 +81,9 @@ def clean_source(path):
 
 def checkout():
     clean_source(SOURCE)
-    require(git_id(SOURCE, 'HEAD') == git_id(SOURCE, P['tag']+'^{commit}') == P['upstream']
+    ref = 'refs/tags/'+P['tag']
+    require(git_id(SOURCE, ref) == P['tag_object']
+            and git_id(SOURCE, 'HEAD') == git_id(SOURCE, ref+'^{commit}') == P['upstream']
             and git_id(SOURCE, 'HEAD^{tree}') == P['tree'], 'upstream mismatch')
     for name, digest in P['inputs'].items():
         require(sha((SOURCE / name).read_bytes()) == digest, name)
@@ -301,10 +296,13 @@ def check_stamp(app):
     require(json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True), 'stamp mismatch')
 
 
+WEB_PLATFORM = 'linux-arm64'  # Linux builder; not Android/Bionic runtime Node.
+
+
 def web_tools(source):
     packages = json.loads((source/'pm/lock.json').read_bytes())['packages']
     for name in ('node', 'pnpm'):
-        spec = packages[name]['artifacts']['linux-x64']
+        spec = packages[name]['artifacts'][WEB_PLATFORM]
         yield name, packages[name]['version'], spec[0] if isinstance(spec, list) else spec
 
 
@@ -321,7 +319,7 @@ def webapp(source, work, store, out, head):
         require(found == version, name+' '+found)
         print(name, found)
     require(subprocess.check_output(['node', '-p', 'process.platform+"-"+process.arch'], env=env,
-                                    text=True).strip() == 'linux-x64', 'Webapp requires linux-x64')
+                                    text=True).strip() == WEB_PLATFORM, 'Webapp requires '+WEB_PLATFORM)
     subprocess.run(['node', 'apps/desktop/scripts/build-webapp.mjs'], cwd=source, env=env, check=True)
     dist = source / 'apps/desktop/dist-webapp'
     require((dist/'index.html').stat().st_size and any(dist.rglob('*.js')), 'empty Webapp')

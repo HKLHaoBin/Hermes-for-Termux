@@ -2,13 +2,16 @@
 
 在同一个固定 Git HEAD 的 Linux 配方根运行，使用 Python 3.12+、Git、GPG/gpgv、dpkg-deb、patchelf 和 packaging。需要已合入 inputs、node、python、audit 模块及其锁、策略与探针。目录参数可含空格，输出目录须不存在、父目录可写。不要把供体安装到系统。
 
-联网阶段：按 pins.json 固定 .work/upstream（保留 tag）与 .work/psutil 两个干净 checkout。两个 runner 用同一配方提交。示例中的大写名称为路径占位符。
+两种输入途径均要事先在 `.work/upstream` 和 `.work/psutil` 放置独立干净的固定 Git 检出。上游还须含原始 `refs/tags/v1.0.8` 对象，核对标签对象、剥离提交、树和上游锁文件；本地重新打同名标签无效。示例中的大写名称为路径占位符。`INPUTS` 必须是新目录，仅在校验、归档和封存后出现。
+
+- 联网：执行下面的 `fetch`，只从锁定 URL 获取，校验后直接复用已取得的 Linux ARM64 构建工具，不会再向首选地址重复下载。
+- 本地归档：将下面的 `fetch` 换为 `python3 -B offline.py collect MATERIAL_STORE NODE_STORE INPUTS`。两个源目录分别存放 `m1_inputs.py fetch` 和 `m1_node.py fetch` 的原件。只复制当前锁列出的摘要对象；缺件、内容不符或验签失败都会终止，不回退联网。源与输出分离，需要独占目录。该步骤不是冻结 KIT 或原生编译，不能用 M0 成品或已安装目录替代这两个库。
 
     python3 -B offline.py fetch INPUTS
     python3 -B offline.py prepare INPUTS WORK
     python3 -B offline.py webapp INPUTS WEB
 
-prepare 供 ARM64 Bionic 构建使用，原生构建由独立 CI 在 /work 进行。WORK/native 只能含四个指定轮和 build.json，后者绑定 WORK/origin.json 的 head 与 inputs。Webapp 在 Linux x64 单独预构建，仅传回 WEB 内 dist-webapp 和 webapp.json。构建可能联网，不属于断网证明。
+prepare 供 ARM64 Bionic 构建使用，原生构建在独立的 Bionic 容器 /work 内进行。WORK/native 只能含四个指定轮和 build.json，后者绑定 WORK/origin.json 的 head 与 inputs。Webapp 在 Linux ARM64 主机上用独立 HOME 预构建，仅在本机保留 WEB 内 dist-webapp 和 webapp.json。构建可能联网，不属于断网证明。
 
     python3 -B offline.py freeze INPUTS WORK/native WEB KIT
     sha256sum KIT/manifest.json

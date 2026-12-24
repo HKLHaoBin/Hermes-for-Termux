@@ -226,42 +226,42 @@ class NativeHandoff(unittest.TestCase):
 
 
 class Workflow(unittest.TestCase):
-    def test_parallel_jobs_join_only_current_official_frontend(self):
+    def test_public_workflow_keeps_webapp_and_bionic_inputs_local(self):
         path = ROOT/'.github/workflows/m1.yml'
         self.assertTrue(path.is_file(), 'no M1 build for the independent runtime branch')
-        workflow = path.read_text(encoding='utf-8')
-        self.assertIn('branches: [feat/issue-2-independent-runtime, integration/m1-runtime]', workflow)
-        self.assertNotRegex(workflow, r'\b(main|needs|workflow_dispatch|pull_request|secrets|write|continue-on-error)\b')
-        self.assertIn('permissions:\n  contents: read', workflow)
-        for action in re.findall(r'uses: (\S+)', workflow):
-            self.assertRegex(action, r'^actions/(checkout|upload-artifact|download-artifact)@[0-9a-f]{40}$')
-        web, arm = workflow.split('\n  bionic:\n')
-        for job, runner in [(web, 'ubuntu-24.04'), (arm, 'ubuntu-24.04-arm')]:
-            self.assertIn(f'runs-on: {runner}\n', job)
-            self.assertEqual(job.count('actions/checkout@'), 3)
-            self.assertEqual(job.count('persist-credentials: false'), 3)
-            self.assertIn('ref: ${{ github.sha }}', job)
-            for key in ('upstream', 'psutil'):
-                self.assertIn(f"ref: {recipe.P[key]}\n          path: .work/{key}", job)
-            self.assertIn('bash ci/fetch.sh', job)
+        flow = path.read_text(encoding='utf-8')
+        self.assertIn('branches: [feat/issue-2-independent-runtime, integration/m1-runtime]', flow)
+        self.assertNotRegex(flow, r'\b(main|needs|workflow_dispatch|pull_request|secrets|write|continue-on-error)\b')
+        self.assertIn('permissions:\n  contents: read', flow)
+        # A one-day Webapp artifact in a public repository is not a private handoff.
+        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the summary receipt may leave the runner')
+        self.assertNotIn('actions/download-artifact', flow)
+        self.assertNotIn('include-hidden-files:', flow)
+        self.assertNotIn('M1_WEB', flow)
+        for action in re.findall(r'uses: (\S+)', flow):
+            self.assertRegex(action, r'^actions/(checkout|upload-artifact)@[0-9a-f]{40}$')
+        self.assertEqual(re.findall(r'^    runs-on: (.+)$', flow, re.M), ['ubuntu-24.04-arm'])
+        arm = flow.split('\n  bionic:\n')[1]
+        self.assertEqual(arm.count('actions/checkout@'), 3)
+        self.assertEqual(arm.count('persist-credentials: false'), 3)
+        self.assertIn('ref: ${{ github.sha }}', arm)
+        for key in ('upstream', 'psutil'):
+            self.assertIn(f"ref: {recipe.P[key]}\n          path: .work/{key}", arm)
         prep = (ROOT/'ci/fetch.sh').read_text(encoding='utf-8')
         for check in ['git rev-parse HEAD', 'refs/tags/', 'unittest -v', 'offline.py fetch .work/inputs']:
             self.assertIn(check, prep)
-        self.assertIn('offline.py webapp .work/inputs .work/web', web)
-        self.assertIn('ci/web.py .work/web', web)
-        self.assertIn('include-hidden-files: true', web)
-        self.assertEqual(web.count('actions/upload-artifact@'), 1)
-        self.assertEqual(web.split('path: |')[1].splitlines()[1:3],
-                         ['            .work/web/dist-webapp', '            .work/web/webapp.json'])
-        self.assertIn('m1-web-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}', workflow)
-        self.assertIn('name: ${{ env.M1_WEB }}', web)
-        self.assertIn('name: ${{ env.M1_WEB }}', arm)
         self.assertNotIn('mkdir .work/build', arm)
-        self.assertIn('offline.py prepare .work/inputs .work/build', arm)
         self.assertIn('--platform linux/arm64 --user 1000:1000', arm)
         self.assertIn('$PWD/.work/build:/work', arm)
-        self.assertLess(arm.index('bash /recipe/native.sh'), arm.index('actions/download-artifact@'))
-        self.assertIn('digest-mismatch: error', arm)
+        self.assertIn('env -i HOME=', arm)
+        self.assertIn('m1-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}', arm)
+        for build in ('offline.py webapp .work/inputs .work/web', 'bash /recipe/native.sh'):
+            self.assertLess(arm.index('bash ci/fetch.sh aarch64'), arm.index(build))
+            self.assertLess(arm.index(build), arm.index('ci/web.py .work/web'))
+        self.assertLess(arm.index('offline.py prepare .work/inputs .work/build'), arm.index('bash /recipe/native.sh'))
+        self.assertLess(arm.index('ci/web.py .work/web'), arm.index('bash ci/cold.sh'))
+        self.assertLess(arm.index('bash verify.sh'), arm.index('actions/upload-artifact@'))
+        self.assertEqual(re.findall(r'path: (.+)', arm.split('actions/upload-artifact@')[1]), ['out/receipt.json'])
 
     def test_artifact_filter_rechecks_files_even_with_a_matching_inventory(self):
         with tempfile.TemporaryDirectory(prefix='web handoff ') as tmp:

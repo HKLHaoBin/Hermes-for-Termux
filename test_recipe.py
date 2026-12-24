@@ -24,6 +24,31 @@ class RecipeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'stamp mismatch'):
                     recipe.check_stamp(app)
 
+    def test_checkout_binds_the_original_tag_not_just_the_peeled_commit(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            def git(*argv):
+                return subprocess.check_output(['git', '-C', repo, '-c', 'user.name=Test',
+                                                '-c', 'user.email=test@example.invalid',
+                                                '-c', 'tag.gpgSign=false', *argv], text=True).strip()
+            git('init', '-q')
+            git('commit', '-q', '--allow-empty', '-m', 'same tree')
+            tag = 'v1.0.8'
+            ref = 'refs/tags/'+tag
+            git('tag', '-a', tag, '-m', 'trusted')
+            original = git('rev-parse', ref)
+            with patch.object(recipe, 'SOURCE', repo), patch.dict(
+                    recipe.P, tag=tag, tag_object=original, upstream=git('rev-parse', 'HEAD'),
+                    tree=git('rev-parse', 'HEAD^{tree}'), inputs={}):
+                recipe.checkout()
+                git('tag', '-f', '-a', tag, '-m', 'different tag object')
+                with self.assertRaisesRegex(ValueError, 'upstream mismatch'):
+                    recipe.checkout()
+                git('tag', '-f', tag, 'HEAD')
+                with self.assertRaisesRegex(ValueError, 'upstream mismatch'):
+                    recipe.checkout()
+
     def test_authenticated_snapshot(self):
         trust = Path(__file__).parent / 'trust'
         index = (trust / 'Packages').read_bytes()

@@ -1,4 +1,4 @@
-"""Limit the cross-job handoff to the verified official Webapp, including markers."""
+"""Limit the runner-local handoff to the verified official Webapp, including markers."""
 from pathlib import Path
 import sys
 

@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 
+import m1_inputs
+import m1_node
 import m1_pm
 import recipe
 import verify_inputs as verify
@@ -218,31 +220,68 @@ def call(script, *args):
     subprocess.run([sys.executable, '-B', HERE/script, *args], cwd=HERE, check=True)
 
 
+def collect(materials, node, inputs):
+    """Build INPUTS from previously acquired blobs. Never fall back to a URL."""
+    fresh(inputs, materials, node, recipe.SOURCE, recipe.WORK/'psutil')
+    require(all(p.is_dir() and not p.is_symlink() for p in (materials, node)), 'source store required')
+    # Reject incomplete stores before building or touching a destination. Never
+    # copy a directory wholesale: earlier snapshots can contain unrelated files.
+    rows = m1_inputs.inventory()
+    require(all(m1_inputs.blob_path(materials, item).is_file() for item in rows), 'missing blob')
+    return acquire_inputs(inputs, (materials, node))
+
+
 def fetch(inputs):
     """Only acquisition: no package installation, compilation or donor extraction."""
+    fresh(inputs, recipe.SOURCE, recipe.WORK/'psutil')
+    return acquire_inputs(inputs, None)
+
+
+def acquire_inputs(dest, stores):
     meta = checkout_id()
     recipe.checkout()
     psutil = recipe.WORK/'psutil'
     recipe.clean_source(psutil)
     require(recipe.git_id(psutil, 'HEAD') == P['psutil'], 'psutil checkout')
-    inputs.mkdir()
-    recipe.authenticate(inputs)
-    call('m1_inputs.py', 'fetch', inputs/'materials')
-    call('m1_inputs.py', 'verify', inputs/'materials')
-    call('m1_node.py', 'fetch', inputs/'node')
-    check_store(inputs/'materials', HERE/'materials.lock.json')
-    check_store(inputs/'node', HERE/'node.lock.json')
-    store = inputs/'build'
-    store.mkdir()
-    sources = {}
-    for key, repo, tree in [('upstream', recipe.SOURCE, P['tree']), ('psutil', psutil, P['psutil_tree'])]:
-        raw = archive_git(repo, P[key], tree)
-        sources[key] = sha(raw)
-        (store/sources[key]).write_bytes(raw)
-    (inputs/'git.json').write_bytes(encode(sources))
-    for _, _, spec in recipe.web_tools(recipe.SOURCE):
-        (store/spec['sha256']).write_bytes(recipe.fetch(spec['url'], spec['sha256']))
-    return {'inputs_sha256': seal(inputs, meta)}
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        inputs = Path(tmp)/'input-set'
+        inputs.mkdir()
+        recipe.authenticate(inputs)
+        if stores is None:
+            call('m1_inputs.py', 'fetch', inputs/'materials')
+            call('m1_node.py', 'fetch', inputs/'node')
+        else:
+            materials, node = stores
+            (inputs/'materials').mkdir()
+            (inputs/'node').mkdir()
+            for item in m1_inputs.inventory():
+                raw = m1_inputs.checked_blob(materials, item)
+                (inputs/'materials'/item['sha256']).write_bytes(raw)
+            lock = m1_node.authenticated_lock()
+            items = {**lock['packages'], 'npm': lock['npm']}
+            items.update({'notice:'+k: v for k, v in lock['notice_sources'].items()})
+            for name, item in items.items():
+                raw = m1_node.cached(node, name, item)
+                (inputs/'node'/item['sha256']).write_bytes(raw)
+        call('m1_inputs.py', 'verify', inputs/'materials')
+        check_store(inputs/'materials', HERE/'materials.lock.json')
+        check_store(inputs/'node', HERE/'node.lock.json')
+        store = inputs/'build'
+        store.mkdir()
+        sources = {}
+        for key, repo, tree in [('upstream', recipe.SOURCE, P['tree']), ('psutil', psutil, P['psutil_tree'])]:
+            raw = archive_git(repo, P[key], tree)
+            sources[key] = sha(raw)
+            (store/sources[key]).write_bytes(raw)
+        (inputs/'git.json').write_bytes(encode(sources))
+        for _, _, spec in recipe.web_tools(recipe.SOURCE):
+            # Do not re-download a primary URL after a verified mirror succeeded.
+            raw = m1_inputs.read_material(inputs/'materials', spec['url'], spec['sha256'])
+            (store/spec['sha256']).write_bytes(raw)
+        fingerprint = seal(inputs, meta)
+        fresh(dest)
+        inputs.rename(dest)
+    return {'inputs_sha256': fingerprint}
 
 
 def check_inputs(inputs, meta):
@@ -419,7 +458,8 @@ def assemble(kit, fingerprint, dest):
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(required=True)
-    for action, fields in ((fetch, 'inputs'), (prepare, 'inputs work'), (webapp, 'inputs out'),
+    for action, fields in ((fetch, 'inputs'), (collect, 'materials node inputs'),
+                           (prepare, 'inputs work'), (webapp, 'inputs out'),
                            (freeze, 'inputs native web kit'), (assemble, 'kit fingerprint dest')):
         cmd = commands.add_parser(action.__name__)
         for name in fields.split():
