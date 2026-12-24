@@ -128,6 +128,8 @@ class NodeTests(unittest.TestCase):
             executable(exe, 'printf "%s\\n" "$PATH" "$(command -v node)" "${LD_LIBRARY_PATH-clean}"\n'
                             'exec hft-local "two words"')
             executable(local/'node', 'exit 99')
+            for tool in ('getconf', 'od'):
+                executable(local/tool, ': >"$HFT_HOME/shadowed"; echo 16384')
             executable(local/'hft-local', 'printf "%s\\n" "$0" "$1"\nexec hft-parent')
             executable(parent/'hft-parent', 'printf "%s\\n" "$0"')
             (project/'package.json').write_text('{}')
@@ -171,6 +173,7 @@ class NodeTests(unittest.TestCase):
                     child = run(cmd, **changes)
                     self.assertEqual(child.stdout.splitlines(), [f'{root}/bin:{system}', *identity])
                     self.assertEqual(child.returncode, 127, 'unexpected local command resolution')
+            self.assertFalse((Path(tmp)/'shadowed').exists(), 'lifecycle PATH shadowed page probe')
 
     def test_probe_rejects_host_before_network(self):
         self.assertTrue((HERE/'node_probe.cjs').is_file(), 'missing Node probe')

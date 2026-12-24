@@ -81,6 +81,13 @@ printf '%s\\n' "$LD_LIBRARY_PATH" "$PYTHONPATH" "$PYTHONHOME" "$VIRTUAL_ENV" "$P
         self.assertEqual(result.stdout.splitlines()[10:], ['-I', '-B', '-m', 'hermes_cli.main', *args])
         self.assertNotEqual(self.launch(*args, home='relative').returncode, 0)
 
+    def test_bare_launcher_needs_no_helpers_from_inherited_path(self):
+        result = subprocess.run([shutil.which('sh') or '/bin/sh', 'hermes-ft', '--version'], cwd=self.root,
+                                env=dict(self.env, PATH='/absent', PAGE_SIZE='16384', HFT_HOME='/isolated'),
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(result.stdout.splitlines()[-5:], ['-I', '-B', '-m', 'hermes_cli.main', '--version'])
+
 
 PY = Path('tools/python'+PREFIX)
 FF = Path('tools/ffmpeg'+PREFIX)

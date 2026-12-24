@@ -346,9 +346,9 @@ def publish(root, tmp, paths):
 
 def entrypoints(tmp):
     (tmp/'bin').mkdir()
-    script = '''#!/data/data/com.termux/files/usr/bin/sh
-set -eu
-unset LD_LIBRARY_PATH LD_PRELOAD NODE_OPTIONS NODE_PATH NODE_ICU_DATA NODE_TLS_REJECT_UNAUTHORIZED
+    # Embed the recipe's shell preflight; no runtime dependency on hermes-ft.
+    guard, _ = (HERE/'hermes-ft').read_text(encoding='utf-8').split('# End shared page guard\n')
+    script = guard + '''unset NODE_OPTIONS NODE_PATH NODE_ICU_DATA NODE_TLS_REJECT_UNAUTHORIZED
 unset OPENSSL_CONF OPENSSL_MODULES SSL_CERT_DIR SSL_CERT_FILE NODE_USE_SYSTEM_CA NODE_V8_COVERAGE
 unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
 root=$(CDPATH='' cd -P -- "${0%/*}/.." && pwd)
