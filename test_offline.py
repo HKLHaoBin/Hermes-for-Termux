@@ -225,6 +225,95 @@ class OfflineTests(unittest.TestCase):
             verify.check_native(self.tmp, head)
         self.assertEqual(len(verify.native_names()), 4)
 
+    def test_web_receipt_rejects_duplicate_json_keys(self):
+        import verify_inputs as verify
+        head = 'a'*40
+        dist = self.tmp/'dist-webapp'
+        dist.mkdir()
+        files = {'index.html': b'hi', 'asset.js': b'js'}
+        for name, data in files.items():
+            (dist/name).write_bytes(data)
+        receipt = {'head': head, 'upstream': recipe.P['upstream'],
+                   'lock': recipe.P['inputs']['pnpm-lock.yaml'],
+                   'files': {k: recipe.sha(v) for k, v in files.items()}}
+        digest, wrong = receipt['files']['asset.js'], '0'*64
+        raw = json.dumps(receipt).replace(
+            f'"asset.js": "{digest}"', f'"asset.js": "{wrong}", "asset.js": "{digest}"', 1)
+        (self.tmp/'webapp.json').write_text(raw)
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            verify.check_web(self.tmp, head)
+
+    def test_native_receipt_rejects_duplicate_json_keys(self):
+        import verify_inputs as verify
+        from unittest.mock import patch
+        head, inputs = 'a'*40, 'b'*64
+        raw_wheel = b'wheel'
+        for name in verify.native_names():
+            (self.tmp/name).write_bytes(raw_wheel)
+        wheels = {name: recipe.sha(raw_wheel) for name in verify.native_names()}
+        build = {'head': head, 'inputs': inputs, 'upstream': recipe.P['upstream'],
+                 'psutil': recipe.P['psutil'], 'builder': recipe.P['builder'],
+                 'target': 'aarch64-linux-android', 'python': '3.14.6',
+                 'packages': {'clang': 'fixture'},
+                 'headers': {'Python.h': recipe.sha(b'fixture')}, 'wheels': wheels}
+        base = json.dumps(build)
+        name, digest = next(iter(wheels.items()))
+        variants = (
+            base.replace(f'"inputs": "{inputs}"',
+                         f'"inputs": "{"c"*64}", "inputs": "{inputs}"', 1),
+            base.replace(f'"{name}": "{digest}"',
+                         f'"{name}": "{"0"*64}", "{name}": "{digest}"', 1))
+        for raw in variants:
+            (self.tmp/'build.json').write_text(raw)
+            with patch.object(verify, 'wheel_files', return_value={}):
+                with self.assertRaisesRegex(ValueError, 'duplicate'):
+                    verify.check_native(self.tmp, head, inputs)
+
+    def test_webapp_rejects_symlink_escape_before_copy(self):
+        from unittest.mock import patch
+        source = self.tmp/'source'
+        dist = source/'apps/desktop/dist-webapp'
+        dist.mkdir(parents=True)
+        (dist/'index.html').write_bytes(b'hi')
+        (dist/'main.js').write_bytes(b'js')
+        outside = self.tmp/'secret'
+        outside.write_bytes(b'outside')
+        (dist/'leak').symlink_to(outside)
+        out = self.tmp/'out'
+        with patch.object(recipe, 'web_tools', return_value=[]), \
+                patch.object(recipe.subprocess, 'check_output', return_value='linux-arm64'), \
+                patch.object(recipe.subprocess, 'run', return_value=None):
+            with self.assertRaisesRegex(ValueError, 'Webapp link'):
+                recipe.webapp(source, self.tmp/'work', self.tmp/'store', out, 'a'*40)
+        self.assertFalse(out.exists())
+
+    def test_offline_webapp_rejects_symlink_escape_before_copy(self):
+        import offline
+        from unittest.mock import patch
+        inputs = self.tmp/'inputs'
+        inputs.mkdir()
+        out = self.tmp/'out'
+        outside = self.tmp/'secret'
+        outside.write_bytes(b'outside')
+
+        def sources(inputs_arg, app):
+            dist = app/'apps/desktop/dist-webapp'
+            dist.mkdir(parents=True)
+            (dist/'index.html').write_bytes(b'hi')
+            (dist/'main.js').write_bytes(b'js')
+            (dist/'leak').symlink_to(outside)
+
+        with patch.multiple(offline, layout=lambda value: None,
+                            checkout_id=lambda: {'head': 'a'*40},
+                            check_inputs=lambda value, meta: 'b'*64,
+                            sources=sources), \
+                patch.object(recipe, 'web_tools', return_value=[]), \
+                patch.object(recipe.subprocess, 'check_output', return_value='linux-arm64'), \
+                patch.object(recipe.subprocess, 'run', return_value=None):
+            with self.assertRaisesRegex(ValueError, 'Webapp link'):
+                offline.webapp(inputs, out)
+        self.assertFalse(out.exists())
+
     def test_web_receipt_cannot_import_an_executable_payload(self):
         import verify_inputs as verify
         dist = self.tmp/'dist-webapp'

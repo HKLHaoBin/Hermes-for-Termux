@@ -109,8 +109,11 @@ def node_report(path, mode):
             and data['arch'] == 'arm64' and data['platform'] == 'android'
             and data['npm'] == data['npx'] == '12.2.2'
             and data['local'] == ['npm run smoke', 'npx hft-local'], 'wrong Node tools')
-    mapped = data['maps']['private']
-    require(data['maps']['libc'] == 'image' and len(mapped) == len(NODE_LIBS)+1
+    maps = data.get('maps')
+    require(isinstance(maps, dict) and maps.get('libc') == 'image', 'wrong Node mappings')
+    mapped = maps.get('private')
+    require(isinstance(mapped, list) and all(isinstance(path, str) for path in mapped)
+            and len(mapped) == len(NODE_LIBS)+1
             and set(mapped) == NODE_LIBS | {NODE+'bin/node'}, 'wrong Node mappings')
     if mode == 'offline':
         require(data['network'] is None, 'unexpected online evidence')
@@ -134,12 +137,14 @@ def offline(out):
     installed = {k: v[1] for k, v in P['dependencies'].items()}
     require(data['arch'] == 'aarch64' and data['platform'] == 'android' and data['bionic'] == P['termux_libc']
             and data['upstream'] == P['upstream'] and data['psutil_source'] == P['psutil'], 'wrong runtime')
+    functional = data.get('functional')
     require(data['installed'] == installed and len(installed) == 75 and data['modules'].keys() == installed.keys()
-            and {'integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS'} <= set(data['functional']),
+            and isinstance(functional, list) and all(isinstance(item, str) for item in functional)
+            and {'integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS'} <= set(functional),
             'incomplete runtime probe')
     require(data['venv'] == '/isolated/work/hft test/venv' and data['pm_state'] == data['home']+'/install-state'
             and data['home'] == '/data/data/com.termux/files/home/.hermes-ft', 'unisolated runtime')
-    require(re.search(r'(?<![\d.])v?'+re.escape(P['tag'][1:])+r'(?![\d.])', (out/'version.txt').read_text())
+    require(re.search(r'(?<![\w.+-])v?'+re.escape(P['tag'][1:])+r'(?![\w.+-])', (out/'version.txt').read_text())
             and '--no-open' in (out/'webapp-help.txt').read_text(), 'wrong CLI or Webapp')
     children = child_report(out/'children.json')
     node_report(out/'node-offline.json', 'offline')

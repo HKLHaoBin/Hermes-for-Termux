@@ -322,6 +322,10 @@ def webapp(source, work, store, out, head):
                                     text=True).strip() == WEB_PLATFORM, 'Webapp requires '+WEB_PLATFORM)
     subprocess.run(['node', 'apps/desktop/scripts/build-webapp.mjs'], cwd=source, env=env, check=True)
     dist = source / 'apps/desktop/dist-webapp'
+    require(not dist.is_symlink() and dist.is_dir()
+            and dist.resolve().is_relative_to(source.resolve()), 'Webapp links')
+    paths = list(dist.rglob('*'))
+    require(not any(p.is_symlink() for p in paths), 'Webapp links')
     require((dist/'index.html').stat().st_size and any(dist.rglob('*.js')), 'empty Webapp')
     out.mkdir()
     shutil.copytree(dist, out/'dist-webapp')

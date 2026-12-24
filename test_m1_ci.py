@@ -109,6 +109,21 @@ class NativeHandoff(unittest.TestCase):
             with self.assertRaises((ValueError, zipfile.BadZipFile)):
                 verify.check_native(native, HEAD, INPUTS)
 
+    def test_record_rejects_duplicate_origin_json_keys(self):
+        from ci.native import record
+        with tempfile.TemporaryDirectory(prefix='native origin ') as tmp:
+            work = Path(tmp)
+            native = work/'native'
+            native.mkdir()
+            for name in verify.native_names():
+                wheel_fixture(native/name)
+            raw = json.dumps({'inputs': INPUTS, 'head': HEAD}).replace(
+                f'"head": "{HEAD}"', f'"head": "{"a"*40}", "head": "{HEAD}"', 1)
+            (work/'origin.json').write_text(raw)
+            with self.assertRaisesRegex(ValueError, 'duplicate'):
+                record(work, HEAD, INPUTS, 'aarch64-linux-android', '3.14.6',
+                       {'clang': 'fixture'}, {'Python.h': recipe.sha(b'fixture')})
+            self.assertFalse((native/'build.json').exists())
 
     def test_staged_replays_wheel_relocation_and_rejects_noncode_edits(self):
         import os
@@ -402,6 +417,69 @@ class ContainerEvidence(unittest.TestCase):
             path.write_text(raw)
             with self.assertRaisesRegex(ValueError, 'duplicate'):
                 node_report(path, 'offline')
+
+    def test_node_report_requires_private_map_evidence_array(self):
+        from ci.checks import NODE, NODE_LIBS, node_report
+        evidence = [NODE+'bin/node', *sorted(NODE_LIBS)]
+        data = {'ok': True, 'mode': 'offline', 'node': 'v26.15.1', 'platform': 'android',
+                'arch': 'arm64', 'npm': '12.2.2', 'npx': '12.2.2',
+                'local': ['npm run smoke', 'npx hft-local'],
+                'maps': {'private': dict.fromkeys(evidence, True), 'libc': 'image'},
+                'network': None}
+        with tempfile.TemporaryDirectory(prefix='private map ') as tmp:
+            path = Path(tmp)/'node-offline.json'
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, 'wrong Node mappings'):
+                node_report(path, 'offline')
+
+    def test_offline_gate_requires_functional_evidence_array(self):
+        from unittest.mock import patch
+        import ci.checks as checks
+        home = '/data/data/com.termux/files/home/.hermes-ft'
+        installed = {k: v[1] for k, v in recipe.P['dependencies'].items()}
+        functional = ['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS']
+        data = {'upstream': recipe.P['upstream'], 'psutil_source': recipe.P['psutil'],
+                'platform': 'android', 'arch': 'aarch64', 'installed': installed,
+                'modules': {k: k for k in installed}, 'bionic': recipe.P['termux_libc'],
+                'venv': '/isolated/work/hft test/venv', 'home': home,
+                'pm_state': home+'/install-state', 'functional': dict.fromkeys(functional, True)}
+        with tempfile.TemporaryDirectory(prefix='functional probe ') as tmp:
+            out = Path(tmp)/'out'
+            out.mkdir()
+            (out/'imports.json').write_text(json.dumps(data))
+            (out/'version.txt').write_text('Hermes v1.0.8\n')
+            (out/'webapp-help.txt').write_text('usage: webapp [--no-open]\n')
+            with patch.object(checks, 'child_report', return_value=('paths', 'hash')), \
+                    patch.object(checks, 'node_report', return_value={}):
+                with self.assertRaisesRegex(ValueError, 'incomplete runtime probe'):
+                    checks.offline(out)
+
+    def test_offline_gate_requires_exact_locked_cli_version(self):
+        from unittest.mock import patch
+        import ci.checks as checks
+        home = '/data/data/com.termux/files/home/.hermes-ft'
+        installed = {k: v[1] for k, v in recipe.P['dependencies'].items()}
+        data = {'upstream': recipe.P['upstream'], 'psutil_source': recipe.P['psutil'],
+                'platform': 'android', 'arch': 'aarch64', 'installed': installed,
+                'modules': {k: k for k in installed}, 'bionic': recipe.P['termux_libc'],
+                'venv': '/isolated/work/hft test/venv', 'home': home,
+                'pm_state': home+'/install-state',
+                'functional': ['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS']}
+        with tempfile.TemporaryDirectory(prefix='version probe ') as tmp:
+            out = Path(tmp)/'out'
+            out.mkdir()
+            (out/'imports.json').write_text(json.dumps(data))
+            (out/'webapp-help.txt').write_text('usage: webapp [--no-open]\n')
+            with patch.object(checks, 'child_report', return_value=('paths', 'hash')), \
+                    patch.object(checks, 'node_report', return_value={}):
+                (out/'version.txt').write_text('Hermes Agent v1.0.8 (2026-12-20)\n')
+                self.assertEqual(checks.offline(out), ('paths', 'hash'))
+                for version in ('Hermes v1.0.8-rc1\n', 'Hermes v1.0.8rc1\n',
+                                'Hermes v1.0.8+local\n', 'Hermes v1.0.8.dev1\n'):
+                    with self.subTest(version=version):
+                        (out/'version.txt').write_text(version)
+                        with self.assertRaisesRegex(ValueError, 'wrong CLI or Webapp'):
+                            checks.offline(out)
 
     def test_offline_gate_checks_real_probe_fields_before_allowing_network(self):
         from test_m1_accept import python_reports

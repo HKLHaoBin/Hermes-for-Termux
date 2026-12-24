@@ -12,11 +12,11 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from recipe import P, require, sha
-from verify_inputs import check_native, native_names, wheel_files
+from verify_inputs import check_native, native_names, strict_json, wheel_files
 
 
 def record(work, head, inputs, target, python, packages, headers):
-    origin = json.loads((work/'origin.json').read_bytes())
+    origin = strict_json((work/'origin.json').read_bytes())
     require(re.fullmatch('[a-f0-9]{40}', head) and re.fullmatch('[a-f0-9]{64}', inputs)
             and origin == {'head': head, 'inputs': inputs}, 'wrong preparation')
     require(target == 'aarch64-linux-android' and python == '3.14.6' and packages and headers,

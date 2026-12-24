@@ -21,6 +21,14 @@ NATIVE = {
 }
 
 
+def strict_json(raw):
+    def unique(pairs):
+        fields = dict(pairs)
+        require(len(fields) == len(pairs), 'duplicate JSON field')
+        return fields
+    return json.loads(raw, object_pairs_hook=unique)
+
+
 def elf_text(raw):
     """Hash the actual executable section, independent of patchelf's layout."""
     require(len(raw) >= 64 and raw[:6] == b'\x7fELF\x02\x01' and raw[18:20] == b'\xb7\x00', 'not AArch64')
@@ -122,7 +130,7 @@ def installed_versions(root):
 
 def check_web(root, head):
     dist = root/'dist-webapp'
-    web = json.loads((root/'webapp.json').read_bytes())
+    web = strict_json((root/'webapp.json').read_bytes())
     paths = list(dist.rglob('*'))
     require(not dist.is_symlink() and not any(p.is_symlink() for p in paths), 'Webapp links')
     files = {}
@@ -144,7 +152,7 @@ def check_web(root, head):
 def check_native(directory, head, inputs=None):
     names = native_names()
     require({p.name for p in directory.iterdir()} == names | {'build.json'}, 'native set')
-    build = json.loads((directory/'build.json').read_bytes())
+    build = strict_json((directory/'build.json').read_bytes())
     require(inputs and build.get('inputs') == inputs, 'native input manifest mismatch')
     require(build['head'] == head and build['upstream'] == P['upstream'] and build['psutil'] == P['psutil']
             and build['builder'] == P['builder'] and build['target'] == 'aarch64-linux-android'
