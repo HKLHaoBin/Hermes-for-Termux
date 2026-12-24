@@ -46,6 +46,8 @@ def main():
     check(pm.project_python(app) == Path(sys.executable) and pm.site_packages(venv) == site, 'PM Python layout')
     check(pm.install_state_dir(app) == Path(os.environ['HERMES_HOME'])/'install-state', 'PM state')
     pm.activate_dependencies(app)
+    check(not any(os.environ.get(k) for k in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'VIRTUAL_ENV')), 'PM leaked private paths')
+    check(Path(os.environ['HERMES_NODE']) == root/'bin/node', 'wrong Node entry')
     check(sys.path[:2] == [str(app), str(site)] and pm.running_from_selected_environment(app), 'PM activation')
     check(all(Path(p).resolve().is_relative_to(root) for p in sys.path), sys.path)
     print('PM selected', venv, 'base', sys.base_prefix, file=sys.stderr)
@@ -93,7 +95,17 @@ def main():
     stamp = json.loads((root/'app/install-stamp.json').read_bytes())
     check(stamp['commit'] == pins['upstream'] == json.loads((root/'webapp.json').read_bytes())['upstream'], 'mixed commits')
     check(webapp_dist_dir(root/'app') == root/'dist-webapp' and (root/'dist-webapp/index.html').stat().st_size, 'Webapp')
-    libs = sorted({line.split(None, 5)[5] for line in Path('/proc/self/maps').read_text().splitlines() if '/' in line and '.so' in line})
+    extensions = []
+    for file in sorted(site.rglob('*.so')):
+        name = '.'.join((*file.relative_to(site).parts[:-1], file.name.split('.')[0]))
+        module = importlib.import_module(name)
+        check(Path(module.__file__).resolve() == file and file.resolve() == file, 'wrong extension: '+name)
+        extensions.append(str(file))
+    libs = sorted({parts[5] for line in Path('/proc/self/maps').read_text().splitlines()
+                   if len(parts := line.split(None, 5)) == 6 and parts[5].startswith('/') and '.so' in parts[5]})
+    check(set(extensions) <= set(libs), 'native extensions not mapped')
+    check(not any(p.startswith('/data/data/com.termux/files/usr/lib/') or
+                  Path(p).is_relative_to(root/'tools/node') for p in libs), 'foreign runtime library')
     for mod in ('pydantic_core._pydantic_core', 'anydoc._anydoc', '_pillow_heif', 'psutil._psutil'):
         check(files[mod]['path'].endswith('.so') and files[mod]['path'] in libs, mod+' not mapped')
     python_lib = root/'tools/python/data/data/com.termux/files/usr/lib'
@@ -112,7 +124,7 @@ def main():
                       'arch':platform.machine(), 'executable':sys.executable, 'paths':sys.path, 'installed':installed,
                       'venv':str(venv), 'base_prefix':sys.base_prefix, 'pm_state':str(pm.install_state_dir(app)),
                       'home':str(expected_home), 'modules':modules, 'imports':files, 'libraries':libs, 'bionic':bionic, 'libheif':heif, 'psutil_source':pins['psutil'],
-                      'functional':['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS']}, indent=2))
+                      'extensions':extensions, 'functional':['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS']}, indent=2))
 
 if __name__ == '__main__':
     main()

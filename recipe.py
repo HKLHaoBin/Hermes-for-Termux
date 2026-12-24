@@ -1,5 +1,6 @@
 """Prepare pinned build inputs. Never install the donor package or run its scripts."""
 import csv
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -21,7 +22,9 @@ WORK = HERE / '.work'
 SOURCE = WORK / 'upstream'
 DONOR = 'data/data/com.termux/files/usr/lib/hermes-agent/'
 SITE = 'venv/lib/python3.14/site-packages/'
+# Bind the signed relative Filename to the original donor, even when offline.
 BASE = 'https://hermes-assets.nousresearch.com/releases/termux/canary/'
+COMMIT_DATE = 1797748423  # git show -s --format=%ct v1.0.8^{commit}
 
 
 def require(test, message):
@@ -43,9 +46,9 @@ def index_entry(signed, index):
     return entry
 
 
-def authenticate():
+def authenticate(work):
     snapshot = (TRUST / 'InRelease').read_bytes()
-    with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
         key = Path(tmp) / 'pub.gpg'
         subprocess.run(['gpg', '--batch', '--homedir', tmp, '--dearmor', '-o', str(key),
                         str(TRUST / 'key.asc')], check=True)
@@ -55,6 +58,16 @@ def authenticate():
                 == [P['fingerprint']], 'wrong release signer')
     print('VALIDSIG', P['fingerprint'])
     return index_entry(snapshot, (TRUST / 'Packages').read_bytes())
+
+
+def read_blob(store, digest, size=None):
+    require(re.fullmatch('[a-f0-9]{64}', digest), 'invalid CAS key')
+    path = store / digest
+    require(not store.is_symlink() and not path.is_symlink() and path.is_file()
+            and path.stat().st_nlink == 1, 'missing or linked input: '+digest)
+    raw = path.read_bytes()
+    require(sha(raw) == digest and (size is None or len(raw) == int(size)), 'integrity: '+digest)
+    return raw
 
 
 def fetch(url, digest, size=None):
@@ -137,7 +150,7 @@ def allowed(name):
     return None
 
 
-def unpack(raw, root):
+def unpack(raw, root, source):
     # One immutable, authenticated buffer; no package manager or control script.
     require(sha(raw) == P['canary']['SHA256'] and len(raw) == int(P['canary']['Size']), 'donor mismatch')
     payload = subprocess.check_output(['dpkg-deb', '--fsys-tarfile', '-'], input=raw)
@@ -161,7 +174,7 @@ def unpack(raw, root):
     require(json.loads(meta['app/install-stamp.json'])['commit'] == P['old_commit'], 'donor source')
     require(json.loads(meta['manifest.json'])['target'] == 'linux-arm64-bionic', 'donor target')
     require(sha(meta['app/pm/termux_runtime_libs.json']) == P['inputs']['pm/termux_runtime_libs.json'], 'runtime lib lock')
-    packages = json.loads((SOURCE / 'pm/lock.json').read_bytes())['packages']
+    packages = json.loads((source / 'pm/lock.json').read_bytes())['packages']
     check_tools(json.loads((root / 'tools/facts.json').read_bytes()), packages)
     print('donor', P['old_commit'], sha(raw), sorted(packages))
 
@@ -225,78 +238,96 @@ def keep_unchanged(root):
     print('reused installed distributions:', sum(v[2]=='reuse' for v in P['dependencies'].values()))
 
 
-def prepare():
-    entry = authenticate()
-    root = WORK / 'runtime'
-    root.mkdir()
-    unpack(fetch(BASE+entry['Filename'], entry['SHA256'], entry['Size']), root)
+def prepare(work, store, building):
+    root = work/'runtime'
+    source = root/'app'
+    entry = authenticate(work)
+    unpack(read_blob(store, entry['SHA256'], entry['Size']), root, source)
     keep_unchanged(root)
-    clean_source(WORK / 'psutil')
-    require(git_id(WORK / 'psutil', 'HEAD') == P['psutil'] and
-            git_id(WORK / 'psutil', 'HEAD^{tree}') == P['psutil_tree'], 'psutil checkout')
-    lock = tomllib.loads((SOURCE / 'uv.lock').read_text())
+    lock = tomllib.loads((source / 'uv.lock').read_text())
     for sub in ('wheels', 'sources', 'buildtools'):
-        (WORK / sub).mkdir()
+        (work / sub).mkdir(exist_ok=True)
     for item in selected(lock) + P['build_wheels']:
         url = item['url']
         require(url.startswith('https://files.pythonhosted.org/'), 'unexpected download host')
         name = url.split('/')[-1]
-        raw = fetch(url, item['hash'].removeprefix('sha256:'), item['size'])
+        raw = read_blob(store, item['hash'].removeprefix('sha256:'), item['size'])
         print('verified', name, sha(raw))
         if item in P['build_wheels']:
+            if not building:
+                continue
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
-                z.extractall(WORK / 'buildtools')
+                z.extractall(work / 'buildtools')
         elif name.endswith('.whl'):
-            (WORK / 'wheels' / name).write_bytes(raw)
-        else:
+            (work / 'wheels' / name).write_bytes(raw)
+        elif building:
             with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
-                tar.extractall(WORK / 'sources', filter='data')
-    subprocess.run(['git', '-C', WORK/'psutil', 'checkout-index', '--all',
-                    '--prefix='+str(WORK/'sources/psutil')+'/'], check=True)
-    cargo = WORK/'sources/firecrawl_anydoc-0.2.5/Cargo.lock'
-    cargo.write_bytes(anydoc_python_lock(cargo.read_bytes()))
-    print('AnyDoc Python lock:', sha(cargo.read_bytes()))
-    shutil.copy2(SOURCE / 'scripts/termux/retag_wheel.py', WORK)
-    shutil.copy2(HERE / 'pins.json', WORK)
-    shutil.copy2(HERE / 'pins.json', root)
-    shutil.copy2(HERE / 'hermes-ft', root)
-    shutil.copy2(HERE / 'probe.py', root)
-    (root / 'hermes-ft').chmod(0o755)
-    # Use the actual upstream checkout, never the donor's application.
-    app = root / 'app'
-    app.mkdir()
-    subprocess.run(['git', '-C', SOURCE, 'checkout-index', '--all', '--prefix='+str(app)+'/'], check=True)
+                tar.extractall(work / 'sources', filter='data')
+    if building:
+        cargo = work/'sources/firecrawl_anydoc-0.2.5/Cargo.lock'
+        cargo.write_bytes(anydoc_python_lock(cargo.read_bytes()))
+        print('AnyDoc Python lock:', sha(cargo.read_bytes()))
+        shutil.copy2(source / 'scripts/termux/retag_wheel.py', work)
+        shutil.copy2(HERE / 'pins.json', work)
+    for name in ('pins.json', 'materials.lock.json', 'node.lock.json', 'python-diff.json',
+                 'hermes-ft', 'probe.py'):
+        shutil.copyfile(HERE/name, root/name)
+    (root/'hermes-ft').chmod(0o755)
+    stamp(source)
+
+
+def stamp(app):
     version = P['tag'][1:]
-    subprocess.run([sys.executable, 'scripts/write_install_stamp.py', '--commit', P['upstream'],
+    subprocess.run([sys.executable, '-B', 'scripts/write_install_stamp.py', '--commit', P['upstream'],
                     '--branch', P['tag'], '--base-version', version, '--display-version', version,
                     '--distance', '0', '--source', 'ci', '--update-mechanism', 'external',
-                    '--output', app / 'install-stamp.json'], cwd=SOURCE, check=True,
-                   env={**os.environ, 'HERMES_DESKTOP_VARIANT':'runtime', 'HERMES_PAYLOAD_TAG':P['tag']})
-    require(json.loads((app/'install-stamp.json').read_bytes())['commit'] == P['upstream'], 'stamp mismatch')
+                    '--commit-date', str(COMMIT_DATE), '--output', app/'install-stamp.json'],
+                   cwd=app, check=True, env={'PATH': os.environ['PATH'], 'GIT_CEILING_DIRECTORIES': str(app.parent),
+                   'HERMES_DESKTOP_VARIANT':'runtime', 'HERMES_PAYLOAD_TAG':P['tag']})
+    path = app/'install-stamp.json'
+    data = json.loads(path.read_bytes())
+    data['builtAt'] = datetime.fromtimestamp(COMMIT_DATE, timezone.utc).isoformat()
+    path.write_text(json.dumps(data, indent=2)+'\n')
+    check_stamp(app)
 
 
-def webapp():
-    packages = json.loads((SOURCE / 'pm/lock.json').read_bytes())['packages']
-    env = dict(os.environ)
+def check_stamp(app):
+    version = P['tag'][1:]
+    expected = dict(schemaVersion=2, commit=P['upstream'], commitDate=COMMIT_DATE,
+                    branch=P['tag'], builtAt=datetime.fromtimestamp(COMMIT_DATE, timezone.utc).isoformat(),
+                    dirty=False, source='ci', distribution=None, updateMechanism='external',
+                    baseVersion=version, displayVersion=version, distance=0, payload='runtime', tag=P['tag'])
+    actual = json.loads((app/'install-stamp.json').read_bytes())
+    require(json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True), 'stamp mismatch')
+
+
+def web_tools(source):
+    packages = json.loads((source/'pm/lock.json').read_bytes())['packages']
     for name in ('node', 'pnpm'):
         spec = packages[name]['artifacts']['linux-x64']
-        spec = spec[0] if isinstance(spec, list) else spec
-        raw = fetch(spec['url'], spec['sha256'])
-        target = WORK / name
+        yield name, packages[name]['version'], spec[0] if isinstance(spec, list) else spec
+
+
+def webapp(source, work, store, out, head):
+    env = dict(os.environ)
+    for name, version, spec in web_tools(source):
+        raw = read_blob(store, spec['sha256'])
+        target = work / name
         with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
             tar.extractall(target, filter='data')
         exe, = [p for p in target.rglob(name) if p.is_file() and os.access(p, os.X_OK)]
         env['PATH'] = str(exe.parent)+os.pathsep+env['PATH']
         found = subprocess.check_output([exe, '--version'], env=env, text=True).strip().removeprefix('v')
-        require(found == packages[name]['version'], name+' '+found)
+        require(found == version, name+' '+found)
         print(name, found)
-    subprocess.run(['node', 'apps/desktop/scripts/build-webapp.mjs'], cwd=SOURCE, env=env, check=True)
-    dist = SOURCE / 'apps/desktop/dist-webapp'
+    require(subprocess.check_output(['node', '-p', 'process.platform+"-"+process.arch'], env=env,
+                                    text=True).strip() == 'linux-x64', 'Webapp requires linux-x64')
+    subprocess.run(['node', 'apps/desktop/scripts/build-webapp.mjs'], cwd=source, env=env, check=True)
+    dist = source / 'apps/desktop/dist-webapp'
     require((dist/'index.html').stat().st_size and any(dist.rglob('*.js')), 'empty Webapp')
-    out = HERE/'out'
-    out.mkdir(exist_ok=True)
+    out.mkdir()
     shutil.copytree(dist, out/'dist-webapp')
-    receipt = {'upstream':P['upstream'], 'head':os.environ['GITHUB_SHA'],
+    receipt = {'upstream':P['upstream'], 'head':head,
                'lock':P['inputs']['pnpm-lock.yaml'], 'files':{str(f.relative_to(dist)):sha(f.read_bytes())
                for f in sorted(dist.rglob('*')) if f.is_file()}}
     (out/'webapp.json').write_text(json.dumps(receipt, indent=2)+'\n')
@@ -304,5 +335,4 @@ def webapp():
 
 
 if __name__ == '__main__':
-    checkout()
-    {'prepare':prepare, 'webapp':webapp}[sys.argv[1]]()
+    sys.exit('Use offline.py; M1 does not support M0 network preparation.')

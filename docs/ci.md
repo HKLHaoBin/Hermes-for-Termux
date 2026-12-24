@@ -1,0 +1,21 @@
+# M1：原料交接、冷组装与容器验证
+
+`m1.yml` 只在 `feat/issue-2-independent-runtime` 或 `integration/m1-runtime` 的 push 上运行，不使用 M0 的工作流或产物。仅 `contents: read`，Action 固定提交，checkout 不持久化凭据。两个 job 独立检出本次 SHA、Agent 和 psutil 的固定提交；另取真实 v1.0.8 标签供 `recipe.checkout()` 核对剥离后的提交。不能用同名分支或自行补打标签代替。
+
+## 交接边界
+
+- 两个 runner 分别运行配方测试和 `offline.py fetch .work/inputs`。x64 的 `offline.py webapp` 用上游同一提交锁定的 Node、pnpm 和官方 Webapp 脚本联网构建。上传前和下载后都验证清单、锁、提交及隐藏标记；跨 job 只传 `dist-webapp/` 和 `webapp.json`，保留一天。
+- ARM64 并行执行 `offline.py prepare .work/inputs .work/build`，后者必须是新目录。只将此工作目录和所需只读配方文件交给指定镜像的 UID 1000。`native.sh HEAD INPUTS_SHA256` 用暂存 CPython 在 Bionic 内构建四个 wheel；`ci/native.py` 核对准备身份，记录真实 dpkg 包版本、头文件摘要、目标和 wheel 校验值。不从构建目录交付运行时。Termux 编译工具及 Cargo 依赖获取、Webapp 依赖安装均可能联网，不声称从源编译完全离线或逐字节可重现。
+- ARM64 原生构建之后才取本 run、attempt 和 SHA 的前端；第一次精确模式未命中时等待十分钟，再按名称强制下载。仍未就绪或任一校验失败就停止。部分重跑不会取旧 attempt 的 Webapp，应重跑两个 job。没有可供其他任务下载的 Bionic 包。
+
+## 冷组装与运行检查
+
+`ci/cold.sh` 用 `offline.py freeze INPUTS WORK/native WEB KIT` 封存，独立计算一次 `KIT/manifest.json` 的 SHA-256。每次 `assemble` 都用该值、新的输出目录和新建的 mount、network、PID 命名空间。`ci/jail.sh` 仅以 root 建挂载，私有临时根内只读挂载系统工具、独立 detached 配方和 KIT；不映射原工作区、宿主 HOME、运行中的服务套接字或另一份输出。降为普通 UID，清空继承环境，设置独立 HOME、GPG、临时目录及只读 Git 选项，确认只见回环接口。任一权限、挂载、Git 或网络检查失败都不降级。`offline.py compare` 比较内容、权限和相对链接，再显式运行 `m1_audit.py check`，不是 `release`。
+
+`verify.sh` 对照前端、四个扩展和原生输入，生成 runner 本地 `out/hermes-ft-aarch64.tar.gz` 与 `out/SHA256SUMS`，校验、重新解包并与原树比较。只读挂载该候选至带空格的路径；每条探针启动全新的非特权容器和临时 HOME。先 `--network none` 验证 `--verify-runtime`、`--verify-children`、CLI 版本、Webapp 帮助、Node offline；离线报告通过后才在单独的 bridge 容器运行 Node online。探针须以退出码表示失败，运行时、子进程和 Node 探针标准输出须为单个非空 JSON 对象，诊断写 stderr。具体子进程功能和 DNS/TLS 断言由相应探针执行。
+
+ARM64 只上传 `out/receipt.json`：固定范围、版本身份、run/attempt 及摘要，不上传原料、包、探针原文、审计详情、账号或日志。没有发行或设备验收门禁的豁免；容器不能证明标准 Termux 启动、Gateway、真实模型对话或会话恢复。
+
+## 本地检查
+
+仓库根下用 Python 3.12+ 执行 `python -B -m unittest -v test_m1_ci`；Linux 配方全套用 `python3 -B -m unittest -v`。另对 `native.sh`、`verify.sh` 和 `ci/*.sh` 逐文件执行 `bash -n`，解析 YAML 并对各 `run` 块做语法检查，具备工具时运行 `actionlint .github/workflows/m1.yml`。单测中的临时 ZIP、报告仅用于校验接口，不是构建、断网或设备证据。联合模块缺失时工作流必须失败，不提供绕过入口。

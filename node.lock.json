@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "target": "linux-arm64-bionic",
+  "android_api": 24,
+  "repository": "https://packages.termux.dev/apt/termux-main/",
+  "suite": "stable",
+  "component": "main",
+  "fingerprint": "CC72CF8BA7DBFA0182877D045A897D96E57CF20C",
+  "termux_recipes": "650a211d92140af9a74af6c4a01b2c843cd3931d",
+  "key_url": "https://github.com/termux/termux-packages/blob/650a211d92140af9a74af6c4a01b2c843cd3931d/packages/termux-keyring/termux-autobuilds.gpg",
+  "snapshot": {
+    "InRelease": {
+      "sha256": "14e6ade85d56f5d49df0624b1646b592403f060a75092ec0dc40edadb12279ae",
+      "size": 14016
+    },
+    "Packages.bz2": {
+      "sha256": "e44cec3b402490354cd3af6aedde334fe109c34c6eaac1092447f7bb2b6da573",
+      "size": 599633
+    },
+    "termux-autobuilds.gpg": {
+      "sha256": "21c385d5a30107453bd60582d64e2f6e5f5ce11e340ac05e57f943f9c0235420",
+      "size": 2458
+    }
+  },
+  "agent": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+  "pm_lock_sha256": "3e9e293bb0a9d41eb35c23d47ce26be558c68aa361e93f8bade57caed1498834",
+  "replaces": {
+    "version": "26.4.0-1",
+    "sha256": "eaf3ed8a6e4b72ebaa8c2cb3bad778c577cdf9ea87ca91761213d8a3940fc090",
+    "digest": "68d20b87e14637e3f6b202d0a4febd62e0c7ca61c065fa521ff183228423bff4"
+  },
+  "npm": {
+    "version": "12.2.2",
+    "sha256": "07fecbf753e2c3bc10ebeb3e9ed8738f6a0cc1292998b79e2e9f1dd2a5525e0c",
+    "url": "https://registry.npmjs.org/npm/-/npm-12.2.2.tgz",
+    "size": 3069597,
+    "license": "Artistic-2.0",
+    "digest": "269d116158452e5395b245797f441ee11bd2690a50a3df6d2b5515684c5bb6b4"
+  },
+  "packages": {
+    "c-ares": {
+      "version": "1.34.9",
+      "architecture": "aarch64",
+      "filename": "pool/main/c/c-ares/c-ares_1.34.9_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/c/c-ares/c-ares_1.34.9_aarch64.deb",
+      "size": 200208,
+      "sha256": "623d84855e176f3f2a415d24c0e1d2f529356f4b5439bb3313e6d7ff0da4585c",
+      "depends": "resolv-conf",
+      "pre_depends": "",
+      "license": "MIT",
+      "recipe_sha256": "c74aa6ffbb1d55c3efc55a0b40b88f71fe71342484657d568ebd362c484910af",
+      "images": {
+        "libcares.so": {
+          "member": "lib/libcares.so",
+          "sha256": "35a3dc973a830057bb24d37c3ebef04a8b7e807df7f5a24eede3e2b99d3dfd35"
+        }
+      }
+    },
+    "ca-certificates": {
+      "version": "1:2026.12.03",
+      "architecture": "all",
+      "filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+      "size": 103900,
+      "sha256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540",
+      "depends": "",
+      "pre_depends": "",
+      "license": "MPL-2.0",
+      "recipe_sha256": "18c20a40857148f80fb4dec8a05329ba5630aafe017491bc651cd817e6718f22"
+    },
+    "libc++": {
+      "version": "30",
+      "architecture": "aarch64",
+      "filename": "pool/main/libc/libc++/libc++_30_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libc/libc++/libc++_30_aarch64.deb",
+      "size": 341604,
+      "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+      "depends": "",
+      "pre_depends": "",
+      "license": "NCSA",
+      "recipe_sha256": "f923e0164475689d3d4d5e666c8391d6202f3b0639cb3c44efff88f378d67bd0",
+      "images": {
+        "libc++_shared.so": {
+          "member": "lib/libc++_shared.so",
+          "sha256": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7"
+        }
+      }
+    },
+    "libffi": {
+      "version": "3.8.3",
+      "architecture": "aarch64",
+      "filename": "pool/main/libf/libffi/libffi_3.8.3_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libf/libffi/libffi_3.8.3_aarch64.deb",
+      "size": 38160,
+      "sha256": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b",
+      "depends": "",
+      "pre_depends": "",
+      "license": "MIT",
+      "recipe_sha256": "3fbee24c17596d4979b2b484e2af783d76a95fd90377cf3a9274bc1f6684d1fc",
+      "images": {
+        "libffi.so": {
+          "member": "lib/libffi.so",
+          "sha256": "5b58d51b757248819e2a8b643eb2316b0828ff39c9876ecf7a29dd6858006b91"
+        }
+      }
+    },
+    "libicu": {
+      "version": "79.1",
+      "architecture": "aarch64",
+      "filename": "pool/main/libi/libicu/libicu_79.1_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libi/libicu/libicu_79.1_aarch64.deb",
+      "size": 10312036,
+      "sha256": "83c980a010e957738e3567127801d66a1b9bd7e404a4fda98788048ee57d606c",
+      "depends": "libc++",
+      "pre_depends": "",
+      "license": "custom",
+      "recipe_sha256": "8ee1b5ebd69ebe0ffb9c74b251b4fcbdfb60405c0dd55a3101cd72fabaf7c8ce",
+      "images": {
+        "libicudata.so.79": {
+          "member": "lib/libicudata.so.79.1",
+          "sha256": "2d400e6194396f33fef36e7e6f284b4b9cb70fbd87c027273415862bbb6bb2fe"
+        },
+        "libicui18n.so.79": {
+          "member": "lib/libicui18n.so.79.1",
+          "sha256": "1fa0fa1585efd24270bb45acf6a21978c985c43cd240279df47ad869f636b0c7"
+        },
+        "libicuuc.so.79": {
+          "member": "lib/libicuuc.so.79.1",
+          "sha256": "95c9532a159c1e1736ed84d7c075aa6edc447a39c231465c2d3c68fe83f1b10e"
+        }
+      }
+    },
+    "libsqlite": {
+      "version": "3.55.0",
+      "architecture": "aarch64",
+      "filename": "pool/main/libs/libsqlite/libsqlite_3.55.0_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsqlite/libsqlite_3.55.0_aarch64.deb",
+      "size": 691112,
+      "sha256": "0c8374c392f60b43eb61437dae1b30d1a45807960a6b80f356a398b6b722ea3a",
+      "depends": "zlib",
+      "pre_depends": "",
+      "license": "Public Domain",
+      "recipe_sha256": "080f4d1a31e7be7bf426d758202a530e15fd57381a8fc36a9e5c03b9cbc78351",
+      "images": {
+        "libsqlite3.so": {
+          "member": "lib/libsqlite3.so.3.55.0",
+          "sha256": "b558163958f52a8c7d698ff715ca4050830ee4d46a348518f26ccb20893adc2b"
+        }
+      }
+    },
+    "nodejs": {
+      "version": "26.15.1",
+      "architecture": "aarch64",
+      "filename": "pool/main/n/nodejs/nodejs_26.15.1_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/n/nodejs/nodejs_26.15.1_aarch64.deb",
+      "size": 10673880,
+      "sha256": "bd130fc00e08c570b8e4f0041b884fc949e359ce259981417a954588e27f94c5",
+      "depends": "libc++, openssl, c-ares, libicu, libsqlite, zlib, libffi",
+      "pre_depends": "",
+      "license": "MIT",
+      "recipe_sha256": "27d6fdbaf72300e68499ff8982ad0f4b5a1cd97b28c4d30c6184b70016ea7b02",
+      "images": {
+        "node": {
+          "member": "bin/node",
+          "sha256": "2ca38053dd2cc0c36db1db0108ab7dec2dbf742c9f55a8f7fea29eb6a1dba230"
+        }
+      }
+    },
+    "openssl": {
+      "version": "1:4.1.1",
+      "architecture": "aarch64",
+      "filename": "pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb",
+      "size": 2540828,
+      "sha256": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368",
+      "depends": "ca-certificates, openssl3, zlib",
+      "pre_depends": "openssl3",
+      "license": "Apache-2.0",
+      "recipe_sha256": "39a1c0afea26e46aa85d9244b4793b697e5687fb493c992e381069246cecc981",
+      "images": {
+        "libcrypto.so.4": {
+          "member": "lib/libcrypto.so.4",
+          "sha256": "27a9916ac89b8dc5c1971d77a79675089571c3376db468f99c031b55d0293c69"
+        },
+        "libssl.so.4": {
+          "member": "lib/libssl.so.4",
+          "sha256": "a0ec81f7b318a2713c9fc6ea90e23e58e1d18c79423a6a9f70cfc0f1eacb2c7a"
+        }
+      }
+    },
+    "openssl3": {
+      "version": "3.6.5",
+      "architecture": "aarch64",
+      "filename": "pool/main/o/openssl3/openssl3_3.6.5_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/o/openssl3/openssl3_3.6.5_aarch64.deb",
+      "size": 2482728,
+      "sha256": "8efc6eb4dc623d669ede8da9c05a52e263ea676d394cc6560cfade0d55ffdcf4",
+      "depends": "ca-certificates, zlib",
+      "pre_depends": "",
+      "license": "Apache-2.0",
+      "recipe_sha256": "1e938d57c13306eab73a773b0c62783782281f966e537d82e0d5cccbe1ec0266"
+    },
+    "resolv-conf": {
+      "version": "1.3-1",
+      "architecture": "all",
+      "filename": "pool/main/r/resolv-conf/resolv-conf_1.3-1_all.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/r/resolv-conf/resolv-conf_1.3-1_all.deb",
+      "size": 1012,
+      "sha256": "0305ab0dfde3fdc5adafb673f4b920d20f4532a19cbfa9981429e2428601e974",
+      "depends": "",
+      "pre_depends": "",
+      "license": "Public Domain",
+      "recipe_sha256": "0355e125f57b43be565264b51cacfc74b088455681a0275a62082c12cd0cb21a"
+    },
+    "zlib": {
+      "version": "1.4",
+      "architecture": "aarch64",
+      "filename": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/z/zlib/zlib_1.4_aarch64.deb",
+      "size": 63780,
+      "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
+      "depends": "",
+      "pre_depends": "",
+      "license": "ZLIB",
+      "recipe_sha256": "da2caf85bba161e5a9ac0328b866e3ad7b3082a808425e6efa1aaf642ae1eee8",
+      "images": {
+        "libz.so.1": {
+          "member": "lib/libz.so.1.4",
+          "sha256": "df5e95e3ea1ffb8f2e0dcebfc43a6c0824b6aebec11752ad8f8764123e24f8a6"
+        }
+      }
+    }
+  }
+}

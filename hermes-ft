@@ -8,12 +8,17 @@ case "$HERMES_HOME" in /*) ;; *) echo 'HFT_HOME must be absolute' >&2; exit 2;; 
 export HERMES_INSTALL_ROOT="$root/app" HERMES_INSTALL_STATE_DIR="$HERMES_HOME/install-state"
 export HERMES_RUNTIME_DIR="$root/tools" HERMES_PYTHON_SRC_ROOT="$root/app"
 export HERMES_PYTHON="$root/venv/bin/python" HERMES_SITE="$root/venv/lib/python3.14/site-packages"
-export HERMES_NODE="$root/tools/node$PREFIX/bin/node" HERMES_WEBAPP_DIST="$root/dist-webapp"
-# ABI3 extensions need libpython3.so independently of the interpreter's RUNPATH.
-export LD_LIBRARY_PATH="$root/tools/python$PREFIX/lib:$root/tools/node$PREFIX/lib:$root/tools/ffmpeg$PREFIX/lib:$root/runtime-libs/lib"
-export PATH="$root/venv/bin:$root/tools/python$PREFIX/bin:$root/tools/node$PREFIX/bin:$root/tools/npm/bin:$root/tools/uv$PREFIX/bin:$root/tools/ffmpeg$PREFIX/bin:$root/tools/ripgrep:$PREFIX/bin:/system/bin"
-export PYTHONPATH="$root/app:$HERMES_SITE" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
-if [ "${1-}" = --verify-runtime ]; then
-    exec "$HERMES_PYTHON" -P "$root/probe.py"
+export HERMES_NODE="$root/bin/node" HERMES_WEBAPP_DIST="$root/dist-webapp"
+# Each consumer (including ABI3 extensions) carries its own relative RUNPATH.
+unset LD_LIBRARY_PATH PYTHONPLATLIBDIR PYTHONPYCACHEPREFIX PYTHONEXECUTABLE CONDA_PREFIX
+unset NODE_PATH NODE_OPTIONS OPENSSL_MODULES OPENSSL_ENGINES __HERMES_ACTIVATED
+export HFT_HOME="$HERMES_HOME" CRYPTOGRAPHY_OPENSSL_NO_LEGACY=1
+export PATH="$root/bin:$root/venv/bin:$root/tools/uv$PREFIX/bin:$root/tools/ffmpeg$PREFIX/bin:$root/tools/ripgrep:$PREFIX/bin:/system/bin"
+export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
+if [ "${1-}" = --verify-children ]; then
+    exec "$HERMES_PYTHON" -I -B "$root/python_probe.py"
 fi
-exec "$HERMES_PYTHON" -P -c 'import sys; sys.argv[0]="hermes-ft"; from hermes_cli.main import main; sys.exit(main())' "$@"
+if [ "${1-}" = --verify-runtime ]; then
+    exec "$HERMES_PYTHON" -I -B "$root/probe.py"
+fi
+exec "$HERMES_PYTHON" -I -B -m hermes_cli.main "$@"

@@ -1,27 +1,45 @@
 #!/usr/bin/env bash
+# M1 runner-only checks. Never unpack or accept a previous run's runtime.
 set -euo pipefail
-mkdir out
-(cd .work && sha256sum -c SHA256SUMS && tar -xzf runtime.tar.gz && tar -xzf native.tar.gz)
-mv .work/web/{dist-webapp,webapp.json} .work/runtime/
-cmp pins.json .work/runtime/pins.json
-python3 verify_inputs.py
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ ${GITHUB_ACTIONS:-} == true && $EUID != 0 && $(uname -m) == aarch64 ]]
+[[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
+first=.work/first/runtime
+python3 -B ci/checks.py staged
+cmp pins.json "$first/pins.json"
+cmp .work/web/webapp.json "$first/webapp.json"
+# Archive only the audited tree. Round-trip mode bits and links before Docker.
+archive=out/hermes-ft-aarch64.tar.gz
+tar --sort=name --owner=1000 --group=1000 --numeric-owner --mtime=@0 -czf "$archive" -C "$first" .
+sha256sum "$archive" >out/SHA256SUMS
+sha256sum --check --strict out/SHA256SUMS
+mkdir .work/candidate
+tar -xzf "$archive" -C .work/candidate --no-same-owner --same-permissions
+python3 -B offline.py compare "$first" .work/candidate >out/roundtrip.json
+cmp out/compare.json out/roundtrip.json
+# The runner uid need not be 1000. Do not widen permissions or follow links.
+sudo chown -hR 1000:1000 .work/candidate
 image=$(jq -er .builder pins.json)
-docker pull --platform linux/arm64 "$image"
-# This fresh container has no mount for the builder, its site, or the original package.
-run=(docker run --rm --platform linux/arm64 --user 1000:1000 --network none
-     -e HERMES_HOME=/work/old-profile -e PYTHONHOME=/work/old-python -e PYTHONPATH=/work/old-site
-     -e HERMES_INSTALL_ROOT=/work/old-root -e HERMES_INSTALL_STATE_DIR=/work/old-state -e VIRTUAL_ENV=/work/old-venv
-     -v "$PWD/.work/runtime:/isolated/work/hft test:ro" "$image" "/isolated/work/hft test/hermes-ft")
-"${run[@]}" --verify-runtime > out/imports.json
-jq -e --slurpfile pins pins.json '
-    .platform == "android" and .arch == "aarch64" and (.installed | length == 75) and
-    (.modules | keys) == (.installed | keys) and .bionic == $pins[0].termux_libc and
-    .venv == "/isolated/work/hft test/venv" and .pm_state == (.home + "/install-state") and
-    .home == "/data/data/com.termux/files/home/.hermes-ft"' out/imports.json
-"${run[@]}" --version | tee out/version.txt
-grep -F '1.0.8' out/version.txt
-"${run[@]}" webapp --help > out/webapp-help.txt
-grep -F -- '--no-open' out/webapp-help.txt
-cp pins.json .work/runtime/webapp.json out/
-tar -C .work/runtime -czf out/hermes-ft-aarch64.tar.gz .
-(cd out && sha256sum *.tar.gz *.json *.txt > SHA256SUMS)
+root='/isolated/work/hft test'
+home=/data/data/com.termux/files/home
+run=(docker run --rm --pull=never --platform linux/arm64 --user 1000:1000
+     --read-only --cap-drop ALL --security-opt no-new-privileges
+     --tmpfs "$home:uid=1000,gid=1000,mode=0700,exec,nosuid,nodev"
+     --tmpfs /data/data/com.termux/files/usr/tmp:uid=1000,gid=1000,mode=0700,exec,nosuid,nodev
+     -e HOME="$home" -e HFT_HOME="$home/.hermes-ft" -e HERMES_NODE="$root/bin/node"
+     -v "$PWD/.work/candidate:$root:ro")
+offline=("${run[@]}" --network none)
+cli=("${offline[@]}" -e HERMES_HOME=/work/old-profile -e PYTHONHOME=/work/old-python
+     -e PYTHONPATH=/work/old-site -e VIRTUAL_ENV=/work/old-venv
+     -e HERMES_INSTALL_ROOT=/work/old-root -e HERMES_INSTALL_STATE_DIR=/work/old-state
+     "$image" "$root/hermes-ft")
+"${cli[@]}" --verify-runtime >out/imports.json
+"${cli[@]}" --verify-children >out/children.json
+"${cli[@]}" --version >out/version.txt
+"${cli[@]}" webapp --help >out/webapp-help.txt
+"${offline[@]}" "$image" "$root/bin/node" "$root/node_probe.cjs" offline >out/node-offline.json
+python3 -B ci/checks.py offline
+# No CLI, profile, network namespace, writable layer or HOME reused here.
+"${run[@]}" --network bridge "$image" "$root/bin/node" "$root/node_probe.cjs" online >out/node-online.json
+sha256sum --check --strict out/kit.sha256 out/SHA256SUMS
+python3 -B ci/checks.py receipt

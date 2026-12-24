@@ -1,0 +1,3013 @@
+{
+  "schema": 1,
+  "upstream": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+  "tree": "0226d3eb1179b675d4cc54ea522c58d9244c3b04",
+  "tag": "v1.0.8",
+  "target": "linux-arm64-bionic",
+  "python": "3.14.6",
+  "android_api": 24,
+  "materials": [
+    {
+      "name": "pip",
+      "roles": [
+        "build"
+      ],
+      "kind": "wheel",
+      "version": "26.2.1",
+      "abi": "py3-none-any",
+      "sha256": "71138adf1f4ca900cdb7d289c21b7494329f2332b6d85f0e1c42108c0384ed3e",
+      "size": 1816632,
+      "source": "pins.json:build_wheels",
+      "urls": [
+        "https://files.pythonhosted.org/packages/f3/6e/1736e5b4ae2b778ef2f81c47d797de9f891d4d8acb047a24ca37a60294dd/pip-26.2.1-py3-none-any.whl"
+      ],
+      "license": "MIT + vendored components"
+    },
+    {
+      "name": "setuptools",
+      "roles": [
+        "build"
+      ],
+      "kind": "wheel",
+      "version": "84.2.1",
+      "abi": "py3-none-any",
+      "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "size": 876263,
+      "source": "pins.json:build_wheels",
+      "urls": [
+        "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "wheel",
+      "roles": [
+        "build"
+      ],
+      "kind": "wheel",
+      "version": "0.46.3",
+      "abi": "py3-none-any",
+      "sha256": "4b399d56c9d9338230118d705d9737a2a468ccca63d5e813e2a4fc7815d8bc4d",
+      "size": 30557,
+      "source": "pins.json:build_wheels",
+      "urls": [
+        "https://files.pythonhosted.org/packages/87/22/b76d483683216dde3d67cba61fb2444be8d5be289bf628c13fc0fd90e5f9/wheel-0.46.3-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "hermes-agent",
+      "roles": [
+        "donor"
+      ],
+      "kind": "deb",
+      "version": "0.23.6~canary.20261204T064749Z-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "b1c2341c89587aca39c32e1518d79e8c7520bc6dfa09f7800202b672754fbc2b",
+      "size": 197113628,
+      "source": "trust/InRelease + trust/Packages",
+      "urls": [
+        "https://hermes-assets.nousresearch.com/releases/termux/canary/pool/canary.20261204T064749Z-v0.23.6/h/hermes-agent_0.23.6~canary.20261204T064749Z-1_aarch64.deb"
+      ],
+      "license": "composite; review retained files separately",
+      "commit": "709cf161f6472271382f0a3e60c6e3e653af7314"
+    },
+    {
+      "name": "brotli",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.2.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "db1502601d40fb44e6085ad8bfd9311a8b472e98db831ceec9d404c5708bb52c",
+      "size": 340592,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/b/brotli/brotli_1.2.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/db1502601d40fb44e6085ad8bfd9311a8b472e98db831ceec9d404c5708bb52c"
+      ],
+      "license": "Termux notice: share/doc/brotli/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "c-ares",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.34.8",
+      "abi": "linux-arm64-bionic",
+      "sha256": "7681fc23e822d7988ba8b2adf3468f93ae68f724dda365cff1385096a9fa87e6",
+      "size": 194924,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/c/c-ares/c-ares_1.34.8_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/7681fc23e822d7988ba8b2adf3468f93ae68f724dda365cff1385096a9fa87e6"
+      ],
+      "license": "Termux notice: share/doc/c-ares/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "fftw",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.3.11",
+      "abi": "linux-arm64-bionic",
+      "sha256": "0a5140986bbfc69dbfa8f939f78521fb3dc02a193b6c822b7218dae44d99ffd5",
+      "size": 1004996,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/f/fftw/fftw_3.3.11_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/0a5140986bbfc69dbfa8f939f78521fb3dc02a193b6c822b7218dae44d99ffd5"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "fontconfig",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.18.3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "7f8b70dd7ca85b1e7cbb14a11e9e6bd4ce3189ab985aa7af51145484d85f2c61",
+      "size": 140288,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/f/fontconfig/fontconfig_2.18.3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/7f8b70dd7ca85b1e7cbb14a11e9e6bd4ce3189ab985aa7af51145484d85f2c61"
+      ],
+      "license": "Termux notice: share/doc/fontconfig/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "freetype",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.14.3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "670d27d8f53ef2d887b67f8b82fa480f7132b65ac2264a39b3c5b4db637ee285",
+      "size": 412340,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/f/freetype/freetype_2.14.3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/670d27d8f53ef2d887b67f8b82fa480f7132b65ac2264a39b3c5b4db637ee285"
+      ],
+      "license": "Termux notice: GPL-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "fribidi",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.0.17",
+      "abi": "linux-arm64-bionic",
+      "sha256": "879a180b10e105600fb6033f15eff0987eb48ae11f1b87beeca803aab84b8666",
+      "size": 66848,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/f/fribidi/fribidi_1.0.17_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/879a180b10e105600fb6033f15eff0987eb48ae11f1b87beeca803aab84b8666"
+      ],
+      "license": "Termux notice: LGPL-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "game-music-emu",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.6.5",
+      "abi": "linux-arm64-bionic",
+      "sha256": "ffe1c43919d485409b2459d462b2dc6389492afeea869aef701b391a4ed29c67",
+      "size": 127952,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/g/game-music-emu/game-music-emu_0.6.5_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/ffe1c43919d485409b2459d462b2dc6389492afeea869aef701b391a4ed29c67"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "gdbm",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.26-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "c378de833aae3cf41f3028491ea11836479d9833ab653edc27d0c0e0e691d5c5",
+      "size": 150284,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/g/gdbm/gdbm_1.26-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/c378de833aae3cf41f3028491ea11836479d9833ab653edc27d0c0e0e691d5c5"
+      ],
+      "license": "Termux notice: GPL-3.0.txt"
+    },
+    {
+      "name": "glib",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.90.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "132d8ce961d96a7252fd4bc2228bddd385b1b17b706a46caae6d541ae0e4b2c0",
+      "size": 2573108,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/g/glib/glib_2.90.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/132d8ce961d96a7252fd4bc2228bddd385b1b17b706a46caae6d541ae0e4b2c0"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "glslang",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "16.6.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "c5b5d6cb57d5841966c4b07033d319ebf6a3df61347a484b9dc5e332d29cd721",
+      "size": 2543452,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/g/glslang/glslang_16.6.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/c5b5d6cb57d5841966c4b07033d319ebf6a3df61347a484b9dc5e332d29cd721"
+      ],
+      "license": "Termux notice: share/doc/glslang/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "harfbuzz",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "14.6.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "eeeebc3cb1d10612ef5e53c1ecdf1b15f36889592e847d10774f350ba07ecf74",
+      "size": 884052,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/h/harfbuzz/harfbuzz_14.6.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/eeeebc3cb1d10612ef5e53c1ecdf1b15f36889592e847d10774f350ba07ecf74"
+      ],
+      "license": "Termux notice: share/doc/harfbuzz/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "highway",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.4.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "71b8e0c231ab6b66827374543d55997a5cb02d8882f5d53e059ba78cd2511da1",
+      "size": 682536,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/h/highway/highway_1.4.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/71b8e0c231ab6b66827374543d55997a5cb02d8882f5d53e059ba78cd2511da1"
+      ],
+      "license": "Termux notice: Apache-2.0.txt"
+    },
+    {
+      "name": "libandroid-glob",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.6-3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "2276ae8adedf0db76c2f4ffc94cc4cceb2f4f5d78e021b54e2e046d1233e7826",
+      "size": 7032,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-glob/libandroid-glob_0.6-3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/2276ae8adedf0db76c2f4ffc94cc4cceb2f4f5d78e021b54e2e046d1233e7826"
+      ],
+      "license": "Termux notice: share/doc/libandroid-glob/copyright"
+    },
+    {
+      "name": "libandroid-posix-semaphore",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.1-4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "0efa8677a0166315ba4e685863712eba0ca0a1732827492f38226e2723730c7a",
+      "size": 4076,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-posix-semaphore/libandroid-posix-semaphore_0.1-4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/0efa8677a0166315ba4e685863712eba0ca0a1732827492f38226e2723730c7a"
+      ],
+      "license": "Termux notice: share/doc/libandroid-posix-semaphore/copyright"
+    },
+    {
+      "name": "libandroid-shmem",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.7",
+      "abi": "linux-arm64-bionic",
+      "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",
+      "size": 7216,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
+      ],
+      "license": "Termux notice: share/doc/libandroid-shmem/copyright"
+    },
+    {
+      "name": "libandroid-support",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "29-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517",
+      "size": 10880,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "libaom",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.15.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "87ece0ac014c683b519d9f40045f62e02f1b175a73002b93d44d4a3fb0f8a537",
+      "size": 2078424,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liba/libaom/libaom_3.15.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/87ece0ac014c683b519d9f40045f62e02f1b175a73002b93d44d4a3fb0f8a537"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libass",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.17.5",
+      "abi": "linux-arm64-bionic",
+      "sha256": "4f94205285ea2062be4f60e695723a6f3350339ec89720943b0dce5ae30db01d",
+      "size": 85252,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liba/libass/libass_0.17.5_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/4f94205285ea2062be4f60e695723a6f3350339ec89720943b0dce5ae30db01d"
+      ],
+      "license": "Termux notice: share/doc/libass/copyright"
+    },
+    {
+      "name": "libbluray",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.5.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "fbe931e6a7d9604fe865bd24b8012ad3b7f04c6bbb6cf9b277760db1b4a8df7e",
+      "size": 110932,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libb/libbluray/libbluray_1.5.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/fbe931e6a7d9604fe865bd24b8012ad3b7f04c6bbb6cf9b277760db1b4a8df7e"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libbs2b",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.1.0-2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "c71660d99e4baa064ba93f0ef750b6b2ea0d1d494a754cf1c67b550bb4baa91d",
+      "size": 13636,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libb/libbs2b/libbs2b_3.1.0-2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/c71660d99e4baa064ba93f0ef750b6b2ea0d1d494a754cf1c67b550bb4baa91d"
+      ],
+      "license": "Termux notice: share/doc/libbs2b/copyright"
+    },
+    {
+      "name": "libbz2",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.0.8-8",
+      "abi": "linux-arm64-bionic",
+      "sha256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba",
+      "size": 26116,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba"
+      ],
+      "license": "Termux notice: share/doc/libbz2/copyright"
+    },
+    {
+      "name": "libc++",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "30",
+      "abi": "linux-arm64-bionic",
+      "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+      "size": 341604,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libc/libc++/libc++_30_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca"
+      ],
+      "license": "Termux notice: NCSA.txt"
+    },
+    {
+      "name": "libcrypt",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.2-6",
+      "abi": "linux-arm64-bionic",
+      "sha256": "6c283eed576b98cc3568f99638156f8588f77d979579d03bef8683d6eb8601e1",
+      "size": 8880,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libc/libcrypt/libcrypt_0.2-6_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/6c283eed576b98cc3568f99638156f8588f77d979579d03bef8683d6eb8601e1"
+      ],
+      "license": "Termux notice: share/doc/libcrypt/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libdav1d",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.5.4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "4c2ffdcbbb805727caaa2e91b56917830dbacf4245dd439cf2e1c0d61a541613",
+      "size": 265960,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libd/libdav1d/libdav1d_1.5.4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/4c2ffdcbbb805727caaa2e91b56917830dbacf4245dd439cf2e1c0d61a541613"
+      ],
+      "license": "Termux notice: share/doc/libdav1d/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libde265",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.1.3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "3c38af85b13a638b377fab1b7389aae2aca5067e21db29c058d5746f52ea7114",
+      "size": 198836,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libd/libde265/libde265_1.1.3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/3c38af85b13a638b377fab1b7389aae2aca5067e21db29c058d5746f52ea7114"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "libdvdnav",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "7.0.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "fd8509a88b5966cdadf9925b2687e50c31d796e773cb326e651e76c0a3b16958",
+      "size": 49404,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libd/libdvdnav/libdvdnav_7.0.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/fd8509a88b5966cdadf9925b2687e50c31d796e773cb326e651e76c0a3b16958"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "libdvdread",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "7.1.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "8e1606f7d2aec40c9e8f748ab595cf0f684c998b4642bc59fa6b18b5fe1d2fb0",
+      "size": 78252,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libd/libdvdread/libdvdread_7.1.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/8e1606f7d2aec40c9e8f748ab595cf0f684c998b4642bc59fa6b18b5fe1d2fb0"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "libexpat",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.9.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "f8a104e8227c9c181f6818658a3ee2fa4c107fac94219b068144fc6591086cdb",
+      "size": 100256,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libe/libexpat/libexpat_2.9.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/f8a104e8227c9c181f6818658a3ee2fa4c107fac94219b068144fc6591086cdb"
+      ],
+      "license": "Termux notice: share/doc/libexpat/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libffi",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.8.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "4f255badf74cd31f6a2801c17fa1444199c84c834b517b7c843e2fe9ebe91d77",
+      "size": 37592,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libf/libffi/libffi_3.8.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/4f255badf74cd31f6a2801c17fa1444199c84c834b517b7c843e2fe9ebe91d77"
+      ],
+      "license": "Termux notice: share/doc/libffi/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libgraphite",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.3.15",
+      "abi": "linux-arm64-bionic",
+      "sha256": "15ac85737a35150cecb9e46ecb32567ae2a4fc28071cdf58fb95e1b77d7889d9",
+      "size": 82208,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libg/libgraphite/libgraphite_1.3.15_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/15ac85737a35150cecb9e46ecb32567ae2a4fc28071cdf58fb95e1b77d7889d9"
+      ],
+      "license": "Termux notice: LGPL-2.0.txt"
+    },
+    {
+      "name": "libheif",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.23.6",
+      "abi": "linux-arm64-bionic",
+      "sha256": "14681f626daef5eac65bbfce8eadcc3add8fb881de3fafa2ea3014c6f8b46ffe",
+      "size": 595916,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libh/libheif/libheif_1.23.6_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/14681f626daef5eac65bbfce8eadcc3add8fb881de3fafa2ea3014c6f8b46ffe"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libiconv",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.19",
+      "abi": "linux-arm64-bionic",
+      "sha256": "fe9481b1dc101c6c3552943f25435109fd522aecc615ae49594f9fbee863bb37",
+      "size": 562724,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libi/libiconv/libiconv_1.19_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/fe9481b1dc101c6c3552943f25435109fd522aecc615ae49594f9fbee863bb37"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt, GPL-3.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libicu",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "78.3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "f536403f65a08fe0df6e7304184e902d54def77d5c3bd5edfd9109d57601d276",
+      "size": 10210396,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libi/libicu/libicu_78.3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/f536403f65a08fe0df6e7304184e902d54def77d5c3bd5edfd9109d57601d276"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libjpeg-turbo",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.2.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "e6339075bcde28b4902d5a51f4063164834abfd2fa115e881ae637a34585e54f",
+      "size": 453600,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/e6339075bcde28b4902d5a51f4063164834abfd2fa115e881ae637a34585e54f"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libjxl",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.12.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "5deef55b1940aef2bc2666fdb4bfcba66cfbf73c17a419f299ddabe312b2ce11",
+      "size": 977072,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libj/libjxl/libjxl_0.12.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/5deef55b1940aef2bc2666fdb4bfcba66cfbf73c17a419f299ddabe312b2ce11"
+      ],
+      "license": "Termux notice: share/doc/libjxl/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "liblzma",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "5.8.4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "44e95e6e60dddb3705e60a344a4f009a1085a210797342b721eaff41b44033c0",
+      "size": 194796,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libl/liblzma/liblzma_5.8.4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/44e95e6e60dddb3705e60a344a4f009a1085a210797342b721eaff41b44033c0"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libmp3lame",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "4.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "59f70ad8885578063bcbea3b11e74fb69e2416ca036b47aa255c1fa4f074565e",
+      "size": 98588,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libm/libmp3lame/libmp3lame_4.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/59f70ad8885578063bcbea3b11e74fb69e2416ca036b47aa255c1fa4f074565e"
+      ],
+      "license": "Termux notice: LGPL-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libmpg123",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.33.7",
+      "abi": "linux-arm64-bionic",
+      "sha256": "883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3",
+      "size": 175116,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt"
+    },
+    {
+      "name": "libmysofa",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.3.5",
+      "abi": "linux-arm64-bionic",
+      "sha256": "b083050d4bc0bd11db0f73382ae3db8c5dc352520b78aaa44f150d87cff80215",
+      "size": 1160956,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libm/libmysofa/libmysofa_1.3.5_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/b083050d4bc0bd11db0f73382ae3db8c5dc352520b78aaa44f150d87cff80215"
+      ],
+      "license": "Termux notice: share/doc/libmysofa/copyright"
+    },
+    {
+      "name": "libogg",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.3.6-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d",
+      "size": 188636,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d"
+      ],
+      "license": "Termux notice: share/doc/libogg/copyright"
+    },
+    {
+      "name": "libopencore-amr",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.1.6-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "8ad25c12b892d56e85a21517d814146109fea7865b2548b8637743d7d6e0fee2",
+      "size": 111688,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libo/libopencore-amr/libopencore-amr_0.1.6-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/8ad25c12b892d56e85a21517d814146109fea7865b2548b8637743d7d6e0fee2"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "libopenmpt",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.8.9",
+      "abi": "linux-arm64-bionic",
+      "sha256": "80c0b91a3804edc69bd45ec8a9ef4f1d1a1b5be2b8712dafce9469069cc1acc0",
+      "size": 543436,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libo/libopenmpt/libopenmpt_0.8.9_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/80c0b91a3804edc69bd45ec8a9ef4f1d1a1b5be2b8712dafce9469069cc1acc0"
+      ],
+      "license": "Termux notice: share/doc/libopenmpt/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libopus",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.6.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0",
+      "size": 191480,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libo/libopus/libopus_1.6.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0"
+      ],
+      "license": "Termux notice: share/doc/libopus/copyright"
+    },
+    {
+      "name": "libplacebo",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "7.360.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "903ba38d4b1184a7fb37584e93967a73791f5df22fb3f81de5b33051b77b73ca",
+      "size": 416772,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libp/libplacebo/libplacebo_7.360.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/903ba38d4b1184a7fb37584e93967a73791f5df22fb3f81de5b33051b77b73ca"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libpng",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.6.59",
+      "abi": "linux-arm64-bionic",
+      "sha256": "32d61f0b1a60cf7283aa3a80e288737493df2c6b84c8c749606b77c94a10f2b2",
+      "size": 195892,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libp/libpng/libpng_1.6.59_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/32d61f0b1a60cf7283aa3a80e288737493df2c6b84c8c749606b77c94a10f2b2"
+      ],
+      "license": "Termux notice: share/doc/libpng/copyright"
+    },
+    {
+      "name": "librav1e",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.8.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "ac7842a5896bdff1b4d4974d9c02e60f7d4a587b8618df691118a8591f8dbccf",
+      "size": 695340,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libr/librav1e/librav1e_0.8.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/ac7842a5896bdff1b4d4974d9c02e60f7d4a587b8618df691118a8591f8dbccf"
+      ],
+      "license": "Termux notice: share/doc/librav1e/copyright"
+    },
+    {
+      "name": "libsamplerate",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.2.2-4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "521d46cc49557c00b2d5c107da1f86f0cdda8a3a3b84bd9958bd7fc52bec2dae",
+      "size": 973440,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsamplerate/libsamplerate_0.2.2-4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/521d46cc49557c00b2d5c107da1f86f0cdda8a3a3b84bd9958bd7fc52bec2dae"
+      ],
+      "license": "Termux notice: share/doc/libsamplerate/copyright"
+    },
+    {
+      "name": "libsodium",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.0.22-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "a9fbbc3a7a5a2a0f514474ee706d49b576ac09268b87142a3690edb9f5f3643d",
+      "size": 150908,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsodium/libsodium_1.0.22-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/a9fbbc3a7a5a2a0f514474ee706d49b576ac09268b87142a3690edb9f5f3643d"
+      ],
+      "license": "Termux notice: share/doc/libsodium/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libsoxr",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.1.3-8",
+      "abi": "linux-arm64-bionic",
+      "sha256": "a1c5f66aae3b9900e9a492b43901b2b98586870c7905feb9f3c835cc9af464be",
+      "size": 282436,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsoxr/libsoxr_0.1.3-8_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/a1c5f66aae3b9900e9a492b43901b2b98586870c7905feb9f3c835cc9af464be"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt"
+    },
+    {
+      "name": "libsqlite",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.53.4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "0e909ce0d50fe123305446cd22e0c5edf535d40344b9b065fbdcdee52f53198d",
+      "size": 759764,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsqlite/libsqlite_3.53.4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/0e909ce0d50fe123305446cd22e0c5edf535d40344b9b065fbdcdee52f53198d"
+      ],
+      "license": "Termux notice: Public Domain.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libsrt",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.5.7",
+      "abi": "linux-arm64-bionic",
+      "sha256": "6199d01dd9d1630a32c220f7fdb9bca958adbd7062f90e9bfc010cf75fdef07a",
+      "size": 279996,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsrt/libsrt_1.5.7_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/6199d01dd9d1630a32c220f7fdb9bca958adbd7062f90e9bfc010cf75fdef07a"
+      ],
+      "license": "Termux notice: MPL-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libssh",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.12.2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "05cfb1d6f70e9b316f1eac7a5ec9139f884e644d6d91e668e9ca49716aad8ff0",
+      "size": 234304,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libs/libssh/libssh_0.12.2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/05cfb1d6f70e9b316f1eac7a5ec9139f884e644d6d91e668e9ca49716aad8ff0"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libtheora",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.2.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "9d4582f14f71df7a48101ee05297a57a898654ead55ef10ca4d73e254151b1e8",
+      "size": 132020,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtheora/libtheora_1.2.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/9d4582f14f71df7a48101ee05297a57a898654ead55ef10ca4d73e254151b1e8"
+      ],
+      "license": "Termux notice: share/doc/libtheora/copyright, share/doc/libtheora/copyright.1"
+    },
+    {
+      "name": "libtiff",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "4.7.2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "998c583d65d7d42dcb177548a218545661f02385a51bb9f5c24f0da4fd046574",
+      "size": 869912,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtiff/libtiff_4.7.2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/998c583d65d7d42dcb177548a218545661f02385a51bb9f5c24f0da4fd046574"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "libudfread",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.2.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "61a7e02c30ae61f9cbe46bf8cefa8e361a16b29010a07cacb43513ff533df81c",
+      "size": 15072,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libu/libudfread/libudfread_1.2.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/61a7e02c30ae61f9cbe46bf8cefa8e361a16b29010a07cacb43513ff533df81c"
+      ],
+      "license": "Termux notice: LGPL-2.1.txt"
+    },
+    {
+      "name": "libvidstab",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.1.2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "598d1c5ea7de4e4c76aa2198602e3dc35684671d9690e69d665058d55a89ab75",
+      "size": 307236,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libv/libvidstab/libvidstab_1.1.2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/598d1c5ea7de4e4c76aa2198602e3dc35684671d9690e69d665058d55a89ab75"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "libvmaf",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.2.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "8c65e85997426c00ce6a419343eb820e164d725e4b267e268a9e8e351e2f9001",
+      "size": 192520,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libv/libvmaf/libvmaf_3.2.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/8c65e85997426c00ce6a419343eb820e164d725e4b267e268a9e8e351e2f9001"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "libvo-amrwbenc",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.1.3-2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "aa913ca492246ed1e6ce57a3c52fe856c323cbb6e8dbdb6904b80214551f6e00",
+      "size": 52344,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libv/libvo-amrwbenc/libvo-amrwbenc_0.1.3-2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/aa913ca492246ed1e6ce57a3c52fe856c323cbb6e8dbdb6904b80214551f6e00"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "libvorbis",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.3.7-4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e",
+      "size": 261740,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e"
+      ],
+      "license": "Termux notice: share/doc/libvorbis/copyright"
+    },
+    {
+      "name": "libvpx",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1:1.17.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "1dbc5be0610c9da58732f480c7a27dbb32cf72a472e88c6c0993bdc0feeae00a",
+      "size": 869952,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libv/libvpx/libvpx_1:1.17.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/1dbc5be0610c9da58732f480c7a27dbb32cf72a472e88c6c0993bdc0feeae00a"
+      ],
+      "license": "Termux notice: share/doc/libvpx/copyright"
+    },
+    {
+      "name": "libwebp",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.6.0-rc1-0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "80fa46bec4faad0ccfd969df5acfd501d813ca9d112b5c49f3f91390e987f3a9",
+      "size": 329496,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libw/libwebp/libwebp_1.6.0-rc1-0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/80fa46bec4faad0ccfd969df5acfd501d813ca9d112b5c49f3f91390e987f3a9"
+      ],
+      "license": "Termux notice: share/doc/libwebp/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libx264",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1:0.164.3191-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "fe98852cb06ce1c963a54284179d8cda42af2fa82afcac09f7d81e6de4d9bbc1",
+      "size": 396540,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libx/libx264/libx264_1:0.164.3191-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/fe98852cb06ce1c963a54284179d8cda42af2fa82afcac09f7d81e6de4d9bbc1"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "libx265",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "4.3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "8dbfd50ad2ceea5ffa2384f0f4cc16a87cbf56ac83b4861fa4f640d1beb352cd",
+      "size": 1599320,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libx/libx265/libx265_4.3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/8dbfd50ad2ceea5ffa2384f0f4cc16a87cbf56ac83b4861fa4f640d1beb352cd"
+      ],
+      "license": "Termux notice: GPL-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libxau",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.0.12-2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "2d86bed61ce89dd8fdb55e565aede10155f2ce3adaccb61d5f1375aec3314083",
+      "size": 9120,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libx/libxau/libxau_1.0.12-2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/2d86bed61ce89dd8fdb55e565aede10155f2ce3adaccb61d5f1375aec3314083"
+      ],
+      "license": "Termux notice: share/doc/libxau/copyright"
+    },
+    {
+      "name": "libxcb",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.17.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "191c3642b6a8c754bc75b69b94a81858ecb5f18766dc085aff55559b8087ad34",
+      "size": 913948,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libx/libxcb/libxcb_1.17.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/191c3642b6a8c754bc75b69b94a81858ecb5f18766dc085aff55559b8087ad34"
+      ],
+      "license": "Termux notice: share/doc/libxcb/copyright"
+    },
+    {
+      "name": "libxdmcp",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.1.5-2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "caea0cf5c0028af0840774094b8900ef7afffd8f9bbd7b1abfbe66851f0d6077",
+      "size": 24460,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libx/libxdmcp/libxdmcp_1.1.5-2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/caea0cf5c0028af0840774094b8900ef7afffd8f9bbd7b1abfbe66851f0d6077"
+      ],
+      "license": "Termux notice: share/doc/libxdmcp/copyright"
+    },
+    {
+      "name": "libxml2",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.15.4-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "d315861bbcf716cfb088f53cddab9fb6a96430cc66769f79774cc69c2f53bcff",
+      "size": 442652,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libx/libxml2/libxml2_2.15.4-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/d315861bbcf716cfb088f53cddab9fb6a96430cc66769f79774cc69c2f53bcff"
+      ],
+      "license": "Termux notice: share/doc/libxml2/copyright"
+    },
+    {
+      "name": "libyaml",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "0.2.5-5",
+      "abi": "linux-arm64-bionic",
+      "sha256": "fad02df630fcee4219133112377965d119543a9d999dcbc6e19a2c1550bf2b60",
+      "size": 46500,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/liby/libyaml/libyaml_0.2.5-5_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/fad02df630fcee4219133112377965d119543a9d999dcbc6e19a2c1550bf2b60"
+      ],
+      "license": "Termux notice: share/doc/libyaml/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "libzimg",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "3.0.6",
+      "abi": "linux-arm64-bionic",
+      "sha256": "a776d30cdb5734fa8feb17fb89fe8a67d14d64e491777d9b62b0fd714a9b59e8",
+      "size": 139012,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libz/libzimg/libzimg_3.0.6_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/a776d30cdb5734fa8feb17fb89fe8a67d14d64e491777d9b62b0fd714a9b59e8"
+      ],
+      "license": "Termux notice: WTFPL.txt"
+    },
+    {
+      "name": "libzmq",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "4.3.5-2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "1d59efb56905e79159808c6b656cc768ffcc210012bc2d9b63f23162f65480d2",
+      "size": 320404,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/libz/libzmq/libzmq_4.3.5-2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/1d59efb56905e79159808c6b656cc768ffcc210012bc2d9b63f23162f65480d2"
+      ],
+      "license": "Termux notice: LGPL-2.0.txt"
+    },
+    {
+      "name": "littlecms",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.19.1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "274f732a186563beca204f5d016d30cac8e5c24f7c4395b60881f9613eddf1a1",
+      "size": 143396,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/l/littlecms/littlecms_2.19.1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/274f732a186563beca204f5d016d30cac8e5c24f7c4395b60881f9613eddf1a1"
+      ],
+      "license": "Termux notice: share/doc/littlecms/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "ncurses",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "6.6.20260307+really6.5.20250830",
+      "abi": "linux-arm64-bionic",
+      "sha256": "f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99",
+      "size": 557792,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99"
+      ],
+      "license": "Termux notice: share/doc/ncurses/copyright"
+    },
+    {
+      "name": "ncurses-ui-libs",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "6.6.20260307+really6.5.20250830",
+      "abi": "linux-arm64-bionic",
+      "sha256": "7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37",
+      "size": 32940,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37"
+      ],
+      "license": "NOASSERTION; notice missing, source review required"
+    },
+    {
+      "name": "ocl-icd",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.3.5",
+      "abi": "linux-arm64-bionic",
+      "sha256": "2d76ddf09069ad599a4d5b2aee374c58411e1a3b0618b1ca5412467c9fd7b26a",
+      "size": 104028,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/o/ocl-icd/ocl-icd_2.3.5_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/2d76ddf09069ad599a4d5b2aee374c58411e1a3b0618b1ca5412467c9fd7b26a"
+      ],
+      "license": "Termux notice: share/doc/ocl-icd/copyright"
+    },
+    {
+      "name": "openjpeg",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "2.5.4",
+      "abi": "linux-arm64-bionic",
+      "sha256": "93ad32c8caa0eb8943e2dd86b5c2eaf48a767709a3fa069a5b670d948656c7d8",
+      "size": 149728,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/o/openjpeg/openjpeg_2.5.4_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/93ad32c8caa0eb8943e2dd86b5c2eaf48a767709a3fa069a5b670d948656c7d8"
+      ],
+      "license": "Termux notice: share/doc/openjpeg/copyright"
+    },
+    {
+      "name": "openssl",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1:3.6.5",
+      "abi": "linux-arm64-bionic",
+      "sha256": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b",
+      "size": 2482764,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b"
+      ],
+      "license": "Termux notice: Apache-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "pcre2",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "10.49",
+      "abi": "linux-arm64-bionic",
+      "sha256": "c27995e5f52b8ecc9b8b3e662eb08e49f82a18bfd3f34343936acc7b23964724",
+      "size": 1001320,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/p/pcre2/pcre2_10.49_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/c27995e5f52b8ecc9b8b3e662eb08e49f82a18bfd3f34343936acc7b23964724"
+      ],
+      "license": "Termux notice: share/doc/pcre2/copyright, share/doc/pcre2/copyright.1",
+      "prefer_mirror": true
+    },
+    {
+      "name": "readline",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "8.3.6",
+      "abi": "linux-arm64-bionic",
+      "sha256": "616cc73009bc0223f61caed8dd09455714455aa5ea5e180126e2f69c4c775136",
+      "size": 294164,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/r/readline/readline_8.3.6_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/616cc73009bc0223f61caed8dd09455714455aa5ea5e180126e2f69c4c775136"
+      ],
+      "license": "Termux notice: GPL-3.0.txt"
+    },
+    {
+      "name": "rubberband",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "4.0.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "1172030a1e3ed70976114c8ca3eb4da0b82c1714825bd751ac1ada606dbc685a",
+      "size": 205764,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/r/rubberband/rubberband_4.0.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/1172030a1e3ed70976114c8ca3eb4da0b82c1714825bd751ac1ada606dbc685a"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "svt-av1",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "4.2.0",
+      "abi": "linux-arm64-bionic",
+      "sha256": "e1fd576d086e2d870429e3ae16610b24cb1d0c8f9fcf330fa0abba9e867aabdb",
+      "size": 1490768,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/s/svt-av1/svt-av1_4.2.0_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/e1fd576d086e2d870429e3ae16610b24cb1d0c8f9fcf330fa0abba9e867aabdb"
+      ],
+      "license": "NOASSERTION; notice missing, source review required",
+      "prefer_mirror": true
+    },
+    {
+      "name": "vulkan-loader-generic",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.4.365",
+      "abi": "linux-arm64-bionic",
+      "sha256": "99b22e01c966aa1e3dc4ab827508ccc256bebe3fafb20cf7c4883e965a7c3311",
+      "size": 152808,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/v/vulkan-loader-generic/vulkan-loader-generic_1.4.365_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/99b22e01c966aa1e3dc4ab827508ccc256bebe3fafb20cf7c4883e965a7c3311"
+      ],
+      "license": "Termux notice: Apache-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "xvidcore",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.3.7-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "2f358b11fd750935b43ac19f09bb7c4228e007079426e0b73ee8bae1ddf26fc1",
+      "size": 128616,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/x/xvidcore/xvidcore_1.3.7-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/2f358b11fd750935b43ac19f09bb7c4228e007079426e0b73ee8bae1ddf26fc1"
+      ],
+      "license": "Termux notice: GPL-2.0.txt"
+    },
+    {
+      "name": "zlib",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.3.2",
+      "abi": "linux-arm64-bionic",
+      "sha256": "75e7d0af17fcc3b40004309fdc00a1ddb9ae08346dce5e269902c34ac3966ac9",
+      "size": 62840,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/z/zlib/zlib_1.3.2_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/75e7d0af17fcc3b40004309fdc00a1ddb9ae08346dce5e269902c34ac3966ac9"
+      ],
+      "license": "Termux notice: share/doc/zlib/copyright",
+      "prefer_mirror": true
+    },
+    {
+      "name": "zstd",
+      "roles": [
+        "library"
+      ],
+      "kind": "deb",
+      "version": "1.5.7-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "e1b4a5113648da8de189620ba1fce74c48b2d0833d9043391b9a1c91fb606fd3",
+      "size": 360488,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/z/zstd/zstd_1.5.7-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/e1b4a5113648da8de189620ba1fce74c48b2d0833d9043391b9a1c91fb606fd3"
+      ],
+      "license": "Termux notice: GPL-2.0.txt",
+      "prefer_mirror": true
+    },
+    {
+      "name": "termux-licenses",
+      "roles": [
+        "license"
+      ],
+      "kind": "deb",
+      "version": "2.2",
+      "abi": "all",
+      "sha256": "a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9",
+      "size": 52276,
+      "source": "pm/termux_runtime_libs.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/t/termux-licenses/termux-licenses_2.2_all.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9"
+      ],
+      "license": "Termux notice: GPL-3.0.txt"
+    },
+    {
+      "name": "agent-client-protocol",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.9.0",
+      "abi": "py3-none-any",
+      "sha256": "06911500b51d8cb69112544e2be01fc5e7db39ef88fecbc3848c5c6f194798ee",
+      "size": 56850,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/8f/ed/c284543c08aa443a4ef2c8bd120be51da8433dd174c01749b5d87c333f22/agent_client_protocol-0.9.0-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "aiohappyeyeballs",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.7.1",
+      "abi": "py3-none-any",
+      "sha256": "9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472",
+      "size": 15038,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/71/43/1947f06babed6b3f1d7f38b0c767f52df66bfb2bc10b468c4a7de9eceff2/aiohappyeyeballs-2.7.1-py3-none-any.whl"
+      ],
+      "license": "PSF-2.0"
+    },
+    {
+      "name": "aiohttp",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.14.5",
+      "abi": "cp314-cp314-android_24_arm64_v8a",
+      "sha256": "939042d5cda21d41a6f512e7cc8b8e33a2aebff863352251da495fbd91b673b5",
+      "size": 540673,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/43/be/3184a1d34a8be665569eadb7e9e764b4629e4f3413e241cb2e4d6fecf3b3/aiohttp-3.14.5-cp314-cp314-android_24_arm64_v8a.whl"
+      ],
+      "license": "Apache-2.0 AND MIT"
+    },
+    {
+      "name": "aiosignal",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.4.0",
+      "abi": "py3-none-any",
+      "sha256": "053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e",
+      "size": 7490,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl"
+      ],
+      "license": "Apache 2.0"
+    },
+    {
+      "name": "annotated-doc",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.0.7",
+      "abi": "py3-none-any",
+      "sha256": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+      "size": 5286,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/5e/b1/9530d6bee606979d54501adcc767d958a38929827f11a524b0d93429d2ad/annotated_doc-0.0.7-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "annotated-types",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.8.0",
+      "abi": "py3-none-any",
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+      "size": 13427,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "anyio",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "4.16.0",
+      "abi": "py3-none-any",
+      "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+      "size": 134521,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "attrs",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "26.1.0",
+      "abi": "py3-none-any",
+      "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+      "size": 67548,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "browser-harness",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.1.16",
+      "abi": "py3-none-any",
+      "sha256": "60a7b4212bcb5ffaf5d269fb6a05688e53076046e1b023e1beb3873f90ede418",
+      "size": 161560,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/d5/d9/3aea21d0ade254dfebdc93f0200b20599fd782048d0b1fae67c99ef24409/browser_harness-0.1.16-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "cdp-use",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.4.5",
+      "abi": "py3-none-any",
+      "sha256": "8f8e2435e3a20e4009d2974144192cf3c132f6c2971338e156198814d9b91ecb",
+      "size": 350504,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/56/12/386d8c6bf0448c43674e24d6194c3b57d62e5361e90bca3d58108819ad32/cdp_use-1.4.5-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "certifi",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2026.11.20",
+      "abi": "py3-none-any",
+      "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+      "size": 127913,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl"
+      ],
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "cffi",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "2.1.1",
+      "abi": "source",
+      "sha256": "dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be",
+      "size": 530807,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz"
+      ],
+      "license": "MIT-0"
+    },
+    {
+      "name": "charset-normalizer",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.5.3",
+      "abi": "cp314-cp314-android_24_arm64_v8a",
+      "sha256": "c39a4fe28a16e8fa667c55c154f62c6c3cd9ca2491cca9f16330dd7360d05b76",
+      "size": 230746,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/9c/19/171fbc8735d20f22891d7f48ebb7ab5bd16e329726920d4c47ca6a520aab/charset_normalizer-3.5.3-cp314-cp314-android_24_arm64_v8a.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "click",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "8.5.1",
+      "abi": "py3-none-any",
+      "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+      "size": 126163,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "croniter",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "6.2.4",
+      "abi": "py3-none-any",
+      "sha256": "8ef3d544107a5c05a150a2d78f8bf5a8eb9c5c4d93405a736b824109574e3f4d",
+      "size": 46677,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/cd/ba/d678e5bd329646ca51d3c92addbc77804e86d21f4b6b6a027218e6abb010/croniter-6.2.4-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "cryptography",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "50.0.2",
+      "abi": "source",
+      "sha256": "7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5",
+      "size": 880623,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/9d/af/182eb91b0df3fe75c4d9f26fe70684569566745f6ba7e5c9c73a862c5252/cryptography-50.0.2.tar.gz"
+      ],
+      "license": "Apache-2.0 OR BSD-3-Clause"
+    },
+    {
+      "name": "defusedxml",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.7.1",
+      "abi": "py2.py3-none-any",
+      "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+      "size": 25604,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
+      ],
+      "license": "PSFL"
+    },
+    {
+      "name": "distro",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.9.0",
+      "abi": "py3-none-any",
+      "sha256": "7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2",
+      "size": 20277,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/12/b3/231ffd4ab1fc9d679809f356cebee130ac7daa00d6d6f3206dd4fd137e9e/distro-1.9.0-py3-none-any.whl"
+      ],
+      "license": "Apache License, Version 2.0"
+    },
+    {
+      "name": "fastapi",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.133.1",
+      "abi": "py3-none-any",
+      "sha256": "658f34ba334605b1617a65adf2ea6461901bdb9af3a3080d63ff791ecf7dc2e2",
+      "size": 109029,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/d2/c9/a175a7779f3599dfa4adfc97a6ce0e157237b3d7941538604aadaf97bfb6/fastapi-0.133.1-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "fetch-use",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.4.0",
+      "abi": "py3-none-any",
+      "sha256": "b7885f2907e7920373fa75dcdb00afd6e603a25a9ee2151aa2881f5465e1a2c0",
+      "size": 9468,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/57/97/d4104692aa5c99a30fea22b5adffd2ce35b1ad86ae5236766cfc1ae468f1/fetch_use-0.4.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "fire",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.7.1",
+      "abi": "py3-none-any",
+      "sha256": "e43fd8a5033a9001e7e2973bab96070694b9f12f2e0ecf96d4683971b5ab1882",
+      "size": 115945,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/e5/4c/93d0f85318da65923e4b91c1c2ff03d8a458cbefebe3bc612a6693c7906d/fire-0.7.1-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "firecrawl-anydoc",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "0.2.5",
+      "abi": "source",
+      "sha256": "7d8ea818c8c781b08fb47695ca5a7956fc666b28b1b0352d2e3d669991afde5a",
+      "size": 272523,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/1a/f3/50b6c33b1b90a8e838848e45939d157456f08695554c58fd25b01ed27a68/firecrawl_anydoc-0.2.5.tar.gz"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "frozenlist",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.8.0",
+      "abi": "py3-none-any",
+      "sha256": "0c18a16eab41e82c295618a77502e17b195883241c563b00f0aa5106fc4eaa0d",
+      "size": 13409,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/9a/9a/e35b4a917281c0b8419d4207f4334c8e8c5dbf4f3f5f9ada73958d937dcc/frozenlist-1.8.0-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "h11",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.16.0",
+      "abi": "py3-none-any",
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "size": 37515,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "httpcore",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.0.9",
+      "abi": "py3-none-any",
+      "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+      "size": 78784,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "httptools",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "0.8.0",
+      "abi": "source",
+      "sha256": "6b2a32f18d97e16e90827d7a819ffa8dbd8cc245fc4e1fa9d1095b54ef4bd999",
+      "size": 271342,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/43/e5/d471fcb0e14523fe1c3f4ba58ca52480e7bd70ad7109a3846bc75892f7fb/httptools-0.8.0.tar.gz"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "httpx",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.28.1",
+      "abi": "py3-none-any",
+      "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+      "size": 73517,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "idna",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.22",
+      "abi": "py3-none-any",
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+      "size": 70668,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "jinja2",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.1.6",
+      "abi": "py3-none-any",
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "size": 134899,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "jiter",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "0.17.0",
+      "abi": "source",
+      "sha256": "03e432f226a453851079fb84cd17c6da9991eab723e28d716f14ae3d906e0c12",
+      "size": 229037,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/9c/1f/8176d92e001f86505424b41664032ae26a882bc9ca41a32c803f373f9195/jiter-0.17.0.tar.gz"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "markdown",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.11.4",
+      "abi": "py3-none-any",
+      "sha256": "2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075",
+      "size": 119551,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/61/54/188fcc228c71a4ae33244008af08c2e7b1945b657390f56d82dfbe4059f0/markdown-3.11.4-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "markdown-it-py",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "4.3.0",
+      "abi": "py3-none-any",
+      "sha256": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+      "size": 96951,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "markupsafe",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.0.4",
+      "abi": "cp314-cp314-android_24_arm64_v8a",
+      "sha256": "4ed644d75aa94a2baf7ec3a96eaa160ea58c742eb9d27c6506053c5c40fc84ed",
+      "size": 12787,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/5c/c3/a944f3b0df22bd129e96915b9f4e98d2eeca6516687d7618304a966c3c74/markupsafe-3.0.4-cp314-cp314-android_24_arm64_v8a.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "mdurl",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.1.2",
+      "abi": "py3-none-any",
+      "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+      "size": 9979,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "multidict",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "6.9.1",
+      "abi": "py3-none-any",
+      "sha256": "7bf6478188f4e47bf5686e8a33da4ae28bf43b1b2528d9ee144d28492bfac60b",
+      "size": 19176,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/be/59/e26cb779be4c591d1a910f59d29aca9fba4de70349840a833beba2652371/multidict-6.9.1-py3-none-any.whl"
+      ],
+      "license": "Apache License 2.0"
+    },
+    {
+      "name": "openai",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.54.0",
+      "abi": "py3-none-any",
+      "sha256": "89089789197ccdb87f173a03145ed1598d00795220c93e96cf712b1cbf5e5f2b",
+      "size": 1660351,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/64/a8/bb76c7356de8ad57f59d5ff993d434df0607f07f08bcc9c9a5c275e399c0/openai-2.54.0-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "packaging",
+      "roles": [
+        "python",
+        "build"
+      ],
+      "kind": "wheel",
+      "version": "26.4",
+      "abi": "py3-none-any",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "size": 140049,
+      "source": "uv.lock + pins.json:build_wheels",
+      "urls": [
+        "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0 OR BSD-2-Clause"
+    },
+    {
+      "name": "pathspec",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.1.1",
+      "abi": "py3-none-any",
+      "sha256": "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189",
+      "size": 57328,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/f1/d9/7fb5aa316bc299258e68c73ba3bddbc499654a07f151cba08f6153988714/pathspec-1.1.1-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "pillow",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "13.0.0",
+      "abi": "source",
+      "sha256": "cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510",
+      "size": 47058631,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz"
+      ],
+      "license": "MIT-CMU"
+    },
+    {
+      "name": "pillow-heif",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "1.9.0",
+      "abi": "source",
+      "sha256": "8a13d15106c9dbbd66a65966edee2ee0de3950c18dc3ea42912442cda803ea4c",
+      "size": 17430038,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/46/b8/bef426073bdb089d30e053bcc6b2800d2be756ff2cf93eea34fa68bc92f0/pillow_heif-1.9.0.tar.gz"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "prompt-toolkit",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.0.53",
+      "abi": "py3-none-any",
+      "sha256": "01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2",
+      "size": 392288,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/54/6f/84908cad2d6aa5144abcf7b42709fe4fdb459bc640ec7ac5786e7693dabc/prompt_toolkit-3.0.53-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "propcache",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.5.4",
+      "abi": "py3-none-any",
+      "sha256": "62c60aec739ed00124573cce1178138fd690c7676352d67a37328c1cf51d7468",
+      "size": 16338,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/f5/cd/785c64ed382f3f04201870267b02783f63b4678c2acfddc177a3ebcc2727/propcache-0.5.4-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "psutil",
+      "roles": [
+        "python"
+      ],
+      "kind": "git-archive",
+      "version": "8.0.0",
+      "abi": "source",
+      "sha256": "81edb4d4fc8eed2fbaedaf776061104edf9c902722c59628b0149c0712c1ddc8",
+      "size": 1520966,
+      "source": "uv.lock + pins.json:psutil_tree",
+      "urls": [
+        "https://codeload.github.com/giampaolo/psutil/tar.gz/380bd2b59c67b0e1b04bbf3a90b11744f4f96644",
+        "https://github.com/giampaolo/psutil/archive/380bd2b59c67b0e1b04bbf3a90b11744f4f96644.tar.gz"
+      ],
+      "license": "BSD-3-Clause",
+      "commit": "380bd2b59c67b0e1b04bbf3a90b11744f4f96644",
+      "tree": "fbcdd8ac3304cde3e2b5f6c1d234d2a7149968c3"
+    },
+    {
+      "name": "ptyprocess",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.7.0",
+      "abi": "py2.py3-none-any",
+      "sha256": "4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35",
+      "size": 13993,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "pycparser",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.12",
+      "abi": "py3-none-any",
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "size": 62600,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "pydantic",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.14.4",
+      "abi": "py3-none-any",
+      "sha256": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc",
+      "size": 494865,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/8a/8c/824a686c4ba815ddb0722f9e66272088bccd4e1ae1d2f7015375e4a4fc7f/pydantic-2.14.4-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "pydantic-core",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "2.50.5",
+      "abi": "source",
+      "sha256": "1e740886083ff95530d694e6a3f09ed914bcf92a496d16acd307c6c3484fc36d",
+      "size": 523285,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-2.50.5.tar.gz"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "pygments",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.21.0",
+      "abi": "py3-none-any",
+      "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+      "size": 1250147,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+      ],
+      "license": "BSD-2-Clause"
+    },
+    {
+      "name": "pyjwt",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.15.1",
+      "abi": "py3-none-any",
+      "sha256": "42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193",
+      "size": 33860,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/50/ca/44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e/pyjwt-2.15.1-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "pypng",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.20220715.0",
+      "abi": "py3-none-any",
+      "sha256": "4a43e969b8f5aaafb2a415536c1a8ec7e341cd6a3f957fd5b5f32a4cfeed902c",
+      "size": 58057,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "python-dateutil",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.9.0.post0",
+      "abi": "py2.py3-none-any",
+      "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+      "size": 229892,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl"
+      ],
+      "license": "Dual License"
+    },
+    {
+      "name": "python-dotenv",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.2.4",
+      "abi": "py3-none-any",
+      "sha256": "42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc",
+      "size": 23266,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "python-multipart",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.0.34",
+      "abi": "py3-none-any",
+      "sha256": "ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91",
+      "size": 32585,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/f5/0e/090c52b122d8ec5fa37942c1410fea9cf04ce98bca0c84dde7f0aa11594d/python_multipart-0.0.34-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "qrcode",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "7.4.2",
+      "abi": "py3-none-any",
+      "sha256": "581dca7a029bcb2deef5d01068e39093e80ef00b4a61098a2182eac59d01643a",
+      "size": 46197,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/24/79/aaf0c1c7214f2632badb2771d770b1500d3d7cbdf2590ae62e721ec50584/qrcode-7.4.2-py3-none-any.whl"
+      ],
+      "license": "BSD"
+    },
+    {
+      "name": "requests",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.34.2",
+      "abi": "py3-none-any",
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "size": 73075,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "resvg-py",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.5.0",
+      "abi": "cp310-abi3-android_24_arm64_v8a",
+      "sha256": "2715f2b88ce2cf91f57ff37bb34c5909c8007de431d488e9c3ebf6cf2d69c91b",
+      "size": 1370989,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/47/89/49f7c84a2a3fc3d2b9973134f72f95467a40acfbc7ca5d820aeb06af6e79/resvg_py-0.5.0-cp310-abi3-android_24_arm64_v8a.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "rich",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "14.3.4",
+      "abi": "py3-none-any",
+      "sha256": "07e7adb4690f68864777b1450859253bed81a99a31ac321ac1817b2313558952",
+      "size": 310480,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/b3/76/6d163cfac87b632216f71879e6b2cf17163f773ff59c00b5ff4900a80fa3/rich-14.3.4-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "ruamel-yaml",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.18.16",
+      "abi": "py3-none-any",
+      "sha256": "048f26d64245bae57a4f9ef6feb5b552a386830ef7a826f235ffb804c59efbba",
+      "size": 119858,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl"
+      ],
+      "license": "MIT license"
+    },
+    {
+      "name": "six",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.17.0",
+      "abi": "py2.py3-none-any",
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "size": 11050,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "sniffio",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.3.1",
+      "abi": "py3-none-any",
+      "sha256": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2",
+      "size": 10235,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl"
+      ],
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "snowballstemmer",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.2.1",
+      "abi": "py3-none-any",
+      "sha256": "694eb9753e14fb8ad77297fe440605711166191bdffe332027a36c58b5085d78",
+      "size": 115895,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/c6/1b/9a7e232c5b4b9bfb260c9967c6439417cc7ce34e1b2fd5220ae54d4f63c1/snowballstemmer-3.2.1-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "socksio",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.0.0",
+      "abi": "py3-none-any",
+      "sha256": "95dc1f15f9b34e8d7b16f06d74b8ccf48f609af32ab33c608d08761c5dcbb1f3",
+      "size": 12763,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/37/c3/6eeb6034408dac0fa653d126c9204ade96b819c936e136c5e8a6897eee9c/socksio-1.0.0-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "starlette",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.10.0",
+      "abi": "py3-none-any",
+      "sha256": "478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4",
+      "size": 80571,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "termcolor",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "3.4.0",
+      "abi": "py3-none-any",
+      "sha256": "eacb73868bc126e423bce347b91a8bbe437851dd2ac6adaf917bfcb087b44d76",
+      "size": 11620,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/af/8c/27924909b4745a90d931978b76d182b9fb3372e5b88dea6f0221e647ab7b/termcolor-3.4.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "tomli-w",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.2.0",
+      "abi": "py3-none-any",
+      "sha256": "188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90",
+      "size": 6675,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/c7/18/c86eb8e0202e32dd3df50d43d7ff9854f8e0603945ff398974c1d91ac1ef/tomli_w-1.2.0-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "tqdm",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "4.70.1",
+      "abi": "py3-none-any",
+      "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+      "size": 80199,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl"
+      ],
+      "license": "MPL-2.0 AND MIT"
+    },
+    {
+      "name": "truststore",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.10.5",
+      "abi": "py3-none-any",
+      "sha256": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",
+      "size": 19017,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "typing-extensions",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "4.16.0",
+      "abi": "py3-none-any",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "size": 45571,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+      ],
+      "license": "PSF-2.0"
+    },
+    {
+      "name": "typing-inspection",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.4.5",
+      "abi": "py3-none-any",
+      "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+      "size": 14874,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "urllib3",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "2.8.0",
+      "abi": "py3-none-any",
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+      "size": 135717,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "uvicorn",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.54.0",
+      "abi": "py3-none-any",
+      "sha256": "505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf",
+      "size": 87427,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "watchfiles",
+      "roles": [
+        "python"
+      ],
+      "kind": "sdist",
+      "version": "1.3.0",
+      "abi": "source",
+      "sha256": "99aee4a07847c06820765fd7b1b49ceac4f3f711ccb7d104655a33231de1c207",
+      "size": 108119,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/b3/68/e6aa0b77d217b31f8f486ec0cdfe5e00e6e38dc0be657e7d85819b9faf0a/watchfiles-1.3.0.tar.gz"
+      ],
+      "license": "MIT"
+    },
+    {
+      "name": "wcwidth",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "0.9.6",
+      "abi": "py3-none-any",
+      "sha256": "a1e564ff7fc57c735e8d798048c2be7ccad6f6e8caa5e2e44979ec56b98aa85c",
+      "size": 329650,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/d0/fa/11b9b721d6e4026b4552b5f344e1c115b08684bfb42824d790c060434799/wcwidth-0.9.6-py3-none-any.whl"
+      ],
+      "license": "NOASSERTION; inspect archive notices"
+    },
+    {
+      "name": "websockets",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "15.0.1",
+      "abi": "py3-none-any",
+      "sha256": "f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f",
+      "size": 169743,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl"
+      ],
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "yarl",
+      "roles": [
+        "python"
+      ],
+      "kind": "wheel",
+      "version": "1.25.1",
+      "abi": "py3-none-any",
+      "sha256": "681c758b0490f9e96b78e5fa8e8dc6e648e9185bb6eaebe73183c33ea0c445f3",
+      "size": 63617,
+      "source": "uv.lock",
+      "urls": [
+        "https://files.pythonhosted.org/packages/54/22/318c7980066769c6bcd9221ed2248294f5698811da099013098c670565ed/yarl-1.25.1-py3-none-any.whl"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "ffmpeg",
+      "roles": [
+        "tool"
+      ],
+      "kind": "deb",
+      "version": "8.1.3",
+      "abi": "linux-arm64-bionic",
+      "sha256": "07c8f7d6afb11396aab3a67564415658ad761b5a7d67a9bc598bc2c734651e0a",
+      "size": 10982912,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/f/ffmpeg/ffmpeg_8.1.3_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/07c8f7d6afb11396aab3a67564415658ad761b5a7d67a9bc598bc2c734651e0a"
+      ],
+      "license": "GPL-3.0 (build: --enable-gpl --enable-version3)",
+      "prefer_mirror": true,
+      "pm_version": "9.0.1",
+      "donor_version": "9.0.1",
+      "donor_tree": "58d23e7b3075daddeba3542964c439f46a84cc28da0f08c7a0824569801dd2c3",
+      "entry": "tools/ffmpeg/data/data/com.termux/files/usr/bin/ffmpeg",
+      "entry_sha256": "d4f477b055c2e0b1d3c5831ba832d844cd352ecd10c9550b2e4b7b53bdfb9c1d"
+    },
+    {
+      "name": "node",
+      "roles": [
+        "tool"
+      ],
+      "kind": "deb",
+      "version": "26.4.0-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "eaf3ed8a6e4b72ebaa8c2cb3bad778c577cdf9ea87ca91761213d8a3940fc090",
+      "size": 10349280,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/n/nodejs/nodejs_26.4.0-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/eaf3ed8a6e4b72ebaa8c2cb3bad778c577cdf9ea87ca91761213d8a3940fc090"
+      ],
+      "license": "MIT + third-party (nodejs/copyright)",
+      "prefer_mirror": true,
+      "pm_version": "26.15.1",
+      "donor_version": "26.12.1",
+      "donor_tree": "68d20b87e14637e3f6b202d0a4febd62e0c7ca61c065fa521ff183228423bff4",
+      "entry": "tools/node/data/data/com.termux/files/usr/bin/node",
+      "entry_sha256": "a0d21a1589312919114b24a5cc520c30ab7f26f9985b3f0c643c153172ebd1e6"
+    },
+    {
+      "name": "npm",
+      "roles": [
+        "tool"
+      ],
+      "kind": "tgz",
+      "version": "12.2.2",
+      "abi": "javascript-any",
+      "sha256": "07fecbf753e2c3bc10ebeb3e9ed8738f6a0cc1292998b79e2e9f1dd2a5525e0c",
+      "size": 3069597,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://registry.npmjs.org/npm/-/npm-12.2.2.tgz",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/07fecbf753e2c3bc10ebeb3e9ed8738f6a0cc1292998b79e2e9f1dd2a5525e0c"
+      ],
+      "license": "Artistic-2.0 + nested dependencies",
+      "pm_version": "12.2.2",
+      "donor_version": "12.2.2",
+      "donor_tree": "269d116158452e5395b245797f441ee11bd2690a50a3df6d2b5515684c5bb6b4",
+      "entry": "tools/npm/bin/npm",
+      "entry_sha256": "c39e3a0abbb6237fc36c9f1352c3df01bc96016d3a7857564612ac2062748618"
+    },
+    {
+      "name": "python",
+      "roles": [
+        "tool"
+      ],
+      "kind": "deb",
+      "version": "3.14.6-1",
+      "abi": "linux-arm64-bionic",
+      "sha256": "3166e56c2b6c03fff41191fbb9d736302978e7c484702814d9f6dc99dd6006bd",
+      "size": 4816756,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/p/python/python_3.14.6-1_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/3166e56c2b6c03fff41191fbb9d736302978e7c484702814d9f6dc99dd6006bd"
+      ],
+      "license": "PSF-2.0 + third-party",
+      "prefer_mirror": true,
+      "pm_version": "3.14.9+20261021",
+      "donor_version": "3.14.9+20261021",
+      "donor_tree": "a9c1e05c26707cd973cfb24351a22641fd3dfb0bb08e7b6f1ec1c25f6bec44ce",
+      "entry": "tools/python/data/data/com.termux/files/usr/bin/python3.14",
+      "entry_sha256": "40fe4d440b8c6219249816d3f39309fea0d69ec279e7ea6e3426f36703f280f3"
+    },
+    {
+      "name": "ripgrep",
+      "roles": [
+        "tool"
+      ],
+      "kind": "tar.gz",
+      "version": "15.2.0",
+      "abi": "aarch64-unknown-linux-musl (static)",
+      "sha256": "800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915",
+      "size": 1982561,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-aarch64-unknown-linux-musl.tar.gz",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915"
+      ],
+      "license": "Unlicense OR MIT",
+      "pm_version": "15.2.0",
+      "donor_version": "15.2.0",
+      "donor_tree": "d7c69353bd737ca322a2bcf2fddaa448262cbab24773d2214379448a78de15b4",
+      "entry": "tools/ripgrep/rg",
+      "entry_sha256": "c14cdb389f34e504d69e386cfc67d5c5d9a730a990de03ca6910b2a15e30386a"
+    },
+    {
+      "name": "uv",
+      "roles": [
+        "tool"
+      ],
+      "kind": "deb",
+      "version": "0.12.23",
+      "abi": "linux-arm64-bionic",
+      "sha256": "d174f8397eeff5aefdf798add7abeee1294e1662eeb6d52b6b160ae0e47f7f43",
+      "size": 12280092,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://packages.termux.dev/apt/termux-main/pool/main/u/uv/uv_0.12.23_aarch64.deb",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/d174f8397eeff5aefdf798add7abeee1294e1662eeb6d52b6b160ae0e47f7f43"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "prefer_mirror": true,
+      "pm_version": "0.13.5",
+      "donor_version": "0.13.5",
+      "donor_tree": "da9fc12f994f08707bd6dd041c2ad05fbf469be822695d07f5b313b9b914b4a4",
+      "entry": "tools/uv/data/data/com.termux/files/usr/bin/uv",
+      "entry_sha256": "095ad95e35d1d01795165683b6dc4cec221940920b6f69396ab35a3ccd7ad72f"
+    },
+    {
+      "name": "pm/lock.json",
+      "roles": [
+        "upstream"
+      ],
+      "kind": "git-blob",
+      "version": "v1.0.8",
+      "abi": "source",
+      "sha256": "3e9e293bb0a9d41eb35c23d47ce26be558c68aa361e93f8bade57caed1498834",
+      "size": 42321,
+      "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
+      "urls": [
+        "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/pm/lock.json"
+      ],
+      "license": "see upstream LICENSE; dependency licenses separate"
+    },
+    {
+      "name": "pm/termux_runtime_libs.json",
+      "roles": [
+        "upstream"
+      ],
+      "kind": "git-blob",
+      "version": "v1.0.8",
+      "abi": "source",
+      "sha256": "04cc47f1d301c78766739c9c9eb0e62bf057ee95713a0adff920b69403bd94d9",
+      "size": 21614,
+      "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
+      "urls": [
+        "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/pm/termux_runtime_libs.json"
+      ],
+      "license": "see upstream LICENSE; dependency licenses separate"
+    },
+    {
+      "name": "pnpm-lock.yaml",
+      "roles": [
+        "upstream"
+      ],
+      "kind": "git-blob",
+      "version": "v1.0.8",
+      "abi": "source",
+      "sha256": "4ac963d57713b93c6c925734c75af0d73e3c05a1a32137101f348c81e93c3a98",
+      "size": 493374,
+      "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
+      "urls": [
+        "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/pnpm-lock.yaml"
+      ],
+      "license": "see upstream LICENSE; dependency licenses separate"
+    },
+    {
+      "name": "pyproject.toml",
+      "roles": [
+        "upstream"
+      ],
+      "kind": "git-blob",
+      "version": "v1.0.8",
+      "abi": "source",
+      "sha256": "31164e0a1e0d8b9c53b40a79f1935606100b3865e782e93c5af26c28c68a3f02",
+      "size": 45966,
+      "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
+      "urls": [
+        "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/pyproject.toml"
+      ],
+      "license": "see upstream LICENSE; dependency licenses separate"
+    },
+    {
+      "name": "uv.lock",
+      "roles": [
+        "upstream"
+      ],
+      "kind": "git-blob",
+      "version": "v1.0.8",
+      "abi": "source",
+      "sha256": "9fe7bc1b3da5f96e2cb7f88eec83debf6da0a160b8c71e1e962787221e08dfe5",
+      "size": 1247080,
+      "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
+      "urls": [
+        "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/uv.lock"
+      ],
+      "license": "see upstream LICENSE; dependency licenses separate"
+    },
+    {
+      "name": "node",
+      "roles": [
+        "web-build"
+      ],
+      "kind": "tar.xz",
+      "version": "26.15.1",
+      "abi": "linux-x64",
+      "sha256": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
+      "size": 34979808,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae"
+      ],
+      "license": "MIT + third-party"
+    },
+    {
+      "name": "pnpm",
+      "roles": [
+        "web-build"
+      ],
+      "kind": "tgz",
+      "version": "12.15.0",
+      "abi": "linux-x64",
+      "sha256": "402f7045b1e0587acb1542f18d38afbccb6babf3c7451394e6fb3d9f0160c6ca",
+      "size": 25056098,
+      "source": "pm/lock.json",
+      "urls": [
+        "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.15.0.tgz",
+        "https://hermes-assets.nousresearch.com/upstream/sha256/402f7045b1e0587acb1542f18d38afbccb6babf3c7451394e6fb3d9f0160c6ca"
+      ],
+      "license": "MIT + bundled components"
+    }
+  ]
+}
