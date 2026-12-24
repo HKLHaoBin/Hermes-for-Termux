@@ -323,6 +323,7 @@ def stage(inputs, work, building):
 
 
 def prepare(inputs, work):
+    fresh(work, inputs)
     layout(inputs)
     meta = checkout_id()
     check_inputs(inputs, meta)
@@ -332,6 +333,7 @@ def prepare(inputs, work):
 
 
 def webapp(inputs, out):
+    fresh(out, inputs)
     layout(inputs)
     meta = checkout_id()
     check_inputs(inputs, meta)

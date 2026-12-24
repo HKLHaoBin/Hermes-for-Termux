@@ -387,6 +387,22 @@ python3() { [[ $* == '-B ci/checks.py offline' ]]; }
 
 
 class ContainerEvidence(unittest.TestCase):
+    def test_node_report_rejects_duplicate_network_keys(self):
+        from ci.checks import NODE, NODE_LIBS, node_report
+        data = {'ok': True, 'mode': 'offline', 'node': 'v26.15.1', 'platform': 'android',
+                'arch': 'arm64', 'npm': '12.2.2', 'npx': '12.2.2',
+                'local': ['npm run smoke', 'npx hft-local'],
+                'maps': {'private': [NODE+'bin/node', *sorted(NODE_LIBS)], 'libc': 'image'},
+                'network': None}
+        with tempfile.TemporaryDirectory(prefix='duplicate report ') as tmp:
+            path = Path(tmp) / 'node-offline.json'
+            raw = json.dumps(data).replace(
+                '"network": null',
+                '"network": {"host": "registry.npmjs.org"}, "network": null', 1)
+            path.write_text(raw)
+            with self.assertRaisesRegex(ValueError, 'duplicate'):
+                node_report(path, 'offline')
+
     def test_offline_gate_checks_real_probe_fields_before_allowing_network(self):
         from test_m1_accept import python_reports
         cli = ROOT/'ci/checks.py'

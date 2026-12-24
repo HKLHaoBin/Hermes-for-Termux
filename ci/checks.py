@@ -21,8 +21,14 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), 'duplicate report field')
+    return fields
+
+
 def report(path, mode=None):
-    value = json.loads(path.read_bytes())
+    value = json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
     require(isinstance(value, dict) and value and value.get('ok', True) is True
             and value.get('success', True) is True and (mode is None or value.get('mode', mode) == mode),
             'invalid probe output')

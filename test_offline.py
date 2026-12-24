@@ -281,12 +281,34 @@ class OfflineTests(unittest.TestCase):
         self.assertFalse(name.exists())
         self.assertEqual(set(self.tmp.iterdir()), {materials, node})
 
+    def test_prepare_refuses_output_inside_sealed_inputs(self):
+        import offline
+        inputs = self.tmp/'sealed inputs'
+        inputs.mkdir()
+        (inputs/'raw').write_bytes(b'locked')
+        offline.seal(inputs, {'head': 'a'*40})
+        output = inputs/'builder'
+        self.cli_failure('output inside inputs', 'prepare', inputs, output)
+        self.assertFalse(output.exists())
+
+    def test_webapp_refuses_output_inside_sealed_inputs(self):
+        import offline
+        inputs = self.tmp/'sealed inputs'
+        inputs.mkdir()
+        (inputs/'raw').write_bytes(b'locked')
+        offline.seal(inputs, {'head': 'a'*40})
+        output = inputs/'webapp'
+        self.cli_failure('output inside inputs', 'webapp', inputs, output)
+        self.assertFalse(output.exists())
+
     def test_prepare_uses_immutable_inputs_not_live_download(self):
         import inspect
         import offline
         self.assertNotIn('fetch(', inspect.getsource(recipe.prepare), 'implicit online fallback')
         self.assertNotIn('fetch(', inspect.getsource(recipe.webapp))
-        cmd = [sys.executable, '-B', recipe.HERE/'offline.py', 'prepare', self.tmp, self.tmp/'builder']
+        inputs = self.tmp/'inputs'
+        inputs.mkdir()
+        cmd = [sys.executable, '-B', recipe.HERE/'offline.py', 'prepare', inputs, self.tmp/'builder']
         run = subprocess.run(cmd, text=True, capture_output=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('input layout', run.stderr)
