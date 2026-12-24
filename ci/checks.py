@@ -32,14 +32,33 @@ def staged(work, head):
     root = work/'first/runtime'
     native = work/'build/native'
     check_web(root, head)
-    check_native(native, head)
-    require(report(native/'build.json')['inputs'] == digest(work/'inputs/manifest.json'), 'foreign native inputs')
+    inputs = digest(work/'inputs/manifest.json')
+    check_native(native, head, inputs)
+    from m1_python import replay_extension
+    from verify_inputs import elf_text
+    proof = report(root/'assembly.json')
+    require(proof['recipe']['head'] == head and proof['inputs_sha256'] == inputs
+            and proof['kit_sha256'] == digest(work/'kit/manifest.json')
+            and proof['build_sha256'] == digest(native/'build.json') == digest(root/'build.json')
+            and proof['webapp_sha256'] == digest(root/'webapp.json'), 'foreign assembly')
     for name in native_names():
         package = name.split('-', 1)[0].replace('_', '-')
         member = NATIVE[package][1]
         path = root/SITE/member
+        require(path.resolve(strict=True) == path.absolute() and path.stat().st_nlink == 1,
+                'linked native extension')
         with zipfile.ZipFile(native/name) as wheel:
-            require(not path.is_symlink() and path.read_bytes() == wheel.read(member), 'changed native extension')
+            original = wheel.read(member)
+        # A pinned input and a self-consistent receipt are not enough: reproduce
+        # the exact post-patchelf file, including all non-executable data.
+        expected = replay_extension(member, original)
+        require(path.read_bytes() == expected and elf_text(original) == elf_text(expected),
+                'changed native extension')
+        require(proof['relocated_images'][member] == {'sha256': digest(path), 'text_sha256': elf_text(expected)},
+                'wrong relocated image proof')
+        recorded = [w for w in proof['wheels'] if w['wheel'] == name]
+        require(recorded == [{'wheel': name, 'sha256': digest(native/name),
+                              'images': {member: hashlib.sha256(original).hexdigest()}}], 'wrong wheel proof')
 
 
 def offline(out):

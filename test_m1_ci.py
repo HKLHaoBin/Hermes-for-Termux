@@ -19,7 +19,7 @@ HEAD = 'c' * 40
 INPUTS = 'd' * 64
 
 
-def wheel_fixture(path):
+def wheel_fixture(path, image=None):
     """Minimal non-runnable ZIP for the actual WIP wheel/RECORD reader."""
     dist, version, tag = path.stem.split('-', 2)
     info = f'{dist}-{version}.dist-info/'
@@ -29,7 +29,7 @@ def wheel_fixture(path):
     header[16:20] = b'\x03\0\xb7\0'
     rows = []
     with zipfile.ZipFile(path, 'x') as z:
-        for name, data in [(extension, bytes(header)),
+        for name, data in [(extension, bytes(header) if image is None else image),
                            (info+'METADATA', f'Name: {dist}\nVersion: {version}\n'.encode()),
                            (info+'WHEEL', f'Tag: {tag}\n'.encode())]:
             z.writestr(name, data)
@@ -77,6 +77,75 @@ class NativeHandoff(unittest.TestCase):
             next(native.glob('*.whl')).write_bytes(b'corrupt')
             with self.assertRaises((ValueError, zipfile.BadZipFile)):
                 verify.check_native(native, HEAD, INPUTS)
+
+
+    def test_staged_replays_wheel_relocation_and_rejects_noncode_edits(self):
+        import os
+        import shutil
+        import struct
+        from ci.native import record
+        from test_m1_python import elf, PY, SHARED
+
+        # Synthetic section tables only, never run a foreign executable.
+        image = bytearray(elf('libpython3.so', mixed=True))
+        length, = struct.unpack_from('<Q', image, 1216+32)
+        image[768+length:768+length+6] = b'.text\0'
+        struct.pack_into('<Q', image, 1216+32, length+6)
+        struct.pack_into('<H', image, 60, 5)
+        struct.pack_into('<IIQQQQIIQQ', image, 1280, length, 1, 6, 704, 704, 8, 0, 0, 4, 0)
+        image[704:712] = b'testdata'
+        original = bytes(image)
+        with tempfile.TemporaryDirectory(prefix='staging check ') as tmp:
+            work = Path(tmp)/'.work'
+            root = work/'first/runtime'
+            native = work/'build/native'
+            dist = root/'dist-webapp'
+            for d in (dist, native, work/'inputs', work/'kit'):
+                d.mkdir(parents=True)
+            manifest = work/'inputs/manifest.json'
+            manifest.write_bytes(b'input fixture')
+            inputs = recipe.sha(manifest.read_bytes())
+            (work/'kit/manifest.json').write_bytes(b'kit fixture')
+            (native.parent/'origin.json').write_text(json.dumps({'head': HEAD, 'inputs': inputs}))
+            pages = {'index.html': b'<html>test</html>', 'main.js': b'test'}
+            for name, data in pages.items():
+                (dist/name).write_bytes(data)
+            web = {'head': HEAD, 'upstream': recipe.P['upstream'], 'lock': recipe.P['inputs']['pnpm-lock.yaml'],
+                   'files': {k: recipe.sha(v) for k, v in pages.items()}}
+            (root/'webapp.json').write_text(json.dumps(web))
+            proof = {'recipe': {'head': HEAD}, 'inputs_sha256': inputs, 'relocated_images': {},
+                     'kit_sha256': recipe.sha((work/'kit/manifest.json').read_bytes()), 'wheels': []}
+            for name in sorted(verify.native_names()):
+                wheel_fixture(native/name, original)
+                data = (native/name).read_bytes()
+                proof['wheels'].append(verify.install_wheel(root/recipe.SITE, name, data))
+                member, = proof['wheels'][-1]['images']
+                path = root/recipe.SITE/member
+                rel = path.relative_to(root).parent
+                search = ':'.join('$ORIGIN/'+os.path.relpath(d, rel) for d in (PY/'lib', SHARED))
+                subprocess.run(['patchelf', '--page-size', '65536', '--set-rpath', search, path], check=True)
+                relocated = path.read_bytes()
+                self.assertNotEqual(original, relocated)
+                self.assertEqual(verify.elf_text(original), verify.elf_text(relocated))
+                proof['relocated_images'][member] = {'sha256': recipe.sha(relocated),
+                                                     'text_sha256': verify.elf_text(relocated)}
+            record(native.parent, HEAD, inputs, 'aarch64-linux-android', '3.14.6', {'clang':'test'}, {'h':'test'})
+            shutil.copyfile(native/'build.json', root/'build.json')
+            for k in ('build', 'webapp'):
+                proof[k+'_sha256'] = recipe.sha((root/(k+'.json')).read_bytes())
+            def gate():
+                (root/'assembly.json').write_text(json.dumps(proof))
+                return subprocess.run([sys.executable, '-B', ROOT/'ci/checks.py', 'staged'], cwd=tmp,
+                                      env=dict(os.environ, GITHUB_SHA=HEAD), capture_output=True, text=True)
+            ok = gate()
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            manifest.write_bytes(b'wrong inputs')
+            self.assertIn('native input manifest mismatch', gate().stderr)
+            manifest.write_bytes(b'input fixture')
+            for wrong in (original, relocated+b'outside .text'):
+                path.write_bytes(wrong)
+                proof['relocated_images'][member]['sha256'] = recipe.sha(wrong)
+                self.assertIn('changed native extension', gate().stderr)
 
 
 class Workflow(unittest.TestCase):

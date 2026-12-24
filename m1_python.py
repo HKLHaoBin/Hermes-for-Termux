@@ -197,6 +197,39 @@ def layout(root):
     return required
 
 
+def rewrite_search_path(src, dest, name, providers, before, alignments):
+    """Relocate a fresh copy. Only root-relative names participate in RUNPATH."""
+    entries = []
+    for directory in providers:
+        relative = os.path.relpath(directory, name.parent)
+        entries.append('$ORIGIN' if relative == '.' else '$ORIGIN/'+relative)
+    expected = [':'.join(entries)] if entries else []
+    if before['RUNPATH'] == expected and not before['RPATH']:
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dest)
+    args = ['--set-rpath', *expected] if entries else ['--remove-rpath']
+    # patchelf 0.18 may grow .dynstr into a new LOAD with a 64 KiB
+    # p_align even when the first LOAD only requires 16 KiB.
+    page = max(16384, max(alignments))
+    subprocess.run(['patchelf', '--page-size', str(page), *args, dest], check=True)
+    after, _ = dynamic(dest)
+    require(after == dict(before, RPATH=[], RUNPATH=expected), 'relocation mismatch: '+str(name))
+    return entries
+
+
+def replay_extension(member, original):
+    """Repeat the install transform from pristine wheel bytes, not the receipt."""
+    name = SITE/member
+    require(not name.is_absolute() and '..' not in name.parts, 'invalid wheel member')
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp)/name.name
+        src.write_bytes(original)
+        dest = Path(tmp)/'stage'/name
+        entries = rewrite_search_path(src, dest, name, (PY/'lib', SHARED), *dynamic(src))
+        return original if entries is None else dest.read_bytes()
+
+
 def relocate(root, stage):
     required = layout(root)
     dynamic(regular(root, RG), static=True)
@@ -220,23 +253,10 @@ def relocate(root, stage):
                 continue
             require(dep and '/' not in dep and sum((root/d/dep).is_file() for d in providers) == 1,
                     f'{name}: missing or ambiguous {dep}')
-        entries = []
-        for directory in providers:
-            relative = os.path.relpath(directory, name.parent)
-            entries.append('$ORIGIN' if relative == '.' else '$ORIGIN/'+relative)
-        expected = [':'.join(entries)] if entries else []
-        if before['RUNPATH'] == expected and not before['RPATH']:
-            continue
         dest = stage/name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest)
-        args = ['--set-rpath', *expected] if entries else ['--remove-rpath']
-        # patchelf 0.18 may grow .dynstr into a new LOAD with a 64 KiB
-        # p_align even when the first LOAD only requires 16 KiB.
-        page = max(16384, max(alignments))
-        subprocess.run(['patchelf', '--page-size', str(page), *args, dest], check=True)
-        after, _ = dynamic(dest)
-        require(after == dict(before, RPATH=[], RUNPATH=expected), 'relocation mismatch: '+str(name))
+        entries = rewrite_search_path(src, dest, name, providers, before, alignments)
+        if entries is None:
+            continue
         changed[str(name)] = {'before':digest(src), 'after':digest(dest), 'runpath':entries}
     require(not required, 'missing native Python image')
     return changed, [bridge] if omit else []
