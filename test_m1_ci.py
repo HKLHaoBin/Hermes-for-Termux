@@ -220,11 +220,13 @@ class Workflow(unittest.TestCase):
     def test_same_external_seal_two_disjoint_unprivileged_cold_roots_then_audit(self):
         yml = (ROOT/'.github/workflows/m1.yml').read_text(encoding='utf-8')
         self.assertTrue('bash ci/cold.sh' in yml, 'no isolated assembly after native and Webapp handoff')
+        self.assertIn('m1_diff.py .work/inputs/materials .work/before.json', (ROOT/'ci/fetch.sh').read_text())
         self.assertLess(yml.rindex('ci/web.py'), yml.index('bash ci/cold.sh'))
         cold = (ROOT/'ci/cold.sh').read_text(encoding='utf-8')
         stages = ['offline.py freeze .work/inputs .work/build/native .work/web .work/kit',
                   'sha256sum .work/kit/manifest.json', 'cold first runtime', "cold second 'cold runtime'",
-                  'offline.py compare', 'm1_audit.py check']
+                  'offline.py compare', 'm1_audit.py check',
+                  'm1_diff.py .work/inputs/materials out/installed.json --root "$first"']
         self.assertEqual([cold.index(s) for s in stages], sorted(cold.index(s) for s in stages))
         self.assertIn('--detach "$GITHUB_SHA"', cold)
         self.assertIn('sudo unshare --mount --net --pid --fork', cold)
@@ -283,8 +285,23 @@ class ContainerEvidence(unittest.TestCase):
             out.mkdir()
             (out/'version.txt').write_text('Hermes v1.0.8\n')
             (out/'webapp-help.txt').write_text('usage: webapp [--no-open]\n')
-            (out/'children.json').write_text('{"ok":true}')
-            (out/'node-offline.json').write_text('{"mode":"offline"}')
+            prefix = 'data/data/com.termux/files/usr/'
+            node = 'tools/node/' + prefix
+            ffmpeg = 'tools/ffmpeg/' + prefix
+            libs = ['libz.so.1', 'libcares.so', 'libsqlite3.so', 'libffi.so', 'libcrypto.so.4',
+                    'libssl.so.4', 'libicui18n.so.79', 'libicuuc.so.79', 'libicudata.so.79', 'libc++_shared.so']
+            private = [node+'lib/'+lib for lib in libs]
+            children = {'node_version': 'v26.15.1', 'node': private, 'gateway': 'module-help',
+                        'tools': ['rg', 'uv', 'ffprobe'], 'external_shell': 'verified',
+                        'external_python': {'status': 'not-installed'},
+                        'internal': {'version': '3.14.6', 'imports': ['array','ssl','sqlite3','anydoc']},
+                        'ffmpeg': [ffmpeg+'lib/libavcodec.so.62', ffmpeg+'lib/libavformat.so.62',
+                                   'runtime-libs/lib/libz.so.1']}
+            offline = {'ok': True, 'mode': 'offline', 'node': 'v26.15.1', 'platform': 'android', 'arch': 'arm64',
+                       'npm': '12.2.2', 'npx': '12.2.2', 'local': ['npm run smoke', 'npx hft-local'],
+                       'maps': {'private': [node+'bin/node', *private], 'libc': 'image'}, 'network': None}
+            (out/'children.json').write_text(json.dumps(children))
+            (out/'node-offline.json').write_text(json.dumps(offline))
 
             def gate(**changed):
                 (out/'imports.json').write_text(json.dumps({**imports, **changed}))
@@ -296,6 +313,17 @@ class ContainerEvidence(unittest.TestCase):
                                ('installed', {**installed, 'psutil': '0'}), ('functional', [])]:
                 with self.subTest(field=key):
                     self.assertNotEqual(gate(**{key: wrong}), 0)
+            for name, payload, changes in [
+                    ('children.json', children, [{'gateway': 'skipped'}, {'node': []}, {'ffmpeg': []},
+                                                 {'internal': {}}, {'external_shell': 'failed'},
+                                                 {'external_python': {'status': 'error'}}, {'tools': ['rg']}]),
+                    ('node-offline.json', offline, [{'ok': False}, {'mode': None}, {'maps': {}}, {'network': {}},
+                                                    {'npm': 'wrong'}, {'npx': 'wrong'}, {'local': []}])]:
+                for change in changes:
+                    with self.subTest(report=name, mutation=change):
+                        (out/name).write_text(json.dumps({**payload, **change}))
+                        self.assertNotEqual(gate(), 0)
+                        (out/name).write_text(json.dumps(payload))
             for name, bad in [('children.json', '{}'), ('children.json', '{"ok":false}'),
                               ('node-offline.json', '{"mode":"online"}'), ('node-offline.json', 'not JSON'),
                               ('webapp-help.txt', 'usage:'), ('version.txt', 'v1.0.80')]:
@@ -305,3 +333,42 @@ class ContainerEvidence(unittest.TestCase):
                     self.assertNotEqual(gate(), 0)
                     (out/name).write_bytes(original)
             self.assertFalse((out/'receipt.json').exists())
+
+            import os
+            network = {'host': 'registry.npmjs.org', 'dns': {'lookup': 1, 'resolve4': 1},
+                       'tls': {'protocol': 'TLSv1.3', 'authorized': True, 'wrongNameRejected': True}}
+            work = Path(tmp)/'.work'
+            for rel in ('kit/manifest.json', 'inputs/manifest.json', 'build/native/build.json', 'web/webapp.json'):
+                path = work/rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'fixture')
+            (out/'hermes-ft-aarch64.tar.gz').write_bytes(b'fixture')
+            for name in ('compare', 'roundtrip'):
+                (out/(name+'.json')).write_text(json.dumps({'entries': 5, 'tree_sha256': '1'*64}))
+            audit = {'mode': 'check', 'ok': True, 'release_ready': False, 'page_scope': '4K-only',
+                     'errors': [], 'revision': 'runtime-r1-'+'2'*64}
+            (out/'audit.json').write_text(json.dumps(audit))
+            before = {'ok': True, 'upstream': recipe.P['upstream'], 'git_tree': recipe.P['psutil_tree'],
+                      'runtime_checked': False, 'installed': {}, 'errors': [], 'distributions': installed}
+            (work/'before.json').write_text(json.dumps(before))
+            after = {**before, 'runtime_checked': True, 'installed': {n: {'version': v} for n, v in installed.items()}}
+            receipt = out/'receipt.json'
+            def publish(net, actual=after):
+                (out/'node-online.json').write_text(json.dumps({**offline, 'mode': 'online', 'network': net}))
+                (out/'installed.json').write_text(json.dumps(actual))
+                return subprocess.run([sys.executable, '-B', cli, 'receipt'], cwd=tmp, capture_output=True,
+                                      env=dict(os.environ, GITHUB_SHA=HEAD, GITHUB_RUN_ID='1', GITHUB_RUN_ATTEMPT='1'))
+            for net in (None, {**network, 'dns': {'lookup': 0, 'resolve4': 1}},
+                        {**network, 'tls': {**network['tls'], 'wrongNameRejected': False}}):
+                self.assertNotEqual(publish(net).returncode, 0)
+                self.assertFalse(receipt.exists())
+            for bad in (before, {**after, 'installed': {}}, {**after, 'distributions': {}}):
+                self.assertNotEqual(publish(network, bad).returncode, 0)
+                self.assertFalse(receipt.exists())
+            final = publish(network)
+            self.assertEqual(final.returncode, 0, final.stderr)
+            result = json.loads(receipt.read_bytes())
+            self.assertEqual(result['revision'], audit['revision'])
+            self.assertFalse(result['release_ready'])
+            self.assertEqual(result['sha256']['installed'], recipe.sha((out/'installed.json').read_bytes()))
+            self.assertNotIn(tmp, receipt.read_text())

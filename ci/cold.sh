@@ -36,3 +36,4 @@ first=.work/first/runtime
 python3 -B offline.py compare "$first" '.work/second/cold runtime' >out/compare.json
 python3 -B m1_audit.py check "$first" out/audit.json
 [[ -s out/audit.json && ! -L out/audit.json ]]
+python3 -B m1_diff.py .work/inputs/materials out/installed.json --root "$first"

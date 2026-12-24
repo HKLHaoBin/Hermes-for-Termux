@@ -14,3 +14,4 @@ GIT_TERMINAL_PROMPT=0 git -C .work/upstream fetch --depth=1 --no-tags origin "re
 mkdir .work/fetch-home
 env -i HOME="$PWD/.work/fetch-home" PATH="$PATH" LC_ALL=C.UTF-8 GITHUB_SHA="$GITHUB_SHA" \
     python3 -B offline.py fetch .work/inputs >"$RUNNER_TEMP/fetch.log" 2>&1
+python3 -B m1_diff.py .work/inputs/materials .work/before.json
