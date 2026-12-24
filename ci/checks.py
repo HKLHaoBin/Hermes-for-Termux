@@ -5,13 +5,13 @@ import os
 from pathlib import Path
 import re
 import sys
-import zipfile
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from recipe import P, SITE, require
-from verify_inputs import NATIVE, check_native, check_web, native_names
+from offline import check_seal, identity, read_seal
+from recipe import P, SITE, require, sha
+from verify_inputs import NATIVE, check_native, check_web, native_names, wheel_files
 
 
 def digest(path):
@@ -28,27 +28,55 @@ def report(path, mode=None):
     return value
 
 
+def sealed_handoff(work, out, meta):
+    # Only the single checksum retained by cold.sh can authorize this KIT.
+    checksum = out/'kit.sha256'
+    require(checksum.is_file() and checksum.resolve() == checksum.absolute()
+            and checksum.stat().st_nlink == 1, 'missing KIT checksum')
+    match = re.fullmatch(rb'([0-9a-f]{64})  \.work/kit/manifest\.json\n', checksum.read_bytes())
+    if match is None:
+        raise ValueError('invalid KIT checksum')
+    seal = match[1].decode('ascii')
+    kit = work/'kit'
+    check_seal(kit, seal, meta)
+    entries = json.loads(read_seal(kit, seal))['entries']
+
+    def bound(path, key, error):
+        expected = entries[key][1]
+        require(path.resolve() == path.absolute() and path.stat().st_nlink == 1
+                and digest(path) == expected, error)
+        return expected
+
+    native = work/'build/native'
+    inputs = bound(work/'inputs/manifest.json', 'inputs/manifest.json', 'native input manifest mismatch')
+    web = bound(work/'web/webapp.json', 'web/webapp.json', 'Webapp differs from KIT')
+    build = bound(native/'build.json', 'native/build.json', 'native differs from KIT')
+    wheels = {name: bound(native/name, 'native/'+name, 'native differs from KIT') for name in native_names()}
+    return {'kit': seal, 'inputs': inputs, 'native': build, 'webapp': web}, wheels
+
+
 def staged(work, head):
     root = work/'first/runtime'
-    native = work/'build/native'
+    meta = identity(head)
+    hashes, wheels = sealed_handoff(work, work.parent/'out', meta)
     check_web(root, head)
-    inputs = digest(work/'inputs/manifest.json')
-    check_native(native, head, inputs)
+    check_native(work/'build/native', head, hashes['inputs'])
     from m1_python import replay_extension
     from verify_inputs import elf_text
     proof = report(root/'assembly.json')
-    require(proof['recipe']['head'] == head and proof['inputs_sha256'] == inputs
-            and proof['kit_sha256'] == digest(work/'kit/manifest.json')
-            and proof['build_sha256'] == digest(native/'build.json') == digest(root/'build.json')
-            and proof['webapp_sha256'] == digest(root/'webapp.json'), 'foreign assembly')
-    for name in native_names():
+    require(proof['recipe'] == meta and proof['inputs_sha256'] == hashes['inputs']
+            and proof['kit_sha256'] == hashes['kit']
+            and proof['build_sha256'] == hashes['native'] == digest(root/'build.json')
+            and proof['webapp_sha256'] == hashes['webapp'] == digest(root/'webapp.json'), 'foreign assembly')
+    for name, wheel_hash in wheels.items():
         package = name.split('-', 1)[0].replace('_', '-')
         member = NATIVE[package][1]
         path = root/SITE/member
         require(path.resolve(strict=True) == path.absolute() and path.stat().st_nlink == 1,
                 'linked native extension')
-        with zipfile.ZipFile(native/name) as wheel:
-            original = wheel.read(member)
+        raw = (work/'kit/native'/name).read_bytes()
+        require(sha(raw) == wheel_hash, 'sealed wheel changed')
+        original = wheel_files(name, raw)[member]
         # A pinned input and a self-consistent receipt are not enough: reproduce
         # the exact post-patchelf file, including all non-executable data.
         expected = replay_extension(member, original)
@@ -57,8 +85,8 @@ def staged(work, head):
         require(proof['relocated_images'][member] == {'sha256': digest(path), 'text_sha256': elf_text(expected)},
                 'wrong relocated image proof')
         recorded = [w for w in proof['wheels'] if w['wheel'] == name]
-        require(recorded == [{'wheel': name, 'sha256': digest(native/name),
-                              'images': {member: hashlib.sha256(original).hexdigest()}}], 'wrong wheel proof')
+        require(recorded == [{'wheel': name, 'sha256': wheel_hash,
+                              'images': {member: sha(original)}}], 'wrong wheel proof')
 
 
 PREFIX = 'data/data/com.termux/files/usr/'
@@ -143,16 +171,15 @@ def receipt(work, out, head, run, attempt):
     require(tree == report(out/'roundtrip.json') and tree['entries'] > 1
             and re.fullmatch('[a-f0-9]{64}', tree['tree_sha256']), 'inconsistent candidate')
     # Only explicit identities, fixed labels and computed hashes may leave this job.
+    hashes, _ = sealed_handoff(work, out, identity(head))
     files = {'before': work/'before.json', 'installed': out/'installed.json',
-             'kit': work/'kit/manifest.json', 'inputs': work/'inputs/manifest.json',
-             'native': work/'build/native/build.json', 'webapp': work/'web/webapp.json',
              'archive': out/'hermes-ft-aarch64.tar.gz', 'audit': out/'audit.json',
              'imports': out/'imports.json', 'children': out/'children.json',
              'node_offline': out/'node-offline.json', 'node_online': out/'node-online.json'}
     return {'schema': 1, 'scope': 'arm64-bionic-container-only', 'head': head, 'run': run, 'attempt': attempt,
             'upstream': P['upstream'], 'psutil': P['psutil'], 'tree_sha256': tree['tree_sha256'],
             'revision': audit['revision'], 'page_scope': audit['page_scope'], 'release_ready': audit['release_ready'],
-            'sha256': {key: digest(path) for key, path in files.items()}}
+            'sha256': hashes | {key: digest(path) for key, path in files.items()}}
 
 
 if __name__ == '__main__':

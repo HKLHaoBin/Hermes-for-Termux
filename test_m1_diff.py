@@ -1,4 +1,6 @@
 """M1 public report and resolution checks; no payload imports."""
+import base64
+from contextlib import chdir
 import hashlib
 import json
 import os
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import m1_diff
 
@@ -14,6 +17,104 @@ HERE = Path(__file__).resolve().parent
 
 
 class DiffTests(unittest.TestCase):
+    def test_installed_runtime_relative_parent(self):
+        # A one-package comparison, including RECORD, source and non-executable ELF tables.
+        from test_m1_python import elf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'work/runtime'
+            app = root / 'app'
+            app.mkdir(parents=True)
+            (app / 'install-stamp.json').write_text(json.dumps({'commit': m1_diff.recipe.P['upstream']}))
+            (app / 'main.py').write_bytes(b'pass\n')
+            site = root / m1_diff.recipe.SITE
+            info = site / 'psutil-1.dist-info'
+            info.mkdir(parents=True)
+            (site / 'psutil').mkdir()
+            entry = 'psutil/__init__.py'
+            metadata = info.name + '/METADATA'
+            files = {entry: b'pass\n', metadata: b'Name: psutil\nVersion: 1\n'}
+            with (info / 'RECORD').open('w') as record:
+                for key, data in files.items():
+                    (site / key).write_bytes(data)
+                    digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip('=')
+                    record.write(f'{key},sha256={digest},{len(data)}\n')
+            image = elf()
+            (site / 'psutil/_psutil.abi3.so').write_bytes(image)
+            project = {'version': '1', 'dependencies': ['psutil'], 'optional-dependencies': {'acp': []},
+                       'scripts': {'example': 'main:run'}}
+            uv = {'package': [{'name': 'psutil', 'version': '1', 'source': {'registry': 'https://pypi.org/simple'}},
+                              {'name': 'hermes-agent', 'version': '1', 'source': {'editable': '.'},
+                               'dependencies': [{'name': 'psutil'}]}]}
+            md = {'psutil': {'version': '1', 'requirements': []}}
+            graphs = {s: m1_diff.resolve(project, uv, md, s) for s in ('Linux', 'Android')}
+            fixed = {'psutil': {'metadata_sha256': hashlib.sha256(files[metadata]).hexdigest()}}
+            sources = {entry: hashlib.sha256(files[entry]).hexdigest()}
+
+            def compare(path):
+                return m1_diff.installed_runtime(path, {}, project, uv, graphs, fixed, sources)
+
+            expected = compare(root)
+            self.assertEqual(expected['psutil']['native_sha256'], hashlib.sha256(image).hexdigest())
+            with chdir(root.parent):
+                relative = Path('../work/runtime')
+                with self.subTest(check='source files'):
+                    m1_diff.check_git_files(relative / m1_diff.recipe.SITE, info, sources)
+                self.assertEqual(compare(relative), expected)
+                (app / 'main.py').write_bytes(b'')
+                with self.assertRaisesRegex(m1_diff.Mismatch, '^app_entry$'):
+                    compare(relative)
+
+    def test_installed_rejects_unsafe_prefixes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / 'runtime'
+            (root / m1_diff.recipe.SITE).mkdir(parents=True)
+            (base / 'link').symlink_to(root, target_is_directory=True)
+            (base / 'file').touch()
+            (root / 'app').mkdir()
+            (root / 'app/uv.lock').write_bytes(b'changed')
+
+            def compare(path):
+                m1_diff.installed_runtime(path, {'uv.lock': b'expected'}, {}, {}, {}, {}, {})
+
+            with self.assertRaisesRegex(m1_diff.Mismatch, '^runtime_upstream$'):
+                compare(root)
+            for name in ('link', 'link/../runtime', 'missing/../runtime', 'file/../runtime'):
+                with self.subTest(name=name), self.assertRaisesRegex(m1_diff.Mismatch, '^runtime_site$'):
+                    compare(base / name)
+            with patch.object(Path, 'is_junction', lambda p: p == root / 'app'):
+                with self.assertRaisesRegex(m1_diff.Mismatch, '^runtime_file$'):
+                    compare(root)
+            lock = root / 'app/uv.lock'
+            lock.rename(base / 'copy')
+            lock.symlink_to(base / 'copy')
+            with self.assertRaisesRegex(m1_diff.Mismatch, '^runtime_file$'):
+                compare(root)
+            lock.unlink()
+            (base / 'copy').rename(lock)
+            (root / 'app').rename(base / 'real')
+            (root / 'app').symlink_to(base / 'real', target_is_directory=True)
+            with self.assertRaisesRegex(m1_diff.Mismatch, '^runtime_file$'):
+                compare(root)
+
+    @unittest.skipUnless(os.environ.get('M1_TEST_STORE'), 'set M1_TEST_STORE for signed input integration')
+    def test_cli_relative_root_still_checks_installed_upstream(self):
+        store = Path(os.environ['M1_TEST_STORE']).absolute()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'work/runtime'
+            (root / m1_diff.recipe.SITE).mkdir(parents=True)
+            (root / 'app').mkdir()
+            for row in m1_diff.inventory():
+                if 'upstream' in row['roles'] and row['name'] in ('pyproject.toml', 'uv.lock'):
+                    (root / 'app' / row['name']).write_bytes(m1_diff.read(store, row))
+            (root / 'app/install-stamp.json').write_text('{"commit":"wrong"}')
+            report = Path(tmp) / 'report.json'
+            proc = subprocess.run([sys.executable, '-B', HERE / 'm1_diff.py', store, report,
+                                   '--root', '../work/runtime'], cwd=root.parent, capture_output=True, timeout=90)
+            self.assertEqual(proc.returncode, 1)
+            self.assertEqual(json.loads(report.read_bytes())['errors'], ['runtime_upstream'])
+
     def test_empty_init_is_accepted_only_when_owned_by_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp)

@@ -187,16 +187,29 @@ def wheel_files(raw, name, version, abi):
     return files
 
 
+def runtime_directory(path):
+    """Check every original prefix before folding '..', including the one it cancels."""
+    path = path.absolute()
+    try:
+        for prefix in (*reversed(path.parents), path):
+            if not stat.S_ISDIR(prefix.lstat().st_mode) or prefix.is_junction():
+                return None
+        resolved = path.resolve(strict=True)
+    except OSError:
+        return None
+    return resolved if resolved == Path(os.path.normpath(path)) else None
+
+
 def replace(store, root, rows):
     diff = json.loads((HERE / 'python-diff.json').read_bytes())
     require(fingerprint(diff) == 'ba9eab049ee2448f9a2adfc8fdbd0d6ee8f40a0d6ae78322eec59425564366cb',
             'Python diff changed')
-    site = root / 'venv/lib/python3.14/site-packages'
-    require(site.is_dir() and site.resolve() == site.absolute(), 'not a prepared site or linked path')
+    site = runtime_directory(root / 'venv/lib/python3.14/site-packages')
+    require(site is not None, 'not a prepared site or linked path')
     items = {r['sha256']: r for r in rows}
     current = {}
     for f in site.rglob('*'):
-        require(not f.is_symlink() and f.resolve() == f.absolute(), 'link in site')
+        require(not f.is_symlink() and not f.is_junction() and f.resolve() == f, 'link in site')
         if not f.is_dir():
             require(f.is_file() and f.stat().st_nlink == 1, 'special file in site')
             current[f.relative_to(site).as_posix()] = f.read_bytes()

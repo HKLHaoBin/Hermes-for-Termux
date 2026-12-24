@@ -354,8 +354,30 @@ unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
 root=$(CDPATH='' cd -P -- "${0%/*}/.." && pwd)
 export PREFIX=/data/data/com.termux/files/usr
 private="$root/tools/node$PREFIX"
-export HERMES_NODE="$root/bin/node" PATH="$root/bin:$PREFIX/bin:/system/bin"
-export NODE_EXTRA_CA_CERTS="$private/etc/tls/cert.pem"
+cli_bin="$root/tools/npm/lib/node_modules/npm/bin"
+search="$root/bin"
+# npm 12 sets the same CLI and private Node paths for npm run and npx.
+# Recreate only its project-to-parent .bin entries, never split or eval PATH.
+lifecycle_bins() {
+  [ -n "${npm_lifecycle_event-}" ] && [ "${npm_execpath-}" = "$cli_bin/npm-cli.js" ] &&
+    [ "${npm_node_execpath-}" = "$private/bin/node" ] || return 0
+  case ${npm_package_json-} in
+    *:*|*//*|*/./*|*/../*|*'*'*|*'?'*|*'['*|*[[:cntrl:]]*) return 0 ;;
+    /*/package.json) dir=${npm_package_json%/*} ;;
+    *) return 0 ;;
+  esac
+  while [ -n "$dir" ]; do
+    candidate="$dir/node_modules/.bin"
+    case ":${PATH-}:" in
+      *":$candidate:"*)
+        if [ -d "$candidate" ] && [ "$(CDPATH='' cd -P -- "$candidate" 2>/dev/null && pwd)" = "$candidate" ]; then
+          search="$search:$candidate"
+        fi ;;
+    esac
+    dir=${dir%/*}
+  done
+}
+export HERMES_NODE="$root/bin/node" NODE_EXTRA_CA_CERTS="$private/etc/tls/cert.pem"
 case ${0##*/} in
   npm|npx)
     case ${HFT_HOME-} in /*) ;; *) echo 'absolute HFT_HOME required' >&2; exit 2;; esac
@@ -363,10 +385,11 @@ case ${0##*/} in
     export npm_config_cache="$HFT_HOME/npm-cache" npm_config_prefix="$HFT_HOME/npm-prefix"
     export npm_config_userconfig="$HFT_HOME/npmrc" npm_config_globalconfig="$HFT_HOME/npm-globalrc"
     export npm_config_script_shell="$PREFIX/bin/sh" npm_config_update_notifier=false
-    set -- "$root/tools/npm/lib/node_modules/npm/bin/${0##*/}-cli.js" "$@" ;;
-  node) ;;
+    set -- "$cli_bin/${0##*/}-cli.js" "$@" ;;
+  node) lifecycle_bins ;;
   *) exit 2 ;;
 esac
+export PATH="$search:$PREFIX/bin:/system/bin"
 exec "$private/bin/node" --use-bundled-ca --openssl-config=/dev/null "$@"
 '''
     for cmd in ('node', 'npm', 'npx'):

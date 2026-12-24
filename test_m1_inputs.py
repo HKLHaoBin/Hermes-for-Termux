@@ -3,14 +3,18 @@ import base64
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import m1_inputs
+import recipe
 
 
 def cli(*args, cwd=None):
@@ -43,6 +47,60 @@ def wheel(extra=None, bad=None):
 
 
 class InputsTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('M1_TEST_STORE'), 'set M1_TEST_STORE for signed donor replacement')
+    def test_replace_relative_parent(self):
+        store = Path(os.environ['M1_TEST_STORE']).absolute()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / 'work/runtime'
+            app = root / 'app'
+            (app / 'pm').mkdir(parents=True)
+            (app / 'pm/lock.json').write_bytes(recipe.read_blob(store, PINS['inputs']['pm/lock.json']))
+            donor = recipe.authenticate(base)
+            recipe.unpack(recipe.read_blob(store, donor['SHA256'], donor['Size']), root, app)
+            recipe.keep_unchanged(root)
+            site = root / recipe.SITE
+            control = base / 'control'
+            shutil.copytree(site, control / recipe.SITE)
+            expected = m1_inputs.replace(store, control, m1_inputs.inventory())
+            self.assertEqual((len(expected['replaced']), len(expected['retained'])), (41, 11))
+
+            proc = subprocess.run([sys.executable, '-B', HERE / 'm1_inputs.py', 'replace',
+                                   store, '../work/runtime'], cwd=base / 'work', capture_output=True, timeout=90)
+            result = json.loads(proc.stdout)
+            self.assertEqual(proc.returncode, 0, result['errors'])
+            self.assertEqual(result['replaced'], expected['replaced'])
+            self.assertEqual(result['retained'], expected['retained'])
+            fixed = json.loads((HERE / 'python-diff.json').read_bytes())['distributions']
+            for item in expected['replaced']:
+                record = site / fixed[item['name']]['directory'] / 'RECORD'
+                self.assertEqual(hashlib.sha256(record.read_bytes()).hexdigest(), item['record_sha256'])
+
+    def test_replace_rejects_unsafe_prefixes_before_reading_donor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / 'runtime'
+            site = root / recipe.SITE
+            site.mkdir(parents=True)
+            (base / 'link').symlink_to(root, target_is_directory=True)
+            (base / 'file').touch()
+            for name in ('link', 'link/../runtime', 'missing/../runtime', 'file/../runtime'):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'not a prepared site'):
+                    m1_inputs.replace(base, base / name, [])
+            (base / 'dir').mkdir()
+            candidate = base / 'dir/../runtime'
+            with self.assertRaisesRegex(ValueError, 'missing donor RECORD'):
+                m1_inputs.replace(base, candidate, [])
+            with patch.object(Path, 'is_junction', lambda p: p == base / 'dir'):
+                with self.assertRaisesRegex(ValueError, 'not a prepared site'):
+                    m1_inputs.replace(base, candidate, [])
+            with patch.object(Path, 'is_junction', lambda p: p == root / 'venv'):
+                with self.assertRaisesRegex(ValueError, 'not a prepared site'):
+                    m1_inputs.replace(base, root, [])
+            (site / 'child').symlink_to(root, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, 'link in site'):
+                m1_inputs.replace(base, root, [])
+
     def test_only_complete_pure_wheels_are_replacement_sources(self):
         self.assertTrue(hasattr(m1_inputs, 'wheel_files'), 'no verified wheel projection')
         project = lambda b: m1_inputs.wheel_files(b, 'pkg', '1', 'py3-none-any')

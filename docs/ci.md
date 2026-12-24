@@ -12,7 +12,9 @@
 
 `ci/cold.sh` 用 `offline.py freeze INPUTS WORK/native WEB KIT` 封存，独立计算一次 `KIT/manifest.json` 的 SHA-256。每次 `assemble` 都用该值、新的输出目录和新建的 mount、network、PID 命名空间。`ci/jail.sh` 仅以 root 建挂载，私有临时根内只读挂载系统工具、独立 detached 配方和 KIT；不映射原工作区、宿主 HOME、运行中的服务套接字或另一份输出。降为普通 UID，清空继承环境，设置独立 HOME、GPG、临时目录及只读 Git 选项，确认只见回环接口。任一权限、挂载、Git 或网络检查失败都不降级。`offline.py compare` 比较内容、权限和相对链接，再显式运行 `m1_audit.py check`，不是 `release`。
 
-`verify.sh` 对照前端、四个扩展和原生输入，生成 runner 本地 `out/hermes-ft-aarch64.tar.gz` 与 `out/SHA256SUMS`，校验、重新解包并与原树比较。只读挂载该候选至带空格的路径；每条探针启动全新的非特权容器和临时 HOME。先 `--network none` 验证 `--verify-runtime`、`--verify-children`、CLI 版本、Webapp 帮助、Node offline；离线报告通过后才在单独的 bridge 容器运行 Node online。探针须以退出码表示失败，运行时、子进程和 Node 探针标准输出须为单个非空 JSON 对象，诊断写 stderr。具体子进程功能和 DNS/TLS 断言由相应探针执行。
+`verify.sh` 归档前和 `ci/checks.py receipt` 写收据前都使用 `ci/cold.sh` 留在 `out/kit.sha256` 的单条校验记录，复核当前配方身份、KIT 全树和工作副本中的输入清单、原生构建记录、四个 wheel 及 Webapp 清单。归档前从封存的 wheel 原字节重放重定位，逐字节比对安装结果（含非代码区），并核对组装记录及前端文件。工作副本或组装记录自报的摘要不能替代外部留存值。
+
+`verify.sh` 生成 runner 本地 `out/hermes-ft-aarch64.tar.gz` 与 `out/SHA256SUMS`，校验、重新解包并与原树比较。只读挂载该候选至带空格的路径；每条探针启动全新的非特权容器和临时 HOME。CLI 的 `HFT_HOME` 指向 `$HOME/.hermes-ft`；两次独立 Node 探针各自将 `HFT_HOME` 设为本容器已挂载、UID 1000 可写的 `$HOME` tmpfs 根目录，不依赖前一个容器创建子目录。先 `--network none` 验证 `--verify-runtime`、`--verify-children`、CLI 版本、Webapp 帮助、Node offline；离线报告通过后才在单独的 bridge 容器运行 Node online。探针须以退出码表示失败，运行时、子进程和 Node 探针标准输出须为单个非空 JSON 对象，诊断写 stderr。具体子进程功能和 DNS/TLS 断言由相应探针执行。
 
 ARM64 只上传 `out/receipt.json`：固定范围、版本身份、run/attempt 及摘要，不上传原料、包、探针原文、审计详情、账号或日志。没有发行或设备验收门禁的豁免；容器不能证明标准 Termux 启动、Gateway、真实模型对话或会话恢复。
 

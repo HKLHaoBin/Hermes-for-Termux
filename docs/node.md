@@ -16,6 +16,8 @@ python3 m1_node.py install "$STORE" "$ROOT" > node-install.json
 
 集成时将 ROOT/bin 置于 PATH 首位，HERMES_NODE 指向 ROOT/bin/node；不要将 tools/node 的 lib 加入任何全局搜索路径。没有改写上游或 tools/facts.json。PM 对照用 node.lock.json `packages.nodejs` 的 url、sha256 替换 Android 平台原 `replaces.sha256`，通用版本 26.15.1，npm any 仍为 12.2.2。`node-install.json` 的 result.node、result.npm 给出 entry、target、version、artifacts、实算 PM digest，另有 images 的包名、变换前后摘要、依赖和 RUNPATH。统一生成 facts 时保留 owners，env.PATH 应指向公开入口而非供体脚本；所有模块完成后重算树摘要。
 
+直接调用 `node`、`npm`、`npx` 时，启动器重设 PATH 为 `ROOT/bin:$PREFIX/bin:/system/bin`。仅在 `node` 收到非空生命周期事件，且 `npm_execpath`、`npm_node_execpath` 分别指向本包的 `npm-cli.js` 和私有 Node 时，才在 `ROOT/bin` 之后按由近到远的顺序保留 npm 注入的 `node_modules/.bin`。npx 也通过 npm exec 使用这两个路径。查找从 `npm_package_json` 所在目录逐级向上，只保留 PATH 中已存在的完整绝对目录，支持空格，不展开通配符、不跟随目录别名，不沿用其他搜索路径。这是命令查找隔离，不是执行不可信脚本的沙箱。
+
 在标准干净 ARM64 Termux 另设已存在、绝对、可写且与只读 ROOT 分离的 HFT_HOME：
 
 ```sh
@@ -25,6 +27,6 @@ export HFT_HOME
 "$ROOT/bin/node" "$ROOT/node_probe.cjs" online
 ```
 
-两种模式都检查实际映射、npm/npx 版本与本地脚本子进程；online 额外检查 registry.npmjs.org 的系统 DNS、c-ares A 查询和带 SNI、证书链与主机名验证的 TLS，不调用模型。外部 Python、FFmpeg 共存仍须联合 --verify-children；宿主静态检查不能代替以上运行。
+两种模式都检查实际映射、npm/npx 版本与本地脚本子进程。`npm run smoke` 和 `npx hft-local` 启动的 Node 都必须按名称再执行 `hft-local --child`，并核对实际命令路径；带参数的调用只回报路径，不会递归启动 Node。online 额外检查 registry.npmjs.org 的系统 DNS、c-ares A 查询和带 SNI、证书链与主机名验证的 TLS，不调用模型。外部 Python、FFmpeg 共存仍须联合 --verify-children；宿主静态检查不能代替以上运行。
 
 许可字段取自 `termux_recipes` 指定提交的 `packages/<包>/build.sh` 和 npm 元数据，并非发行授权。组装器不跟随包内链接：对预期的集中许可链接写入锁定的 Termux 文本；仅对 libicu 79.1 包中 14 字节的 `404: Not Found` 占位内容改用锁定的 ICU `release-79.1` 许可。检查 `result.notices` 中每个包的相对路径、来源（`deb` 或 `notice:<键>`）、长度和摘要。缺料、校验失败或链接目标不符时停止。写入这些文本不代表已补齐所有归属声明或对应源码；完成再分发审查前仅用于测试。

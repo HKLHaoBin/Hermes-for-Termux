@@ -4,6 +4,8 @@
 
 仓库根使用 Python 3.12+、`packaging`、`gpg`、`gpgv`。报告放在已存在的目录，不可写入 STORE 或 ROOT。
 
+`m1_inputs.py replace` 的 `ROOT` 和 `m1_diff.py --root` 都可以写成相对当前工作目录的路径，如 `../work/runtime`。先逐级检查原路径，再处理 `..`：即使后面紧跟 `..`，也不能经过符号链接、目录联接（junction）、缺失目录或普通文件。此规则不放宽 wheel 成员或 RECORD 的路径限制。
+
 ```sh
 python3 -B m1_diff.py "$STORE" before.json
 # 原生安装完成、最终候选就绪后

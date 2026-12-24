@@ -225,6 +225,127 @@ def environment(paths):
             'ANDROID_ROOT': '/system', 'ANDROID_DATA': '/data'}
 
 
+# Paths in the device probes are relative to the candidate for child mappings,
+# absolute for Python runtime mappings. The verifier ships without the CI tree.
+NODE = 'tools/node' + PREFIX.as_posix() + '/'
+NODE_LIBS = {NODE+'lib/'+name for name in (
+    'libz.so.1', 'libcares.so', 'libsqlite3.so', 'libffi.so', 'libcrypto.so.4', 'libssl.so.4',
+    'libicui18n.so.79', 'libicuuc.so.79', 'libicudata.so.79', 'libc++_shared.so')}
+FF_LIB = 'tools/ffmpeg' + PREFIX.as_posix() + '/lib/'
+SHARED = 'runtime-libs/lib/'
+PYTHON_LIBS = {'libpython3.so', 'libpython3.14.so'}
+NATIVE = {
+    'pydantic_core._pydantic_core': 'pydantic_core/_pydantic_core.cpython-314-aarch64-linux-android.so',
+    'anydoc._anydoc': 'anydoc/_anydoc.abi3.so',
+    '_pillow_heif': '_pillow_heif.cpython-314-aarch64-linux-android.so',
+    'psutil._psutil': 'psutil/_psutil.abi3.so',
+}
+
+
+def mappings(values, reason):
+    require(isinstance(values, list) and values and all(isinstance(p, str) and p for p in values)
+            and len(values) == len(set(values)), reason)
+    return set(values)
+
+
+def file_observation(record, directory=None):
+    if not isinstance(record, dict) or not isinstance(record.get('path'), str):
+        return False
+    path = Path(record['path'])
+    return ((directory is None or directory in path.parents) and '..' not in path.parts
+            and isinstance(record.get('sha256'), str) and re.fullmatch('[0-9a-f]{64}', record['sha256']) is not None)
+
+
+def runtime_evidence(paths, data):
+    root, home = paths.root, paths.home
+    base = root/'tools/python'/PREFIX.relative_to('/')
+    site = root/'venv/lib/python3.14/site-packages'
+    pins = document(read(root/'pins.json'))
+    packages = pins['dependencies']
+    modules, imports = data.get('modules'), data.get('imports')
+    search = data.get('paths')
+    require(data.get('upstream') == AGENT and data.get('platform') == 'android'
+            and data.get('arch') == 'aarch64' and data.get('home') == str(home)
+            and isinstance(data.get('python'), str) and data['python'].split()[:1] == ['3.14.6']
+            and data.get('executable') == str(root/'venv/bin/python') and data.get('base_prefix') == str(base)
+            and data.get('venv') == str(root/'venv') and data.get('pm_state') == str(home/'install-state')
+            and isinstance(search, list) and search[:2] == [str(root/'app'), str(site)]
+            and all(isinstance(p, str) and Path(p).is_relative_to(root) and '..' not in Path(p).parts for p in search)
+            and data.get('psutil_source') == pins['psutil'] and len(packages) == 75
+            and data.get('installed') == {k: v[1] for k, v in packages.items()}
+            and isinstance(modules, dict) and modules.keys() == packages.keys() and isinstance(imports, dict)
+            and all(isinstance(m, str) and m and file_observation(imports.get(m), site) for m in modules.values())
+            and data.get('functional') == ['integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS'],
+            'runtime-proof')
+    libs = mappings(data.get('libraries'), 'native-proof')
+    bionic = data.get('bionic')
+    require(file_observation(bionic) and bionic['path'] in (
+                '/system/lib64/libc.so', '/apex/com.android.runtime/lib64/bionic/libc.so')
+            and {p for p in libs if p.endswith('/libc.so')} == {bionic['path']}, 'bionic-proof')
+    library_paths = [Path(p) for p in libs]
+    require(all(p.is_absolute() and '..' not in p.parts and not p.is_relative_to(PREFIX/'lib')
+                and not p.is_relative_to(root/'tools/node') and not p.is_relative_to('/work')
+                and 'libc.so.6' not in p.name for p in library_paths)
+            and {p for p in library_paths if p.name in PYTHON_LIBS} == {base/'lib'/n for n in PYTHON_LIBS}
+            and any(p.is_relative_to(root) and re.fullmatch(r'libheif\.so(?:\.[0-9]+)*', p.name)
+                    for p in library_paths), 'native-proof')
+    extensions = mappings(data.get('extensions'), 'native-proof')
+    require(extensions <= libs and all(Path(p).is_relative_to(site) and p.endswith('.so') for p in extensions),
+            'native-proof')
+    for name, relative in NATIVE.items():
+        record = imports.get(name)
+        require(file_observation(record) and record['path'] == str(site/relative)
+                and record['path'] in extensions, 'native-proof')
+    return len(packages)
+
+
+def child_evidence(data):
+    internal, external = data.get('internal'), data.get('external_python')
+    require(data.get('tools') == ['rg', 'uv', 'ffprobe'] and data.get('gateway') == 'module-help'
+            and data.get('external_shell') == 'verified' and data.get('node_version') == 'v26.15.1'
+            and isinstance(internal, dict) and internal.get('version') == '3.14.6'
+            and internal.get('imports') == ['array', 'ssl', 'sqlite3', 'anydoc']
+            and mappings(internal.get('python'), 'child-proof') == PYTHON_LIBS, 'child-proof')
+    if external != {'status': 'not-installed'}:
+        require(isinstance(external, dict) and external.get('status') == 'verified'
+                and external.get('imports') == ['array', 'ssl', 'sqlite3']
+                and isinstance(external.get('version'), str)
+                and re.fullmatch(r'3\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?\+?', external['version'])
+                and all(re.fullmatch(r'libpython3(?:\.\d+)?[a-z]*\.so(?:\.\d+)*', name)
+                        for name in mappings(external.get('python'), 'child-proof')), 'child-proof')
+    node = mappings(data.get('node'), 'child-mappings')
+    require({NODE+'lib/libcrypto.so.4', NODE+'lib/libssl.so.4'} <= node <= NODE_LIBS, 'child-mappings')
+    ff = mappings(data.get('ffmpeg'), 'child-mappings')
+    require(all(p.startswith((FF_LIB, SHARED)) and Path(p).as_posix() == p and '..' not in Path(p).parts
+                and re.search(r'\.so(?:\.[0-9]+)*$', p) for p in ff), 'child-mappings')
+    for name in ('libavcodec.so', 'libavformat.so'):
+        require(any(re.fullmatch(re.escape(FF_LIB+name)+r'(?:\.[0-9]+)+', p) for p in ff), 'child-mappings')
+    require(any(re.fullmatch(r'runtime-libs/lib/libz\.so(?:\.[0-9]+)*', p) for p in ff), 'child-mappings')
+
+
+def node_evidence(data, phase):
+    require(phase in ('offline', 'online') and data.get('mode') == phase, 'node-mode')
+    require(data.get('ok') is True and data.get('node') == 'v26.15.1'
+            and data.get('platform') == 'android' and data.get('arch') == 'arm64'
+            and data.get('npm') == data.get('npx') == '12.2.2'
+            and data.get('local') == ['npm run smoke', 'npx hft-local']
+            and data.get('npm_execpath') == 'tools/npm/lib/node_modules/npm/bin/npm-cli.js'
+            and all(isinstance(data.get(k), str) and re.fullmatch(r'[0-9]+(?:\.[0-9]+)+(?:[+-][A-Za-z0-9.-]+)?', data[k])
+                    for k in ('openssl', 'icu')), 'node-proof')
+    maps = data.get('maps')
+    require(isinstance(maps, dict) and maps.get('libc') == 'system'
+            and mappings(maps.get('private'), 'node-mappings') == NODE_LIBS | {NODE+'bin/node'}, 'node-mappings')
+    if phase == 'offline':
+        require('network' in data and data['network'] is None, 'node-network')
+        return
+    network = data.get('network')
+    require(isinstance(network, dict) and network.get('host') == 'registry.npmjs.org', 'node-network')
+    dns, tls = network.get('dns'), network.get('tls')
+    require(isinstance(dns, dict) and all(type(dns.get(k)) is int and dns[k] > 0 for k in ('lookup', 'resolve4'))
+            and isinstance(tls, dict) and tls.get('protocol') in ('TLSv1.2', 'TLSv1.3')
+            and tls.get('authorized') is True and tls.get('wrongNameRejected') is True, 'node-network')
+
+
 def probes(paths, phase, check):
     root, home = paths.root, paths.home
     def command(*args):
@@ -237,32 +358,18 @@ def probes(paths, phase, check):
 
     def evidence(*args):
         data = document(command(*args))
-        require(len(data) >= 2 and data.get('ok', True) is True and not data.get('error')
+        require('error' not in data and 'errors' not in data and data.get('ok', True) is True
                 and data.get('success', True) is True, 'probe-no-evidence')
         return data
 
     report = {}
     if phase == 'offline':
         entry = root/'hermes-ft'
-        runtime = evidence(entry, '--verify-runtime')
-        packages = document(read(root/'pins.json'))['dependencies']
-        require(runtime.get('upstream') == AGENT and runtime.get('platform') == 'android'
-                and runtime.get('arch') == 'aarch64' and runtime.get('home') == str(home)
-                and runtime.get('venv') == str(root/'venv')
-                and runtime.get('pm_state') == str(home/'install-state')
-                and len(packages) == 75 and set(runtime.get('modules', ())) == packages.keys()
-                and runtime.get('installed') == {k: v[1] for k, v in packages.items()}
-                and {'integer coercion', 'CSV to Markdown', 'libheif_info', 'process RSS'}
-                <= set(runtime.get('functional', ())), 'runtime-proof')
-        for name in ('pydantic_core._pydantic_core', 'anydoc._anydoc', '_pillow_heif', 'psutil._psutil'):
-            origin = runtime['imports'][name]['path']
-            require(Path(origin).is_relative_to(root) and origin.endswith('.so')
-                    and origin in runtime['libraries'], 'native-proof')
-        evidence(entry, '--verify-children')
+        distributions = runtime_evidence(paths, evidence(entry, '--verify-runtime'))
+        child_evidence(evidence(entry, '--verify-children'))
         require(re.search(rb'(?<![0-9.])1\.0\.8(?![0-9.])', command(entry, '--version')), 'cli-version')
-        report.update(distributions=len(packages), mapped_native=4, children=True, cli_version='1.0.8')
-    node = evidence(root/'bin/node', root/'node_probe.cjs', phase)
-    require(node.get('mode') == phase, 'node-mode')
+        report.update(distributions=distributions, mapped_native=len(NATIVE), children=True, cli_version='1.0.8')
+    node_evidence(evidence(root/'bin/node', root/'node_probe.cjs', phase), phase)
     report['node_probe'] = phase
     return report
 
@@ -473,10 +580,13 @@ def conversation(home, target, value, since, previous=None):
     with closing(sqlite3.connect(path.as_uri()+'?mode=ro', uri=True)) as db:
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('BEGIN')
-        rows = db.execute('SELECT id,session_id,role,content,tool_calls,tool_call_id,tool_name,finish_reason,timestamp '
-                          'FROM messages WHERE active=1 ORDER BY id LIMIT 7').fetchall()
-        require([r[2] for r in rows] == ['user','assistant','tool','assistant'] +
-                (['user','assistant'] if previous else []), 'sent-turns-required')
+        # Inspect the entire trial, not just the visible transcript. A seventh row
+        # already disproves the longest allowed history, even if it is inactive.
+        rows = db.execute('SELECT id,session_id,role,content,tool_calls,tool_call_id,tool_name,finish_reason,timestamp,active '
+                          'FROM messages ORDER BY id LIMIT 7').fetchall()
+        expected = ['user', 'assistant', 'tool', 'assistant'] + (['user', 'assistant'] if previous else [])
+        require([r[2] for r in rows] == expected and all(type(r[9]) is int and r[9] == 1 for r in rows),
+                'sent-turns-required')
         sid = rows[0][1]
         require(sid and all(r[1] == sid for r in rows) and rows[-2 if previous else 0][8] >= since
                 and db.execute('SELECT created_source FROM sessions WHERE id=?', (sid,)).fetchone()
@@ -497,9 +607,13 @@ def conversation(home, target, value, since, previous=None):
     body = document(text(result[3]))
     require(not body.get('error') and body.get('total_lines') == 1 and body.get('truncated') is False
             and body['content'].strip() == '1|' + value, 'read-result')
+    # Digits may touch Chinese text, but not another decimal digit. Prompts
+    # still forbid the challenge even as a substring of a longer number.
+    challenge = re.compile(r'(?<!\d)' + re.escape(value) + r'(?!\d)')
     for row in rows[3::2]:
-        require(not row[4] and row[7] in ('stop', 'end_turn', 'completed') and value in text(row[3])
-                and re.search('[一-鿿]', text(row[3])), 'final-answer')
+        reply = text(row[3])
+        require(not row[4] and row[7] in ('stop', 'end_turn', 'completed') and challenge.search(reply)
+                and re.search('[一-鿿]', reply), 'final-answer')
     prefix = hashlib.sha256(encode(rows[:4])).hexdigest()
     if previous:
         require(previous.prefix == prefix and calls > previous.calls and output > previous.output

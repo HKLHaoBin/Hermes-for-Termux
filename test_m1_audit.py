@@ -205,6 +205,24 @@ class AuditTests(unittest.TestCase):
         self.assertIn((folder + 'broken', 'load-4k'), errors)
         self.assertEqual(doc['elf'][folder + 'valid.bin']['providers'], {'libm.so': 'android'})
 
+    def test_unused_library_links_must_resolve_to_elf(self):
+        pinned, _ = self.pinned_record()
+        self.put('lib/image', elf('libc.so'))
+        lib = self.root / 'lib'
+        (lib / 'libok.so.1').symlink_to('image')
+        (lib / 'libok.so').symlink_to('libok.so.1')
+        good = self.audit(expected=0)
+        self.assertEqual(good['links']['lib/libok.so']['resolved'], 'lib/image')
+
+        self.put('lib/readme', b'text\n').chmod(0o644)
+        (lib / 'unused.so').symlink_to('readme')
+        (lib / 'unused.so.1.2').symlink_to('unused.so')
+        (lib / 'addon.node').symlink_to('../' + pinned)
+        doc = self.audit()
+        self.assertEqual({(e['code'], e['path']) for e in doc['errors']},
+                         {('not-elf', 'lib/unused.so'), ('not-elf', 'lib/unused.so.1.2'),
+                          ('not-elf', 'lib/addon.node')})
+
     def test_pinned_regular_blob_cannot_be_replaced_with_a_link_or_elf(self):
         name, _ = self.pinned_record()
         record = self.root / name
@@ -231,6 +249,20 @@ class AuditTests(unittest.TestCase):
         self.assertIn(alias, doc['files'])
         self.assertIn(alias, doc['elf'])
         self.assertEqual(doc['links'][folder + 'pointer']['resolved'], alias)
+
+    def test_revision_distinguishes_a_contributor_from_its_report_alias(self):
+        self.candidate()
+        folder = 'app/contributors/emails/'
+        label = 'member@fixture.invalid'
+        record = self.put(folder + label, b'contributor\n')
+        record.chmod(0o644)
+        before = self.audit(expected=0)
+        self.assertNotIn(label, json.dumps(before))
+        alias, = (p for p in before['files'] if p.startswith(folder + 'sha256-'))
+        record.rename(self.root / alias)
+        after = self.audit(expected=0)
+        self.assertEqual(before['files'], after['files'])
+        self.assertNotEqual(before['revision'], after['revision'])
 
     def test_page_alignment_and_relro_restrict_experiment_not_release(self):
         self.candidate()
@@ -270,6 +302,66 @@ class AuditTests(unittest.TestCase):
                          f'{local}/liba.so.1')
         self.put(f'{local}/liba.so.1', elf(soname='libb.so'))
         self.assertIn('soname-mismatch', {r['code'] for r in self.audit()['errors']})
+
+    def test_abi3_extension_uses_the_packaged_python_shim(self):
+        self.candidate()
+        module = f'{SITE}/anydoc/_anydoc.abi3.so'
+        lib = f'tools/python/{U}/lib'
+        shim = f'{lib}/libpython3.so'
+        versioned = f'{lib}/libpython3.14.so'
+        self.put(module, elf('libpython3.so', runpath=f'$ORIGIN/../../../../../{lib}'))
+        self.put(shim, elf('libpython3.14.so', soname='libpython3.so', runpath='$ORIGIN'))
+        self.put(versioned, elf(soname='libpython3.14.so'))
+        rows = self.audit(expected=0)['elf']
+        self.assertEqual(rows[module]['providers'], {'libpython3.so': shim})
+        self.assertEqual(rows[shim]['providers'], {'libpython3.14.so': versioned})
+
+    def test_vulkan_soname_exception_requires_exact_request_target_and_copy(self):
+        self.candidate()
+        consumer = 'runtime-libs/lib/consumer.so'
+        target = 'runtime-libs/lib/libvulkan.so'
+        loader = elf(soname='libvulkan.so.1')
+        self.put(target, loader)
+        self.put(target + '.1', loader)
+        self.put(consumer, elf('libvulkan.so', runpath='$ORIGIN'))
+        good = self.audit(expected=0)
+        self.assertEqual(good['elf'][consumer]['providers'], {'libvulkan.so': target})
+
+        def mismatch(needed, provider):
+            doc = self.audit()
+            self.assertIn({'code': 'soname-mismatch', 'path': consumer, 'needed': needed,
+                           'provider': provider}, doc['errors'])
+            self.assertNotIn(needed, doc['elf'][consumer]['providers'])
+
+        self.put(target + '.1', loader + b'\0')
+        mismatch('libvulkan.so', target)
+        self.put(target + '.1', loader)
+        other = 'runtime-libs/lib/other/libvulkan.so'
+        self.put(other, loader)
+        self.put(other + '.1', loader)
+        self.put(consumer, elf('libvulkan.so', runpath='$ORIGIN/other'))
+        mismatch('libvulkan.so', other)
+
+        (self.root / target).with_name('libother.so').symlink_to('libvulkan.so')
+        self.put(consumer, elf('libother.so', runpath='$ORIGIN'))
+        mismatch('libother.so', target)
+
+    @unittest.skipIf(sys.platform == 'win32', 'requires POSIX execute bits')
+    def test_required_entries_need_owner_execute_on_the_resolved_file(self):
+        self.candidate()
+        native = self.root / NODE
+        entry = self.root / 'bin/npm'
+        wrapper = entry.rename(entry.with_name('npm-cli'))
+        entry.symlink_to(wrapper.name)
+        native.chmod(0o700)
+        wrapper.chmod(0o700)
+        self.audit(expected=0)
+
+        native.chmod(0o645)
+        wrapper.chmod(0o654)
+        doc = self.audit()
+        self.assertEqual({(e['code'], e['path']) for e in doc['errors']},
+                         {('missing-entry', NODE), ('missing-entry', 'bin/npm')})
 
     def test_runtime_policy_and_revision(self):
         self.put(NODE, elf('libc.so', interp='/system/bin/linker64', runpath='/work/build'))

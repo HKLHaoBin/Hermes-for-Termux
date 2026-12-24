@@ -14,6 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 POLICY = json.loads((HERE / 'policy/runtime.json').read_bytes())
+LIBRARY_SUFFIX = re.compile(r'\.(?:so(?:\.\d+)*|node)$')
 
 
 def issue(code, path, **details):
@@ -180,6 +181,9 @@ class Tree:
                 record['resolved'] = self.resolve(name)
             except ValueError:
                 self.errors.append(issue('unsafe-link', name))
+                continue
+            if LIBRARY_SUFFIX.search(name) and record['resolved'] not in self.elf:
+                self.errors.append(issue('not-elf', name))
         if not self.elf:
             self.errors.append(issue('empty-runtime', '.'))
 
@@ -233,7 +237,7 @@ class Tree:
                         self.errors.append(issue(str(exc), name))
                     except (struct.error, UnicodeError):
                         self.errors.append(issue('elf-format', name))
-                elif re.search(r'\.(?:so(?:\.\d+)*|node)$', name):
+                elif LIBRARY_SUFFIX.search(name):
                     if expected != digest or mode & 0o7111:
                         self.errors.append(issue('not-elf', name))
             else:
@@ -301,7 +305,8 @@ def providers(tree):
                 continue
             identity = provider['soname']
             # The locked Termux Vulkan loader also ships this unversioned copy.
-            alias = (target == 'runtime-libs/lib/libvulkan.so' and identity == 'libvulkan.so.1'
+            alias = (lib == 'libvulkan.so' and identity == 'libvulkan.so.1'
+                     and target == 'runtime-libs/lib/libvulkan.so'
                      and tree.files[target]['sha256'] == tree.files.get(target + '.1', {}).get('sha256'))
             if identity and identity != lib and not alias:
                 tree.errors.append(issue('soname-mismatch', name, needed=lib, provider=target))
@@ -330,7 +335,7 @@ def validate_runtime(tree):
     for path in [*NATIVE, RG, 'hermes-ft', 'bin/node', 'bin/npm', 'bin/npx']:
         actual = tree.links.get(path, {}).get('resolved', path)
         record = tree.files.get(actual, {})
-        if not record.get('size') or (os.name != 'nt' and not record['mode'] & 0o111):
+        if not record.get('size') or (os.name != 'nt' and not record['mode'] & stat.S_IXUSR):
             tree.errors.append(issue('missing-entry', path))
         if path in NATIVE and not tree.elf.get(actual, {}).get('interpreter'):
             tree.errors.append(issue('missing-executable-elf', path))
@@ -428,10 +433,9 @@ def audit(root, mode):
               'files': tree.files, 'links': tree.links, 'directories': tree.dirs, 'elf': tree.elf,
               'rights': rights_report, 'release_ready': ready,
               'ok': ready if mode == 'release' else not errors}
-    if tree.aliases:
-        report = report_paths(report, tree.aliases)
+    # A report alias can itself be a literal filename in a different payload.
     report['revision'], report['recipe'] = revision(report)
-    return report
+    return report_paths(report, tree.aliases) if tree.aliases else report
 
 
 def main():

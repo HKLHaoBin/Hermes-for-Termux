@@ -107,6 +107,71 @@ class NodeTests(unittest.TestCase):
                 if cmd != 'node':
                     self.assertTrue(lines[-2].endswith('/tools/npm/lib/node_modules/npm/bin/'+cmd+'-cli.js'))
 
+    def test_lifecycle_node_resolves_local_commands(self):
+        import m1_node as node
+        with temporary() as tmp:
+            root = Path(tmp)/'payload with spaces'
+            workspace = Path(tmp)/'workspace with spaces'
+            project = workspace/'packages/app'
+            local = project/'node_modules/.bin'
+            parent = workspace/'node_modules/.bin'
+            exe = root/'tools/node'/node.PREFIX.lstrip('/')/'bin/node'
+            cli = root/'tools/npm/lib/node_modules/npm/bin/npm-cli.js'
+
+            def executable(path, body):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('#!/bin/sh\nset -eu\n'+body+'\n')
+                path.chmod(0o755)
+
+            # Run the generated public shell launcher, substituting only the
+            # private Android executable. Its child must resolve both tools by name.
+            executable(exe, 'printf "%s\\n" "$PATH" "$(command -v node)" "${LD_LIBRARY_PATH-clean}"\n'
+                            'exec hft-local "two words"')
+            executable(local/'node', 'exit 99')
+            executable(local/'hft-local', 'printf "%s\\n" "$0" "$1"\nexec hft-parent')
+            executable(parent/'hft-parent', 'printf "%s\\n" "$0"')
+            (project/'package.json').write_text('{}')
+            node.entrypoints(root)
+            extra = Path(tmp)/'other/node_modules/.bin'
+            extra.mkdir(parents=True)
+            (project.parent/'node_modules/.bin').mkdir(parents=True)  # not injected
+            alias = Path(tmp)/'node_modules/.bin'
+            alias.parent.mkdir()
+            alias.symlink_to(extra, target_is_directory=True)
+            inherited = (f'{local}:{parent}:{extra}:{alias}::.:node_modules/.bin:/old/bin:'
+                         f'{workspace}/pack*/node_modules/.bin:{workspace}/$(printf packages)/node_modules/.bin')
+            env = dict(PATH=inherited, HFT_HOME=tmp, LD_LIBRARY_PATH='/old/lib',
+                       npm_package_json=str(project/'package.json'), npm_lifecycle_event='smoke',
+                       npm_node_execpath=str(exe), npm_execpath=str(cli))
+            tools = [str(local/'hft-local'), 'two words', str(parent/'hft-parent')]
+            self.assertEqual(subprocess.check_output(['hft-local', 'two words'], cwd=project,
+                             env=env, text=True, timeout=5).splitlines(), tools)
+
+            def run(cmd, **changes):
+                return subprocess.run(['/bin/sh', root/'bin'/cmd], cwd=project, env={**env, **changes},
+                                      text=True, capture_output=True, timeout=5)
+
+            system = node.PREFIX+'/bin:/system/bin'
+            identity = [str(root/'bin/node'), 'clean']
+            # npx delegates to npm exec: both export npm-cli.js, not npx-cli.js.
+            for event in ('smoke', 'npx'):
+                with self.subTest(event=event):
+                    child = run('node', npm_lifecycle_event=event)
+                    self.assertEqual(child.returncode, 0, child.stderr)
+                    self.assertEqual(child.stdout.splitlines(),
+                                     [f'{root}/bin:{local}:{parent}:{system}', *identity, *tools])
+
+            for cmd, changes in [('node', {'npm_lifecycle_event': ''}),
+                                 ('node', {'npm_node_execpath': str(root/'bin/node')}),
+                                 ('node', {'npm_execpath': str(cli.with_name('npx-cli.js'))}),
+                                 ('node', {'npm_package_json': 'app/package.json'}),
+                                 ('node', {'PATH': f'{extra}::node_modules/.bin:/old/bin'}),
+                                 ('npm', {}), ('npx', {})]:
+                with self.subTest(cmd=cmd, changed=list(changes)):
+                    child = run(cmd, **changes)
+                    self.assertEqual(child.stdout.splitlines(), [f'{root}/bin:{system}', *identity])
+                    self.assertEqual(child.returncode, 127, 'unexpected local command resolution')
+
     def test_probe_rejects_host_before_network(self):
         self.assertTrue((HERE/'node_probe.cjs').is_file(), 'missing Node probe')
         if shutil.which('node'):

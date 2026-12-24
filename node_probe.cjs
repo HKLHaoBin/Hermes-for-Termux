@@ -45,7 +45,7 @@ function local() {
   check(path.isAbsolute(process.env.HFT_HOME || ''));
   const home = fs.realpathSync(process.env.HFT_HOME);
   check(home !== root && !home.startsWith(root + '/'));
-  const cwd = fs.mkdtempSync(path.join(home,'node-test-'));
+  const cwd = fs.mkdtempSync(path.join(home,'node test-'));
   try {
     const env = {HOME:cwd,HFT_HOME:cwd,TMPDIR:cwd,PATH:bin+':'+prefix+'/bin:/system/bin',
       PREFIX:prefix,npm_config_offline:'true',npm_config_audit:'false',npm_config_fund:'false',
@@ -60,14 +60,23 @@ function local() {
     check(npm === '12.2.2' && npx === npm);
     fs.writeFileSync(cwd+'/package.json', JSON.stringify({name:'hft-smoke',version:'1.0.0',private:true,
       scripts:{smoke:'node child.cjs npm'}}));
-    fs.writeFileSync(cwd+'/child.cjs', `console.log(JSON.stringify([process.argv[2],process.execPath,
-      process.version,process.env.npm_node_execpath,process.env.npm_execpath,process.env.LD_LIBRARY_PATH || null]))`);
-    fs.mkdirSync(cwd+'/node_modules/.bin',{recursive:true});
-    fs.writeFileSync(cwd+'/node_modules/.bin/hft-local', '#!'+prefix+'/bin/sh\nexec node child.cjs npx\n',{mode:0o755});
+    fs.writeFileSync(cwd+'/child.cjs', `
+      const local = require('node:child_process').execFileSync('hft-local',['--child'],
+        {encoding:'utf8',timeout:5000,stdio:['ignore','pipe','pipe']});
+      console.log(JSON.stringify([process.argv[2],process.execPath,process.version,
+        process.env.npm_node_execpath,process.env.npm_execpath,process.env.LD_LIBRARY_PATH || null,local]));`);
+    const tool = cwd+'/node_modules/.bin/hft-local';
+    fs.mkdirSync(path.dirname(tool),{recursive:true});
+    // Only the initial npx call starts Node. Nested calls report the resolved executable.
+    fs.writeFileSync(tool, `#!${prefix}/bin/sh
+if [ "$#" -eq 0 ]; then exec node child.cjs npx; fi
+[ "$#" -eq 1 ] && [ "$1" = --child ] || exit 2
+printf '%s' "$0"
+`,{mode:0o755});
     for (const cmd of ['npm','npx']) {
       const out = cmd === 'npm' ? run(cmd,'--offline','--silent','run','smoke') :
         run(cmd,'--offline','--yes=false','hft-local');
-      check(out === JSON.stringify([cmd,exe,process.version,exe,cli,null]));
+      check(out === JSON.stringify([cmd,exe,process.version,exe,cli,null,tool]));
     }
     return {npm,npx,local:['npm run smoke','npx hft-local'],npm_execpath:path.relative(root,cli)};
   } finally { fs.rmSync(cwd,{recursive:true,force:true}); }

@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 import zipfile
 
 import recipe
-from m1_inputs import checked_blob, fingerprint, inventory, sha
+from m1_inputs import checked_blob, fingerprint, inventory, runtime_directory, sha
 from packaging.markers import Marker
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -332,7 +332,10 @@ def reconcile(graph, computed, categories, donor_item, metadata):
 
 
 def local(path, code='runtime_file', *, minimum=1):
-    check(path.is_file() and path.resolve() == path.absolute() and
+    parent = runtime_directory(path.parent)
+    check(parent is not None, code)
+    path = parent / path.name
+    check(not path.is_symlink() and not path.is_junction() and path.is_file() and path.resolve() == path and
           minimum <= path.stat().st_size <= 8 << 20, code)
     return path.read_bytes()
 
@@ -374,8 +377,8 @@ def entry_module(site, info, name, md):
 
 def installed_runtime(root, upstream, project, uv, graphs, fixed, sources):
     app = root / 'app'
-    site = root / recipe.SITE
-    check(site.is_dir() and site.resolve() == site.absolute(), 'runtime_site')
+    site = runtime_directory(root / recipe.SITE)
+    check(site is not None, 'runtime_site')
     check(all(local(app / k) == v for k, v in upstream.items()) and
           json.loads(local(app / 'install-stamp.json'))['commit'] == recipe.P['upstream'], 'runtime_upstream')
     for command in project['scripts'].values():

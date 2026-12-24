@@ -4,12 +4,14 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 
+import offline
 import recipe
 import verify_inputs as verify
 
@@ -36,6 +38,35 @@ def wheel_fixture(path, image=None):
             digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip('=')
             rows.append(f'{name},sha256={digest},{len(data)}\n')
         z.writestr(info+'RECORD', ''.join(rows)+info+'RECORD,,\n')
+
+
+def prepare_handoff(work):
+    (work/'inputs').mkdir(parents=True)
+    (work/'inputs/git.json').write_bytes(b'{}')
+    inputs = offline.seal(work/'inputs', offline.identity(HEAD))
+    (work/'build/native').mkdir(parents=True)
+    (work/'build/origin.json').write_bytes(offline.encode({'head': HEAD, 'inputs': inputs}))
+    dist = work/'web/dist-webapp'
+    dist.mkdir(parents=True)
+    pages = {'index.html': b'<html>test</html>', 'main.js': b'test'}
+    for name, data in pages.items():
+        (dist/name).write_bytes(data)
+    web = {'head': HEAD, 'upstream': recipe.P['upstream'], 'lock': recipe.P['inputs']['pnpm-lock.yaml'],
+           'files': {k: recipe.sha(v) for k, v in pages.items()}}
+    (work/'web/webapp.json').write_bytes(offline.encode(web))
+    return inputs
+
+
+def seal_handoff(work):
+    """Freeze the fixture separately from the mutable build and retain cold.sh's checksum."""
+    kit = work/'kit'
+    for name, src in [('inputs', work/'inputs'), ('native', work/'build/native'), ('web', work/'web')]:
+        shutil.copytree(src, kit/name)
+    seal = offline.seal(kit, offline.identity(HEAD))
+    out = work.parent/'out'
+    out.mkdir(exist_ok=True)
+    (out/'kit.sha256').write_bytes(f'{seal}  .work/kit/manifest.json\n'.encode())
+    return seal
 
 
 class NativeHandoff(unittest.TestCase):
@@ -81,7 +112,6 @@ class NativeHandoff(unittest.TestCase):
 
     def test_staged_replays_wheel_relocation_and_rejects_noncode_edits(self):
         import os
-        import shutil
         import struct
         from ci.native import record
         from test_m1_python import elf, PY, SHARED
@@ -99,53 +129,100 @@ class NativeHandoff(unittest.TestCase):
             work = Path(tmp)/'.work'
             root = work/'first/runtime'
             native = work/'build/native'
-            dist = root/'dist-webapp'
-            for d in (dist, native, work/'inputs', work/'kit'):
-                d.mkdir(parents=True)
+            inputs = prepare_handoff(work)
+            shutil.copytree(work/'web', root)
             manifest = work/'inputs/manifest.json'
-            manifest.write_bytes(b'input fixture')
-            inputs = recipe.sha(manifest.read_bytes())
-            (work/'kit/manifest.json').write_bytes(b'kit fixture')
-            (native.parent/'origin.json').write_text(json.dumps({'head': HEAD, 'inputs': inputs}))
-            pages = {'index.html': b'<html>test</html>', 'main.js': b'test'}
-            for name, data in pages.items():
-                (dist/name).write_bytes(data)
-            web = {'head': HEAD, 'upstream': recipe.P['upstream'], 'lock': recipe.P['inputs']['pnpm-lock.yaml'],
-                   'files': {k: recipe.sha(v) for k, v in pages.items()}}
-            (root/'webapp.json').write_text(json.dumps(web))
-            proof = {'recipe': {'head': HEAD}, 'inputs_sha256': inputs, 'relocated_images': {},
-                     'kit_sha256': recipe.sha((work/'kit/manifest.json').read_bytes()), 'wheels': []}
-            for name in sorted(verify.native_names()):
-                wheel_fixture(native/name, original)
+            original_inputs = manifest.read_bytes()
+            wheels, images = [], {}
+            proof = {'recipe': offline.identity(HEAD), 'inputs_sha256': inputs,
+                     'relocated_images': images, 'wheels': wheels}
+
+            def install(name, source):
+                wheel_fixture(native/name, source)
                 data = (native/name).read_bytes()
-                proof['wheels'].append(verify.install_wheel(root/recipe.SITE, name, data))
-                member, = proof['wheels'][-1]['images']
+                wheels.append(verify.install_wheel(root/recipe.SITE, name, data))
+                member, = wheels[-1]['images']
                 path = root/recipe.SITE/member
                 rel = path.relative_to(root).parent
                 search = ':'.join('$ORIGIN/'+os.path.relpath(d, rel) for d in (PY/'lib', SHARED))
                 subprocess.run(['patchelf', '--page-size', '65536', '--set-rpath', search, path], check=True)
                 relocated = path.read_bytes()
-                self.assertNotEqual(original, relocated)
-                self.assertEqual(verify.elf_text(original), verify.elf_text(relocated))
-                proof['relocated_images'][member] = {'sha256': recipe.sha(relocated),
-                                                     'text_sha256': verify.elf_text(relocated)}
-            record(native.parent, HEAD, inputs, 'aarch64-linux-android', '3.14.6', {'clang':'test'}, {'h':'test'})
-            shutil.copyfile(native/'build.json', root/'build.json')
-            for k in ('build', 'webapp'):
-                proof[k+'_sha256'] = recipe.sha((root/(k+'.json')).read_bytes())
+                self.assertNotEqual(source, relocated)
+                self.assertEqual(verify.elf_text(source), verify.elf_text(relocated))
+                images[member] = {'sha256': recipe.sha(relocated), 'text_sha256': verify.elf_text(relocated)}
+                return member, path, relocated
+
+            def finish():
+                record(native.parent, HEAD, inputs, 'aarch64-linux-android', '3.14.6', {'clang':'test'}, {'h':'test'})
+                shutil.copyfile(native/'build.json', root/'build.json')
+                for k in ('build', 'webapp'):
+                    proof[k+'_sha256'] = recipe.sha((root/(k+'.json')).read_bytes())
+
+            for name in sorted(verify.native_names()):
+                member, path, relocated = install(name, original)
+            finish()
+            proof['kit_sha256'] = seal_handoff(work)
+            kit, out = work/'kit', Path(tmp)/'out'
+
             def gate():
-                (root/'assembly.json').write_text(json.dumps(proof))
+                (root/'assembly.json').write_bytes(offline.encode(proof))
+                with tempfile.TemporaryDirectory(dir=tmp) as copy:
+                    twin = shutil.copytree(root, Path(copy)/'cold runtime')
+                    (out/'compare.json').write_bytes(offline.encode(offline.compare(root, twin)))
                 return subprocess.run([sys.executable, '-B', ROOT/'ci/checks.py', 'staged'], cwd=tmp,
                                       env=dict(os.environ, GITHUB_SHA=HEAD), capture_output=True, text=True)
+
+            def reject(reason):
+                result = gate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+
             ok = gate()
             self.assertEqual(ok.returncode, 0, ok.stderr)
             manifest.write_bytes(b'wrong inputs')
-            self.assertIn('native input manifest mismatch', gate().stderr)
-            manifest.write_bytes(b'input fixture')
+            reject('native input manifest mismatch')
+            manifest.write_bytes(original_inputs)
             for wrong in (original, relocated+b'outside .text'):
                 path.write_bytes(wrong)
-                proof['relocated_images'][member]['sha256'] = recipe.sha(wrong)
-                self.assertIn('changed native extension', gate().stderr)
+                images[member]['sha256'] = recipe.sha(wrong)
+                reject('changed native extension')
+            path.write_bytes(relocated)
+            images[member]['sha256'] = recipe.sha(relocated)
+
+            checksum = (out/'kit.sha256').read_bytes()
+            for target, error in [(out/'kit.sha256', 'invalid KIT checksum'),
+                                  (kit/'native'/name, 'snapshot changed'),
+                                  (work/'web/webapp.json', 'Webapp differs from KIT')]:
+                with self.subTest(target=target.name):
+                    saved = target.read_bytes()
+                    try:
+                        target.write_bytes(saved+b' ')
+                        reject(error)
+                    finally:
+                        target.write_bytes(saved)
+
+            # Replace one wheel, RECORD, installed files, build and assembly receipts
+            # and the comparison of two matching trees, but not the frozen handoff.
+            forged = original.replace(b'testdata', b'tampered')
+            self.assertNotEqual(verify.elf_text(original), verify.elf_text(forged))
+            for rel in verify.wheel_files(name, (native/name).read_bytes()):
+                (root/recipe.SITE/rel).unlink()
+            (native/name).unlink()
+            (native/'build.json').unlink()
+            wheels.pop()
+            install(name, forged)
+            finish()
+            offline.check_seal(kit, proof['kit_sha256'], offline.identity(HEAD))
+            with self.subTest(target='replacement'):
+                reject('native differs from KIT')
+
+            # Rewriting the KIT and its self-reported digest must not move the external seal.
+            for item in (name, 'build.json'):
+                shutil.copyfile(native/item, kit/'native'/item)
+            (kit/'manifest.json').unlink()
+            proof['kit_sha256'] = offline.seal(kit, offline.identity(HEAD))
+            self.assertEqual((out/'kit.sha256').read_bytes(), checksum)
+            reject('wrong seal')
 
 
 class Workflow(unittest.TestCase):
@@ -268,6 +345,46 @@ class Workflow(unittest.TestCase):
         self.assertEqual(re.findall(r'path: (.+)', upload), ['out/receipt.json'])
         self.assertIn('if-no-files-found: error', upload)
 
+    def test_standalone_node_uses_existing_private_home_in_each_invocation(self):
+        # Expand the actual Bash arrays. No Docker, network or runner commands are available.
+        script = (ROOT/'verify.sh').read_text(encoding='utf-8')
+        probes = script.split('image=$(jq -er .builder pins.json)\n', 1)[1].split('sha256sum --check', 1)[0]
+        capture = r'''
+exec 3>&1
+docker() { printf '%s\0' "$@" '' >&3; }
+python3() { [[ $* == '-B ci/checks.py offline' ]]; }
+'''
+        image = recipe.P['builder']
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp)/'out').mkdir()
+            raw = subprocess.check_output(['/bin/bash', '-euo', 'pipefail', '-c', capture+probes],
+                                          cwd=tmp, env={'PATH': '/dev/null', 'image': image}, timeout=10)
+        calls = raw.decode().removesuffix('\0\0').split('\0\0')
+        root, home = '/isolated/work/hft test', '/data/data/com.termux/files/home'
+        cli = [['--verify-runtime'], ['--verify-children'], ['--version'], ['webapp', '--help']]
+        expected = [[root+'/hermes-ft', *args] for args in cli]
+        expected += [[root+'/bin/node', root+'/node_probe.cjs', mode] for mode in ('offline', 'online')]
+        self.assertEqual(len(calls), len(expected))
+        for call, command in zip(calls, expected, strict=True):
+            with self.subTest(probe=command[-1]):
+                args = call.split('\0')
+                index = args.index(image)
+                self.assertEqual(args[index+1:], command)
+                self.assertEqual(args[0], 'run')
+                options = args[:index]
+
+                def values(flag):
+                    return [options[i+1] for i, arg in enumerate(options) if arg == flag]
+
+                self.assertEqual(values('--network'), ['bridge' if command[-1] == 'online' else 'none'])
+                self.assertEqual(values('--user'), ['1000:1000'])
+                self.assertIn(home+':uid=1000,gid=1000,mode=0700,exec,nosuid,nodev', values('--tmpfs'))
+                env = values('-e') + values('--env')
+                self.assertEqual([e for e in env if e.startswith('HOME=')], ['HOME='+home])
+                # Only the mount root exists before node_probe.cjs calls realpathSync.
+                target = home+'/.hermes-ft' if command[0] == root+'/hermes-ft' else home
+                self.assertEqual([e for e in env if e.startswith('HFT_HOME=')], ['HFT_HOME='+target])
+
 
 class ContainerEvidence(unittest.TestCase):
     def test_offline_gate_checks_real_probe_fields_before_allowing_network(self):
@@ -338,10 +455,12 @@ class ContainerEvidence(unittest.TestCase):
             network = {'host': 'registry.npmjs.org', 'dns': {'lookup': 1, 'resolve4': 1},
                        'tls': {'protocol': 'TLSv1.3', 'authorized': True, 'wrongNameRejected': True}}
             work = Path(tmp)/'.work'
-            for rel in ('kit/manifest.json', 'inputs/manifest.json', 'build/native/build.json', 'web/webapp.json'):
-                path = work/rel
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b'fixture')
+            from ci.native import record
+            inputs = prepare_handoff(work)
+            for name in verify.native_names():
+                wheel_fixture(work/'build/native'/name)
+            record(work/'build', HEAD, inputs, 'aarch64-linux-android', '3.14.6', {'clang':'test'}, {'h':'test'})
+            seal = seal_handoff(work)
             (out/'hermes-ft-aarch64.tar.gz').write_bytes(b'fixture')
             for name in ('compare', 'roundtrip'):
                 (out/(name+'.json')).write_text(json.dumps({'entries': 5, 'tree_sha256': '1'*64}))
@@ -365,10 +484,21 @@ class ContainerEvidence(unittest.TestCase):
             for bad in (before, {**after, 'installed': {}}, {**after, 'distributions': {}}):
                 self.assertNotEqual(publish(network, bad).returncode, 0)
                 self.assertFalse(receipt.exists())
+            # A later change to a work copy must not enter the published digests.
+            build = work/'build/native/build.json'
+            saved = build.read_bytes()
+            build.write_bytes(saved+b' ')
+            rejected = publish(network)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn(b'native differs from KIT', rejected.stderr)
+            self.assertFalse(receipt.exists())
+            build.write_bytes(saved)
             final = publish(network)
             self.assertEqual(final.returncode, 0, final.stderr)
             result = json.loads(receipt.read_bytes())
             self.assertEqual(result['revision'], audit['revision'])
             self.assertFalse(result['release_ready'])
+            self.assertEqual(result['sha256']['kit'], seal)
+            self.assertEqual(result['sha256']['native'], recipe.sha(saved))
             self.assertEqual(result['sha256']['installed'], recipe.sha((out/'installed.json').read_bytes()))
             self.assertNotIn(tmp, receipt.read_text())
