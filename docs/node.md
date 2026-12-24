@@ -10,7 +10,7 @@ HFT_NODE_STORE="$STORE" python3 -B -m unittest -v test_m1_node
 python3 m1_node.py install "$STORE" "$ROOT" > node-install.json
 ```
 
-不提供 STORE 时单测不做实物组装；指定后缺料或错误均失败。fetch 和 install 都用锁内指纹及快照重验 gpgv、签名内压缩和解压索引、唯一包行及 Depends/Pre-Depends 闭包。`trust/node` 来自锁内 termux-keyring 公钥及 termux-main 的 `dists/stable/InRelease`、`dists/stable/main/binary-aarch64/Packages.bz2`（2026-12-23 UTC）。签名覆盖 11 个 deb 的索引，不覆盖 npm；后者按指定 Agent 的 pm/lock.json 和已核长度锁定。同一 STORE 可与其他模块共用。原址滚动或坏缓存不换版；换料要重新审核整个锁、签名、配方内锁摘要和探针摘要。
+不提供 STORE 时单测不做实物组装；指定后缺料或错误均失败。fetch 和 install 都用锁内指纹及快照重验 gpgv、签名内压缩和解压索引、唯一包行及 Depends/Pre-Depends 闭包。`trust/node` 来自锁内 termux-keyring 公钥及 termux-main 的 `dists/stable/InRelease`、`dists/stable/main/binary-aarch64/Packages.bz2`（2026-12-23 UTC）。签名覆盖 11 个 deb 的索引，不覆盖 npm 和 5 份补充许可文本。npm 依据指定 Agent 的 pm/lock.json 和已核长度锁定；许可文本按 `node.lock.json` 的 `notice_sources` 固定上游提交、长度和 SHA-256。空 STORE 取齐后共 17 份原料。同一 STORE 可与其他模块共用。原址滚动或坏缓存不换版；换料要重新审核整个锁、签名、配方内锁摘要和探针摘要。
 
 只从已验证内存读取控制段和数据段，不执行维护脚本。仅选 1 个 Node 和 10 个私有 ELF，按 NEEDED 名落盘；在 readelf 已确认的唯一 RUNPATH 槽原位补零并回读。Node 使用 `$ORIGIN/../lib`，库使用 `$ORIGIN`，无 RUNPATH 的 libc++ 仅依赖系统 libc、libdl、libm。openssl3 与 resolv-conf 是包管理依赖，不装 OpenSSL 3、不覆盖 DNS、不写 PREFIX；保留锁定 CA。不保证所有网络允许 c-ares 直连 DNS。预存 Node 和 npm 必须匹配原供体树；保留原 npm 并逐文件对照注册表，空树直接从 tgz 组装。先暂存再替换，拒绝覆盖未知入口；异常撤销重命名，不承诺断电原子性。不要将中断的候选直接打包。
 
@@ -27,4 +27,4 @@ export HFT_HOME
 
 两种模式都检查实际映射、npm/npx 版本与本地脚本子进程；online 额外检查 registry.npmjs.org 的系统 DNS、c-ares A 查询和带 SNI、证书链与主机名验证的 TLS，不调用模型。外部 Python、FFmpeg 共存仍须联合 --verify-children；宿主静态检查不能代替以上运行。
 
-许可字段为 `termux_recipes` 提交下 `packages/<包>/build.sh` 声明和 npm 元数据，并非发行授权。result.notices 标记未解析的集中许可链接；libicu 的 LICENSE 真实内容为 14 字节 `404: Not Found`，不能作许可文件。补齐许可、对应源码和再分发审查前仅用于测试。
+许可字段取自 `termux_recipes` 指定提交的 `packages/<包>/build.sh` 和 npm 元数据，并非发行授权。组装器不跟随包内链接：对预期的集中许可链接写入锁定的 Termux 文本；仅对 libicu 79.1 包中 14 字节的 `404: Not Found` 占位内容改用锁定的 ICU `release-79.1` 许可。检查 `result.notices` 中每个包的相对路径、来源（`deb` 或 `notice:<键>`）、长度和摘要。缺料、校验失败或链接目标不符时停止。写入这些文本不代表已补齐所有归属声明或对应源码；完成再分发审查前仅用于测试。
