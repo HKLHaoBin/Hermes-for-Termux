@@ -102,7 +102,7 @@ def page_properties(headers, loads):
         end = relro[0].va + relro[0].mem
         if end % 16384 == 0:
             status = 'aligned'
-        elif any(h.flags & 2 and h.va < end < h.va + h.mem for h in loads):
+        elif any(h.flags & 2 and h.va <= end < h.va + h.mem for h in loads):
             status = 'writable-tail'
         else:
             status = 'end-of-load'

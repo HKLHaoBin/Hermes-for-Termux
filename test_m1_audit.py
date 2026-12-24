@@ -19,7 +19,7 @@ RG = 'tools/ripgrep/rg'
 
 
 def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
-        align=16384, writable_tail=0, static=False):
+        align=16384, writable_tail=0, static=False, split_writable_load=False):
     """Synthetic, sectionless, non-runnable program headers and dynamic tags."""
     import struct
     pack = struct.pack
@@ -42,6 +42,8 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
 
     load_flags = 7 if (interp or static) and writable_tail else 5 if (interp or static) else 6
     segment(1, load_flags, 0, data[:], 4096 + writable_tail, align)
+    if split_writable_load:
+        segment(1, 6, 4096, b'', memory=4096, alignment=4096)
     segment(0x6474e552, 4, 0, b'', 4096)
     if api is not None:
         segment(4, 4, 512, pack('<III8sI', 8, 4, 1, b'Android\0', api))
@@ -280,6 +282,17 @@ class AuditTests(unittest.TestCase):
         self.assertIn(('load-16k', webp), {(r['code'], r['path']) for r in gated['release_blockers']})
         self.put(webp, elf('libm.so', align=2048))
         self.assertIn('load-4k', {r['code'] for r in self.audit()['errors']})
+
+    def test_writable_load_starting_at_relro_end_blocks_16k_release(self):
+        self.candidate()
+        self.put(RG, elf(api=None, static=True, align=4096, split_writable_load=True))
+        report = self.audit(expected=0)
+        row = report['elf'][RG]
+        self.assertEqual(row['relro_end'], 0x41000)
+        self.assertEqual(row['relro'], 'writable-tail')
+        release = self.audit(mode='release')
+        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
+        self.assertIn(('relro-16k', RG), blockers)
 
     def test_each_consumer_uses_its_own_reachable_provider(self):
         self.candidate()
