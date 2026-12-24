@@ -203,7 +203,7 @@ class Acceptance(unittest.TestCase):
         site = self.root/'venv/lib/python3.14/site-packages'
         aliases = {'agent-client-protocol':'acp', 'firecrawl-anydoc':'anydoc', 'markdown-it-py':'markdown_it',
                    'pillow':'PIL', 'pyjwt':'jwt', 'pypng':'png', 'python-dateutil':'dateutil',
-                   'python-dotenv':'dotenv', 'ruamel-yaml':'ruamel.yaml'}
+                   'python-dotenv':'dotenv', 'python-multipart':'multipart', 'ruamel-yaml':'ruamel.yaml'}
         modules = {k:aliases.get(k,k.replace('-', '_')) for k in inventory}
         native = {'pydantic_core._pydantic_core':'pydantic_core/_pydantic_core.cpython-314-aarch64-linux-android.so',
                   'anydoc._anydoc':'anydoc/_anydoc.abi3.so', '_pillow_heif':'_pillow_heif.cpython-314-aarch64-linux-android.so',
@@ -754,6 +754,63 @@ class Acceptance(unittest.TestCase):
             page[0] = markup
             with self.subTest(markup=markup), self.assertRaisesRegex(accept.Blocked, '^wrong-html$'):
                 browser.verify()
+
+    def test_browser_detects_unquoted_query_and_duplicate_src_scripts(self):
+        # Direct extraction contract: browser semantics, first src wins.
+        self.assertEqual(accept.page_scripts(b'<script src=evil.js></script>'), [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b'<script src="evil.js?x=1"></script>'),
+                         [b'evil.js?x=1'])
+        self.assertEqual(accept.page_scripts(b'<script src="evil.js" src="./assets/app.js"></script>'),
+                         [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b"<script src='evil.js?x=1' src='./assets/app.js'></script>"),
+                         [b'evil.js?x=1'])
+        self.assertEqual(accept.page_scripts(b'<SCRIPT SRC=evil.js></SCRIPT>'), [b'evil.js'])
+        self.assertEqual(accept.page_scripts(b'<script src = evil.js ></script>'), [b'evil.js'])
+        # End-to-end: served page must not pass when browser would run a foreign script.
+        web = self.root/'dist-webapp'
+        web.mkdir()
+        (web/'index.html').write_bytes(b'<html><script type="module" src="./assets/app.js"></script></html>')
+        paths = accept.Trial(self.root, self.home, self.out)
+        session = self.home/'webapp/session-token'
+        session.parent.mkdir(parents=True)
+        session.write_text('a' * 43)
+        session.chmod(0o600)
+        launch = {'url': 'http://127.0.0.1:9120/webapp/launch#ticket='+'b'*43, 'private': True,
+                  'expires_in_seconds': 60}
+        page = [b'']
+
+        def control(verb):
+            self.assertEqual(verb, 'webapp-launch')
+            return launch
+
+        def http(method, path, headers):
+            return 200, page[0]
+
+        browser = accept.Browser(paths, control, http)
+        for markup in (b'<html><script src=evil.js></script></html>',
+                       b'<html><script src="evil.js?x=1"></script></html>',
+                       b'<html><script src="evil.js" src="./assets/app.js"></script></html>',
+                       b"<html><script src='evil.js?x=1'></script></html>"):
+            page[0] = markup
+            with self.subTest(markup=markup), self.assertRaisesRegex(accept.Blocked, '^wrong-html$'):
+                browser.verify()
+        # Pinned dist page itself still passes extraction (no weakening).
+        self.assertEqual(accept.page_scripts((web/'index.html').read_bytes()), [b'./assets/app.js'])
+
+    def test_python_multipart_import_alias(self):
+        self.assertEqual(accept.IMPORT_ALIASES.get('python-multipart'), 'multipart')
+        # runtime_evidence expectation built from the alias map must use multipart.
+        pins = json.loads((HERE/'pins.json').read_bytes())
+        self.assertIn('python-multipart', pins['dependencies'])
+        expected = {name: accept.IMPORT_ALIASES.get(name, name.replace('-', '_'))
+                    for name in pins['dependencies']}
+        self.assertEqual(expected['python-multipart'], 'multipart')
+        # Fixture (probe_reports) now uses multipart; probes must accept it.
+        paths = accept.Trial(self.root, self.home, self.out)
+        reports = self.probe_reports('/system/lib64/libc.so')
+        self.assertEqual(reports['--verify-runtime']['modules']['python-multipart'], 'multipart')
+        with self.probe_runner(reports, []):
+            self.assertEqual(accept.probes(paths, 'offline', lambda: None)['mapped_native'], 4)
 
     def test_gateway_port_and_foreground_process_ownership(self):
         from unittest.mock import Mock

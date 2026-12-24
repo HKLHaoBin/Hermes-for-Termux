@@ -247,7 +247,7 @@ NATIVE = {
 IMPORT_ALIASES = {
     'agent-client-protocol': 'acp', 'firecrawl-anydoc': 'anydoc', 'markdown-it-py': 'markdown_it',
     'pillow': 'PIL', 'pyjwt': 'jwt', 'pypng': 'png', 'python-dateutil': 'dateutil',
-    'python-dotenv': 'dotenv', 'ruamel-yaml': 'ruamel.yaml',
+    'python-dotenv': 'dotenv', 'python-multipart': 'multipart', 'ruamel-yaml': 'ruamel.yaml',
 }
 
 
@@ -502,8 +502,22 @@ CAPABILITY = re.compile('[A-Za-z0-9_-]{43}')
 def page_scripts(markup):
     # Commented-out markup is not executed by the browser.
     markup = re.sub(rb'<!--(?:.*?-->|.*\Z)', b'', markup, flags=re.DOTALL)
-    pattern = rb'<script\b[^>]*\ssrc\s*=\s*(["\x27])([^"\x27]+\.js)\1'
-    return [src for _, src in re.findall(pattern, markup, re.IGNORECASE)]
+    # Browser attribute parsing: first src wins, value may be double-quoted,
+    # single-quoted, or unquoted, and is a script URL when its path ends in
+    # .js (query/fragment suffixes do not stop execution). Match each
+    # <script ...> tag non-greedily and record only its first src.
+    scripts = []
+    for tag in re.finditer(rb'<script\b[^>]*>', markup, re.IGNORECASE):
+        match = re.search(
+            rb'(?<![\w-])src\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
+            tag.group(0), re.IGNORECASE)
+        if match is None:
+            continue
+        src = next(group for group in match.groups() if group is not None)
+        path = re.split(rb'[?#]', src, maxsplit=1)[0]
+        if path.lower().endswith(b'.js') and src:
+            scripts.append(src)
+    return scripts
 
 
 class Browser:
