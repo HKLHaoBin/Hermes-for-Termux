@@ -22,6 +22,13 @@ def issue(code, path, **details):
     return {'code': code, 'path': path, **details}
 
 
+class PlatformProvider(str):
+    pass
+
+
+PLATFORM_PROVIDER = PlatformProvider('android')
+
+
 class InvalidELF(ValueError):
     pass
 
@@ -99,16 +106,39 @@ def page_properties(headers, loads):
     require(len(relro) <= 1)
     status, end = 'absent', None
     if relro:
-        end = relro[0].va + relro[0].mem
+        start = relro[0].va
+        end = start + relro[0].mem
+        cursor = start
+        for lo, hi in sorted((h.va, h.va + h.mem) for h in loads if h.mem):
+            if hi <= cursor:
+                continue
+            require(lo <= cursor)
+            cursor = max(cursor, hi)
+            if cursor >= end:
+                break
+        require(cursor >= end)
+        page_start = start - start % 16384
+        writable_head = page_start < start and any(
+            h.flags & 2 and h.va < start and h.va + h.mem > page_start for h in loads)
         if end % 16384 == 0:
-            status = 'aligned'
+            status = 'writable-head' if writable_head else 'aligned'
         else:
             page_end = ((end // 16384) + 1) * 16384
             writable_tail = any(h.flags & 2 and h.va < page_end and h.va + h.mem > end
                                 for h in loads)
-            status = 'writable-tail' if writable_tail else 'end-of-load'
+            if writable_tail:
+                status = 'writable-tail'
+            elif writable_head:
+                status = 'writable-head'
+            else:
+                status = 'end-of-load'
+    pages = [(h, h.va // 16384, (h.va + h.mem - 1) // 16384) for h in loads if h.mem]
+    conflicting_pages = any(
+        a.flags != b.flags and max(a_lo, b_lo) <= min(a_hi, b_hi)
+        for i, (a, a_lo, a_hi) in enumerate(pages)
+        for b, b_lo, b_hi in pages[i + 1:])
     return {'min_load_align': min(h.align for h in loads),
-            'incongruent_16k': any((h.va - h.off) % 16384 != 0 for h in loads),
+            'incongruent_16k': conflicting_pages or any((h.va - h.off) % 16384 != 0 for h in loads),
             'relro': status, 'relro_end': end,
             'loads': [{'offset': h.off, 'address': h.va, 'align': h.align,
                        'flags': h.flags, 'memsz': h.mem, 'filesz': h.size} for h in loads]}
@@ -131,7 +161,9 @@ def parse_elf(data):
     loads = [h for h in headers if h.kind == 1]
     require(loads and all(h.mem >= h.size for h in loads))
     row.update(page_properties(headers, loads))
-    row['entry_executable'] = any(h.flags & 1 and h.va <= entry < h.va + h.mem for h in loads)
+    row['entry_executable'] = any(
+        h.flags & 1 and entry % 4 == 0 and h.va <= entry
+        and entry + 4 <= min(h.va + h.size, h.va + h.mem) for h in loads)
     notes = []
     for h in headers:
         if h.kind == 4:  # PT_NOTE
@@ -310,7 +342,7 @@ def providers(tree):
             match = next((p for p in candidates if p in tree.files or p in tree.links), None)
             if not match:
                 if lib in POLICY['android_libraries']:
-                    found[lib] = 'android'
+                    found[lib] = PLATFORM_PROVIDER
                 else:
                     tree.errors.append(issue('missing-needed', name, needed=lib))
                 continue
@@ -393,10 +425,10 @@ def validate_runtime(tree):
         if name == node_actual and not name.startswith('tools/node/'):
             tree.errors.append(issue('mixed-node-libraries', NATIVE[0], provider=name))
         for dest in row['search'] + list(row['providers'].values()):
-            if dest != 'android' and name.startswith('tools/node/') != (dest + '/').startswith('tools/node/'):
+            if dest is not PLATFORM_PROVIDER and name.startswith('tools/node/') != (dest + '/').startswith('tools/node/'):
                 tree.errors.append(issue('mixed-node-libraries', name, provider=dest))
         for lib in row['providers']:
-            if lib in POLICY['android_libraries'] and row['providers'][lib] != 'android':
+            if lib in POLICY['android_libraries'] and row['providers'][lib] is not PLATFORM_PROVIDER:
                 tree.errors.append(issue('shadowed-platform', name, needed=lib))
     return materials
 
@@ -460,9 +492,12 @@ def notice_text(tree, path):
     text = None
     if raw is not None and b'\0' not in raw:
         try:
-            text = raw.decode('utf-8-sig').strip()
+            decoded = raw.decode('utf-8-sig')
         except UnicodeError:
             pass
+        else:
+            if not any(not (ch.isprintable() or ch in '\t\r\n') for ch in decoded):
+                text = decoded.strip()
     if text is None:
         code = 'notice-invalid'
     elif not text:
@@ -524,6 +559,8 @@ def heif_notice(tree, path, text, materials):
 def rights(tree, materials):
     # Discovery is not clearance: never accept a candidate's own approval flag.
     notices = {}
+    notice_texts = {}
+    heif_paths = set()
     for path in sorted(set(tree.files) | set(tree.links)):
         parent, _, base = path.rpartition('/')
         if not re.match(r'(?i)^(?:licen[cs]es?|notice|copying|copyright|authors|ofl)(?:$|[._-])', base):
@@ -531,20 +568,40 @@ def rights(tree, materials):
         text = notice_text(tree, path)
         if text:
             notices.setdefault(parent, []).append(path)
+            notice_texts[path] = text
             if (path.startswith('venv/') and re.search(r'/pillow[-_.]heif-[^/]+\.dist-info(?:/licenses)?$',
                                                         parent, re.I | re.ASCII)
                     and (base.lower() == 'licenses_bundled.txt' or 'libheif' in text.lower())):
                 heif_notice(tree, path, text, materials)
+                heif_paths.add(path)
     components = {}
+    npm_pattern = re.compile(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$')
     candidates = set(tree.dirs)
     candidates.update(name for name in tree.links
-                      if name.startswith('tools/npm/') and
-                      re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', name))
+                      if name.startswith('tools/npm/') and npm_pattern.search(name))
     candidates.update(name for name in tree.links
                       if name.startswith('venv/') and name.endswith('.dist-info'))
+    npm_paths = {name for name in candidates
+                 if name.startswith('tools/npm/') and npm_pattern.search(name)}
+    known = set(tree.dirs) | set(tree.links)
+    pending = list(npm_paths)
+    while pending:
+        logical = pending.pop()
+        try:
+            actual = tree.resolve(logical)
+        except ValueError:
+            continue
+        prefix = actual + '/node_modules/'
+        for entry in known:
+            if entry.startswith(prefix):
+                mapped = logical + entry[len(actual):]
+                if (mapped not in npm_paths and npm_pattern.search(mapped)
+                        and mapped.count('/node_modules/') <= 64):
+                    npm_paths.add(mapped)
+                    candidates.add(mapped)
+                    pending.append(mapped)
     for parent in sorted(candidates):
-        if (parent.startswith('tools/npm/') and
-                re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', parent)):
+        if parent in npm_paths:
             kind = 'npm'
             try:
                 actual_parent = tree.resolve(parent)
@@ -561,8 +618,7 @@ def rights(tree, materials):
         else:
             continue
         found = notices.get(actual_parent, []) + notices.get(actual_parent + '/licenses', [])
-        identity = package_identity(kind, parent if kind == 'npm' else actual_parent,
-                                    evidence_bytes(tree, path))
+        identity = package_identity(kind, parent, evidence_bytes(tree, path))
         present = path in tree.files or path in tree.links
         if not identity:
             tree.blockers.append(issue('metadata-invalid' if present else 'metadata-missing', parent))
@@ -571,6 +627,16 @@ def rights(tree, materials):
                               'name': name, 'version': version, 'notices': found}
         if not found:
             tree.blockers.append(issue('notice-missing', parent))
+        if (kind == 'python'
+                and re.search(r'/pillow[-_.]heif-[^/]+\.dist-info$', parent, re.I | re.ASCII)):
+            for notice_path in found:
+                if notice_path in heif_paths:
+                    continue
+                text = notice_texts.get(notice_path)
+                if text and (notice_path.rpartition('/')[2].lower() == 'licenses_bundled.txt'
+                             or 'libheif' in text.lower()):
+                    heif_notice(tree, notice_path, text, materials)
+                    heif_paths.add(notice_path)
     for path in ['app/LICENSE', f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright',
                  f'tools/node/{U}/share/doc/nodejs/copyright']:
         if path not in notices.get(path.rpartition('/')[0], []):
@@ -614,7 +680,7 @@ def audit(root, mode):
             continue
         if row['min_load_align'] < 16384 or row['incongruent_16k']:
             blockers.append(issue('load-16k', name))
-        if row['relro'] in ('absent', 'writable-tail'):
+        if row['relro'] in ('absent', 'writable-tail', 'writable-head'):
             blockers.append(issue('relro-16k', name))
     page_scope = '4K-only' if blockers else '16K-static-only'
     providers(tree)

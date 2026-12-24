@@ -22,7 +22,8 @@ RG = 'tools/ripgrep/rg'
 def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
         align=16384, writable_tail=0, static=False, split_writable_load=False,
         writable_load_offset=4096, entry_in_nonexec_load=False,
-        executable_load=True):
+        executable_load=True, entry_offset=None, load_memory=None,
+        relro_offset=0, relro_memory=4096, writable_load_alignment=4096):
     """Synthetic, sectionless, non-runnable program headers and dynamic tags."""
     import struct
     pack = struct.pack
@@ -46,10 +47,10 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
     load_flags = 7 if (interp or static) and writable_tail else 5 if (interp or static) else 6
     if (interp or static) and not executable_load:
         load_flags &= ~1
-    segment(1, load_flags, 0, data[:4096], 4096 + writable_tail, align)
+    segment(1, load_flags, 0, data[:4096], load_memory or 4096 + writable_tail, align)
     if split_writable_load:
-        segment(1, 6, writable_load_offset, b'', memory=4096, alignment=4096)
-    segment(0x6474e552, 4, 0, b'', 4096)
+        segment(1, 6, writable_load_offset, b'', memory=4096, alignment=writable_load_alignment)
+    segment(0x6474e552, 4, relro_offset, b'', relro_memory)
     if api is not None:
         segment(4, 4, 512, pack('<III8sI', 8, 4, 1, b'Android\0', api))
     if interp:
@@ -57,7 +58,12 @@ def elf(*needed, api=24, soname=None, runpath=None, interp=None, machine=183,
     if not static:
         segment(2, 6, 1024, dynamic, alignment=8)
         data[2048:2048 + len(strings)] = strings
-    entry = base + writable_load_offset if entry_in_nonexec_load else base if interp or static else 0
+    if entry_offset is not None:
+        entry = base + entry_offset
+    elif entry_in_nonexec_load:
+        entry = base + writable_load_offset
+    else:
+        entry = base if interp or static else 0
     data[:64] = pack('<16sHHI3QI6H', b'\x7fELF\x02\x01\x01', 2 if static else 3,
                      machine, 1, entry, 64, 0, 0,
                      64, 56, len(headers), 0, 0, 0)
@@ -323,6 +329,52 @@ class AuditTests(unittest.TestCase):
         blockers = {(item['code'], item['path']) for item in release['release_blockers']}
         self.assertIn(('relro-16k', RG), blockers)
 
+    def test_entry_point_must_be_aligned_and_file_backed_in_pf_x_load(self):
+        self.candidate()
+        for label, options in (('bss-tail', dict(api=None, static=True, writable_tail=256,
+                                                  entry_offset=4096)),
+                               ('misaligned', dict(api=None, static=True, entry_offset=1))):
+            with self.subTest(label=label):
+                self.put(RG, elf(**options))
+                report = self.audit()
+                self.assertIn({'code': 'missing-executable-entry', 'path': RG},
+                              report['errors'])
+
+    def test_relro_range_must_be_covered_by_loads(self):
+        self.candidate()
+        path = 'runtime-libs/lib/libgap.so'
+        self.put(path, elf(relro_offset=0x1000, relro_memory=0x1000))
+        report = self.audit()
+        self.assertIn({'code': 'elf-format', 'path': path}, report['errors'])
+        self.assertNotIn(path, report['elf'])
+
+    def test_writable_bytes_before_relro_in_16k_page_block_release(self):
+        self.candidate()
+        path = 'runtime-libs/lib/libhead.so'
+        self.put(path, elf(load_memory=0x3000, relro_offset=0x1000, relro_memory=0x2000))
+        report = self.audit(expected=0)
+        self.assertEqual(report['elf'][path]['relro'], 'writable-head')
+        release = self.audit(mode='release')
+        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
+        self.assertIn(('relro-16k', path), blockers)
+
+    def test_incompatible_load_permissions_sharing_16k_page_block_release(self):
+        self.candidate()
+        self.put(RG, elf(api=None, static=True, align=16384, split_writable_load=True,
+                        writable_load_offset=4096, writable_load_alignment=16384))
+        report = self.audit(expected=0)
+        self.assertTrue(report['elf'][RG]['incongruent_16k'])
+        release = self.audit(mode='release')
+        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
+        self.assertIn(('load-16k', RG), blockers)
+        compatible = 'runtime-libs/lib/libcompatible.so'
+        self.put(compatible, elf(split_writable_load=True, writable_load_alignment=16384))
+        report = self.audit(expected=0)
+        self.assertFalse(report['elf'][compatible]['incongruent_16k'])
+        release = self.audit(mode='release')
+        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
+        self.assertNotIn(('load-16k', compatible), blockers)
+
     def test_unconsumed_node_library_link_cannot_escape_node_subtree(self):
         self.candidate()
         outside = 'runtime-libs/lib/libnode-extra.so'
@@ -357,6 +409,25 @@ class AuditTests(unittest.TestCase):
                          f'{local}/liba.so.1')
         self.put(f'{local}/liba.so.1', elf(soname='libb.so'))
         self.assertIn('soname-mismatch', {r['code'] for r in self.audit()['errors']})
+
+    def test_platform_provider_sentinel_does_not_collide_with_payload_root_elf(self):
+        self.candidate()
+        self.put('android', elf(soname='libc.so'))
+        lib = f'tools/node/{U}/lib'
+        consumer = f'{lib}/libconsumer.so'
+        self.put(consumer, elf('libc.so', runpath='$ORIGIN'))
+        link_path = self.root / lib / 'libc.so'
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        link_path.symlink_to(os.path.relpath(self.root / 'android', link_path.parent))
+        plain = 'runtime-libs/lib/libplain.so'
+        self.put(plain, elf('libc.so', runpath='$ORIGIN'))
+        report = self.audit()
+        errors = {(item['code'], item['path'], item.get('needed'), item.get('provider'))
+                  for item in report['errors']}
+        self.assertIn(('shadowed-platform', consumer, 'libc.so', None), errors)
+        self.assertIn(('mixed-node-libraries', consumer, None, 'android'), errors)
+        self.assertEqual(report['elf'][plain]['providers'], {'libc.so': 'android'})
+        self.assertFalse(any(item['path'] == plain for item in report['errors']))
 
     def test_abi3_extension_uses_the_packaged_python_shim(self):
         self.candidate()
@@ -467,6 +538,27 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(component['metadata'], alias + '/METADATA')
         self.assertEqual(component['notices'], [actual + '/NOTICE'])
 
+    def test_python_identity_uses_installed_instance_directory(self):
+        self.candidate()
+        target = 'package-store/fetch-target'
+        self.put(target + '/METADATA', b'Name: fetch-use\nVersion: 0.4.0\n')
+        self.put(target + '/NOTICE', b'valid notice text\n')
+        valid = f'{SITE}/fetch_use-0.4.0.dist-info'
+        invalid = f'{SITE}/claimed-9.9.9.dist-info'
+        for alias in (valid, invalid):
+            link = self.root / alias
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.relpath(self.root / target, link.parent), target_is_directory=True)
+        report = self.audit(expected=0)
+        components = report['rights']['components']
+        self.assertEqual((components[valid]['name'], components[valid]['version']),
+                         ('fetch-use', '0.4.0'))
+        self.assertEqual(components[valid]['metadata'], valid + '/METADATA')
+        self.assertEqual(components[valid]['notices'], [target + '/NOTICE'])
+        self.assertNotIn({'code': 'metadata-invalid', 'path': valid}, report['release_blockers'])
+        self.assertEqual((components[invalid]['name'], components[invalid]['version']), (None, None))
+        self.assertIn({'code': 'metadata-invalid', 'path': invalid}, report['release_blockers'])
+
     def test_npm_identity_matches_installed_symlink_path_and_metadata(self):
         self.candidate()
         actual = 'package-store/node_modules/actual'
@@ -480,6 +572,34 @@ class AuditTests(unittest.TestCase):
         component = report['rights']['components'][alias]
         self.assertEqual((component['name'], component['version']), (None, None))
         self.assertIn({'code': 'metadata-invalid', 'path': alias}, report['release_blockers'])
+
+    def test_symlinked_npm_package_target_inventories_nested_components(self):
+        self.candidate()
+        actual = 'package-store/node_modules/actual'
+        alias = 'tools/npm/lib/node_modules/actual'
+        self.put(actual + '/package.json', b'{"name":"actual","version":"1.2.3"}')
+        self.put(actual + '/NOTICE', b'valid notice text\n')
+        child = actual + '/node_modules/child'
+        self.put(child + '/package.json', b'{"name":"child","version":"2.0.0"}')
+        self.put(child + '/NOTICE', b'valid child notice\n')
+        deep = child + '/node_modules/@scope/deep'
+        self.put(deep + '/package.json', b'{"name":"@scope/deep","version":"3.0.0"}')
+        self.put(deep + '/NOTICE', b'valid deep notice\n')
+        link = self.root / alias
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        report = self.audit(expected=0)
+        components = report['rights']['components']
+        child_key = alias + '/node_modules/child'
+        deep_key = child_key + '/node_modules/@scope/deep'
+        self.assertEqual((components[alias]['name'], components[alias]['version']), ('actual', '1.2.3'))
+        self.assertEqual((components[child_key]['name'], components[child_key]['version']),
+                         ('child', '2.0.0'))
+        self.assertEqual(components[child_key]['metadata'], child_key + '/package.json')
+        self.assertEqual(components[child_key]['notices'], [child + '/NOTICE'])
+        self.assertEqual((components[deep_key]['name'], components[deep_key]['version']),
+                         ('@scope/deep', '3.0.0'))
+        self.assertEqual(components[deep_key]['notices'], [deep + '/NOTICE'])
 
     def test_no_identity_from_absent_ambiguous_or_untrusted_metadata(self):
         self.candidate()
@@ -564,6 +684,19 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(report['rights']['components'][py]['notices'], [valid])
         self.assertIn({'code': 'notice-invalid', 'path': binary}, report['release_blockers'])
 
+    def test_notice_rejects_control_characters_before_trimming(self):
+        self.candidate()
+        py = f'{SITE}/control-1.dist-info'
+        self.put(py + '/METADATA', b'Name: control\nVersion: 1\n')
+        invalid = [py + '/LICENSE', py + '/NOTICE']
+        self.put(invalid[0], b'\x0bleading vertical tab notice\n')
+        self.put(invalid[1], b'valid notice text\x0c')
+        report = self.audit(expected=0)
+        self.assertEqual(report['rights']['components'][py]['notices'], [])
+        blockers = {(item['code'], item['path']) for item in report['release_blockers']}
+        for path in invalid:
+            self.assertIn(('notice-invalid', path), blockers)
+
     def use_recipe_materials(self):
         raw = (HERE / 'materials.lock.json').read_bytes()
         (self.cli.parent / 'materials.lock.json').write_bytes(raw)
@@ -607,6 +740,29 @@ class AuditTests(unittest.TestCase):
             self.assertTrue(any(r['code'] == 'notice-version-unverified' and r['path'] == path
                                 for r in after['release_blockers']))
             self.assertFalse(any(r['code'] == 'notice-version-mismatch' for r in after['release_blockers']))
+
+    def test_libheif_mismatch_checked_for_symlinked_python_component(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        heif, = (r for r in lock['materials'] if r['name'] == 'libheif')
+        actual = 'package-store/pillow-heif-target'
+        alias = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        self.put(actual + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        self.put(actual + '/licenses/LICENSE.txt', b'private-text')
+        notice = actual + '/licenses/LICENSES_bundled.txt'
+        self.put(notice, b'Name: libheif\n  private-text/libheif/tree/v1.23.7/COPYING\n'
+                          b'  private-text/libheif/tree/v1.23.7\nName: x265\nVersion: 4.3\n')
+        link = self.root / alias
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        doc = self.audit(expected=0)
+        release = self.audit(mode='release')
+        self.assertIn(notice, doc['rights']['components'][alias]['notices'])
+        self.assertNotIn('private-text', json.dumps(release))
+        self.assertIn({'code': 'notice-version-mismatch', 'path': notice, 'dependency': 'libheif',
+                       'notice_versions': ['1.23.7'], 'material_hint': {
+                           'name': 'libheif', 'version': heif['version'], 'sha256': heif['sha256']}},
+                      release['release_blockers'])
 
     def test_codec_source_is_per_consumer_request_and_actual_static_provider(self):
         self.candidate()
