@@ -134,6 +134,17 @@ class NodeTests(unittest.TestCase):
                 self.assertEqual(result['npm']['version'], '12.2.2')
                 self.assertEqual(sentinel.read_bytes(), b'no changes')
                 prefix = root/'tools/node/data/data/com.termux/files/usr'
+                import hashlib
+                notices = result['notices']
+                self.assertEqual(len(notices), 11)
+                for package, row in notices.items():
+                    self.assertNotIn('unresolved', row, package)
+                    notice = prefix/row['file']
+                    self.assertTrue(notice.is_file() and not notice.is_symlink())
+                    self.assertEqual(hashlib.sha256(notice.read_bytes()).hexdigest(), row['sha256'])
+                self.assertEqual(notices['libicu']['sha256'],
+                                 'e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d')
+                self.assertEqual(notices['openssl']['sha256'], notices['openssl3']['sha256'])
                 self.assertEqual({p.name for p in (prefix/'lib').iterdir()}, {
                     'libc++_shared.so', 'libffi.so', 'libcares.so', 'libz.so.1', 'libsqlite3.so',
                     'libcrypto.so.4', 'libssl.so.4', 'libicudata.so.79', 'libicuuc.so.79', 'libicui18n.so.79'})

@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-LOCK_SHA256 = '22654659d2192fada399dde2782ddb5b0789666eca58664c10f394220d2b474d'
+LOCK_SHA256 = 'b222f87336f759a851712d30e67f2fd12aeba842b24ffaf16c8c33395b866e69'
 SIGNER = 'CC72CF8BA7DBFA0182877D045A897D96E57CF20C'
 REPO = 'https://packages.termux.dev/apt/termux-main/'
 PREFIX = '/data/data/com.termux/files/usr'
@@ -142,6 +142,7 @@ def fetch(store, lock):
     store.mkdir(parents=True, exist_ok=True)
     missing = []
     items = dict(lock['packages'], npm=lock['npm'])
+    items.update({'notice:'+k: v for k, v in lock['notice_sources'].items()})
     for name, rec in items.items():
         if os.path.lexists(store/rec['sha256']):
             cached(store, name, rec)
@@ -217,7 +218,7 @@ def regular(archive, member):
     return stream.read()
 
 
-def stage_deb(prefix, name, pkg, raw, images, notices):
+def stage_deb(prefix, name, pkg, raw, images, notices, texts):
     # Both invocations consume the same checked bytes. No -i, -x, tar.extract,
     # link creation, implicit member name -> output path or maintainer scripts.
     control = subprocess.check_output(['dpkg-deb', '--field', '-'], input=raw)
@@ -239,17 +240,23 @@ def stage_deb(prefix, name, pkg, raw, images, notices):
         # Do not create dangling links into a different package's LICENSES.
         notice = 'share/doc/' + name + ('/LICENSE' if name == 'libicu' else '/copyright')
         member = archive.getmember('.' + PREFIX + '/' + notice)
+        origin = 'deb'
         if member.issym():
-            notices[name] = {'unresolved': member.linkname}
+            # Copy the exact central notice, never follow an archive link.
+            key = pkg['license']
+            require(key in texts and key != 'libicu' and member.linkname == '../../LICENSES/'+key+'.txt',
+                    'unexpected license link: '+name)
+            content, origin = texts[key], 'notice:'+key
         else:
             content = regular(archive, member.name)
             if content == b'404: Not Found':
-                notices[name] = {'unresolved': 'upstream 404 placeholder', 'sha256': sha(content)}
-                return
-            path = prefix/notice
-            path.parent.mkdir(parents=True)
-            path.write_bytes(content)
-            notices[name] = {'file': notice, 'sha256': sha(content), 'bytes': len(content)}
+                require(name == 'libicu' and pkg['version'] == '79.1', 'missing license: '+name)
+                content, origin = texts['libicu'], 'notice:libicu'
+        require(content.strip() and content != b'404: Not Found', 'invalid license: '+name)
+        path = prefix/notice
+        path.parent.mkdir(parents=True)
+        path.write_bytes(content)
+        notices[name] = {'file': notice, 'sha256': sha(content), 'bytes': len(content), 'source': origin}
 
 
 def tree_digest(tree):
@@ -372,6 +379,7 @@ exec "$private/bin/node" --use-bundled-ca --openssl-config=/dev/null "$@"
 def install(store, root, lock):
     preflight(root, store, lock)
     blobs = {name: cached(store, name, rec) for name, rec in dict(lock['packages'], npm=lock['npm']).items()}
+    texts = {key: cached(store, 'notice:'+key, item) for key, item in lock['notice_sources'].items()}
     tmp = Path(tempfile.mkdtemp(prefix='.node-', dir=root))
     success = False
     try:
@@ -379,7 +387,7 @@ def install(store, root, lock):
         prefix = node/PREFIX.lstrip('/')
         images, notices = {}, {}
         for name, pkg in lock['packages'].items():
-            stage_deb(prefix, name, pkg, blobs[name], images, notices)
+            stage_deb(prefix, name, pkg, blobs[name], images, notices, texts)
         closure(images)
         stage_pin(node, lock['packages']['nodejs'], lock)
         paths = ['tools/node']

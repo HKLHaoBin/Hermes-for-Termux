@@ -230,5 +230,36 @@
         }
       }
     }
+  },
+  "notice_sources": {
+    "Apache-2.0": {
+      "url": "https://raw.githubusercontent.com/termux/termux-packages/650a211d92140af9a74af6c4a01b2c843cd3931d/packages/termux-licenses/LICENSES/Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358
+    },
+    "MPL-2.0": {
+      "url": "https://raw.githubusercontent.com/termux/termux-packages/650a211d92140af9a74af6c4a01b2c843cd3931d/packages/termux-licenses/LICENSES/MPL-2.0.txt",
+      "sha256": "9bc20a15c61407693f16f5bb482035e60c9ac3e9c6611c6c3b6623a1a4453578",
+      "size": 15192
+    },
+    "NCSA": {
+      "url": "https://raw.githubusercontent.com/termux/termux-packages/650a211d92140af9a74af6c4a01b2c843cd3931d/packages/termux-licenses/LICENSES/NCSA.txt",
+      "sha256": "aecb9504bcc76b4ff5e8ff1266344bb607b6bed2bfc3dd8b35233d941401d01e",
+      "size": 1662
+    },
+    "Public Domain": {
+      "url": "https://raw.githubusercontent.com/termux/termux-packages/650a211d92140af9a74af6c4a01b2c843cd3931d/packages/termux-licenses/LICENSES/Public%20Domain.txt",
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "size": 7048
+    },
+    "libicu": {
+      "url": "https://raw.githubusercontent.com/unicode-org/icu/ddc6b66926bfac6036144ca9902992a0d6d50af9/LICENSE",
+      "sha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
+      "size": 27718,
+      "source_archive_sha256": "06fa63ecb521048f8082f12ad988f6b678d90cbd88aafce24cbc94902b191d99",
+      "source_member": "icu/LICENSE",
+      "source_tag": "release-79.1",
+      "rejected_placeholder_sha256": "d5558cd419c8d46bdc958064cb97f963d1ea793866414c025906ec15033512ed"
+    }
   }
 }
