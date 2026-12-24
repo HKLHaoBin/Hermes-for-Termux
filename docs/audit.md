@@ -20,6 +20,15 @@ python3 -B m1_audit.py release '.work/runtime' out/release.json
 - `app/contributors/emails/` 中有两个 Git 模式 `100644` 的贡献者记录以 `.so` 结尾。`policy/runtime.json` 的 `contributor_blobs` 仅为这两个文件记录「UTF-8 根相对路径 SHA-256 → 原始内容 SHA-256」。升级上游时须从新锁定提交用 `git ls-tree` 和 `git show` 复核类型与原始字节，不忽略目录。仅非执行普通文件且路径和内容均匹配时豁免后缀检查；ELF 魔数检查始终生效。计算修订后，输出报告才用 `sha256-<路径摘要>` 代替该目录下含 `@` 的文件名，不修改原件。
 - `4K-only` 只供隔离试验。对所有 LOAD 检查对齐和偏移同余，区分 RELRO 后仍有可写尾部。重编低对齐 WebP 库，复验 Pillow/FFmpeg 编解码及静态 rg 检索。`16K-static-only` 不代表设备验收；错误报告不得用于决定兼容性。
 
+## 从同一份报告复核通知和来源
+
+`check` 与 `release` 读取同一冻结树，使用相同的 `rights` 和 `release_blockers`。许可线索不足不改变合法结构的 `check` 结果；断链、缺库和锁不一致仍是 `errors`。`rights.reviewed` 和 `release_ready` 均保持 false。不要把发现的通知或原料锁当成构建来源或许可批准。
+
+- `rights.components` 以实例目录为键。`venv/` 内各 `.dist-info` 只读取普通文件 `METADATA` 的唯一 Name/Version 头，与目录的规范化名和版本核对；`tools/npm/` 内逐层查 `node_modules/包名` 和 `node_modules/@作用域/包名`，包括 npm 本身。只投影与安装路径相符的 `package.json` 名称及限定数字版本（含有限预发布后缀），不采信其他字段。即使同名同版也不合并。缺元数据记 `metadata-missing`；链接、重复字段、错配或超出支持格式记 `metadata-invalid`，名版均为 null，不从锁或目录猜测。
+- `notices` 只关联实例根及直接 `licenses/` 下的常规通知文件，不继承父包或集中声明。通过 `links[路径].resolved` 查实际目标，再用 `files[路径].sha256` 复核通知和元数据。两类证据只读已盘点的普通文件，限 1 MiB，复核内容摘要。空白、常见 404 响应、二进制或不可读作 UTF-8 的通知分别记 `notice-empty`、`notice-placeholder`、`notice-invalid`，不计入发现。没有可用本地通知记 `notice-missing`，不等于无许可。不回显正文、作者、网址或任意元数据。除 npm 作用域外，含 `@` 的路径段在计算修订后以摘要代称。
+- `pillow-heif` 的 `licenses/LICENSES_bundled.txt` 中 libheif 的 Git tree 版本引用也要核对。当前随附声明指向 `1.23.7`，配方锁为 `1.23.6`；检测到差异记 `notice-version-mismatch`，保留通知路径、`notice_versions` 和 `material_hint`。匹配、无法识别或缺可信对照仍记 `notice-version-unverified`，不是已验证外置库版本。应按自编轮与实际外置库复核，不要用随轮通用声明替代。
+- `codec-source` 按每条受关注的 `DT_NEEDED` 分列：`path` 是消费者，`needed` 是请求名，`provider` 复用 `elf[path].providers` 的静态解析结果（未解析为 null），`corresponding_source` 固定为 `unverified`。用 `files` 查两端最终摘要。分别追踪 `_pillow_heif` → libheif 和 FFmpeg → libavcodec，再看各自对 x264、x265、Xvid 等的依赖；只处理 `CODEC_PACKAGES` 所列媒体库，不涵盖静态嵌入和动态加载。`material_hint` 只给逐字节匹配配方的 `materials.lock.json` 中唯一候选 deb 的包名、版本、输入 SHA-256；无可信线索为 null。它是按请求名找原料的索引，不证明提供者归属、对应源码、补丁或重建结果。
+
 ## 发行阻断与修订
 
 `release` 当前有意关闭：`rights` 枚举实际通知、npm 实例与 Python 元数据，缺本地文本是复核线索，找到文本也不是批准。`policy/runtime.json` 是未结来源清单，不读候选自批字段。先修复 FFmpeg 工具树内版权断链；核对实际 GPL/version3 构建、libheif 到 x264/x265 的独立链接、库版本和修改。补齐各包及静态依赖、Webapp 资源、Agent OAuth 身份限制与自有脚本的逐项审查。对每件成品保留可持续取得的原料、许可和归属声明、确切对应源码、补丁、构建/安装脚本和适用的重链接材料；不清楚就移除或替换并复验。不能只引用临时缓存。后续必须通过受审配方变更加入逐文件来源及审查凭证校验才能开放发行，清空待审列表无效。非法律判断。

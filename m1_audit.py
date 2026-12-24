@@ -1,6 +1,7 @@
 """Offline M1 payload audit. Read candidate bytes, never import or execute them."""
 import argparse
 from collections import namedtuple
+from email.parser import BytesHeaderParser
 import hashlib
 import json
 import os
@@ -149,14 +150,25 @@ def parse_elf(data):
     return row
 
 
-def report_paths(value, aliases):
-    """Mask contributor filenames only after all real path and ELF checks."""
+def report_paths(value, aliases, field=None):
+    """Redact account-like path segments only after all real path and ELF checks."""
     if isinstance(value, str) and '@' in value:
-        return '/'.join(aliases.get(part, part) for part in value.split('/'))
+        parts = value.split('/')
+        for i, part in enumerate(parts):
+            if '@' not in part:
+                continue
+            if part in aliases:
+                parts[i] = aliases[part]
+            elif ((i and parts[i - 1] == 'node_modules') or (field == 'name' and i == 0 and len(parts) == 2)) \
+                    and re.fullmatch(r'@[a-z0-9][a-z0-9._-]{0,212}', part):
+                continue  # npm scope, not an email address
+            else:
+                parts[i] = 'sha256-' + hashlib.sha256(part.encode('utf-8', 'surrogatepass')).hexdigest()
+        return '/'.join(parts)
     if isinstance(value, list):
         return [report_paths(item, aliases) for item in value]
     if isinstance(value, dict):
-        result = {report_paths(k, aliases): report_paths(v, aliases) for k, v in value.items()}
+        result = {report_paths(k, aliases): report_paths(v, aliases, k) for k, v in value.items()}
         if len(result) != len(value):
             raise OSError('ambiguous report paths')
         return result
@@ -321,17 +333,20 @@ NATIVE = [f'tools/{tool}/{U}/bin/{exe}' for tool, exe in (
 
 
 def validate_runtime(tree):
+    materials = []
     for key in ('pins.json', 'node.lock.json', 'materials.lock.json'):
         reference = HERE / key
         try:
             raw = reference.read_bytes()
-            value = json.loads(raw)
+            value = json.loads(raw, object_pairs_hook=unique_fields)
             valid = isinstance(value, dict) and value and hashlib.sha256(raw).hexdigest() == \
                 tree.files.get(key, {}).get('sha256')
         except (ValueError, OSError):
             valid = False
         if not valid:
             tree.errors.append(issue('lock-mismatch', key))
+        elif key == 'materials.lock.json' and isinstance(value.get('materials'), list):
+            materials = value['materials']
     for path in [*NATIVE, RG, 'hermes-ft', 'bin/node', 'bin/npm', 'bin/npx']:
         actual = tree.links.get(path, {}).get('resolved', path)
         record = tree.files.get(actual, {})
@@ -362,30 +377,156 @@ def validate_runtime(tree):
         for lib in row['providers']:
             if lib in POLICY['android_libraries'] and row['providers'][lib] != 'android':
                 tree.errors.append(issue('shadowed-platform', name, needed=lib))
+    return materials
 
 
-def rights(tree):
+def evidence_bytes(tree, path):
+    """Read only inventoried regular files. Never read a metadata-supplied path."""
+    record = tree.files.get(path)
+    if not record or record['size'] > 1024 * 1024:
+        return None
+    with (tree.root / path).open('rb') as stream:
+        data = stream.read(record['size'] + 1)
+    if hashlib.sha256(data).hexdigest() != record['sha256']:
+        raise OSError('file changed during audit')
+    return data
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('duplicate field')
+    return fields
+
+
+def package_identity(kind, parent, raw):
+    """Narrow display grammar for installed metadata, not a general version parser."""
+    if not raw:
+        return None
+    try:
+        if kind == 'npm':
+            meta = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_fields)
+            if not isinstance(meta, dict):
+                return None
+            name, version = meta.get('name'), meta.get('version')
+            part = r'[a-z0-9][a-z0-9._-]{0,213}'
+            number = r'(?:0|[1-9][0-9]{0,9})'
+            if (name == parent.rpartition('/node_modules/')[2] and len(name) <= 214
+                    and re.fullmatch(fr'(?:@{part}/)?{part}', name)
+                    and isinstance(version, str)
+                    and re.fullmatch(fr'{number}\.{number}\.{number}(?:-(?:alpha|beta|rc)\.{number})?', version)):
+                return name, version
+        else:
+            headers = BytesHeaderParser().parsebytes(raw)
+            fields = unique_fields([(key.lower(), value) for key, value in headers.raw_items()
+                                    if key.lower() in ('name', 'version')])
+            name, version = fields.get('name', ''), fields.get('version', '')
+            dist, _, suffix = parent.rsplit('/', 1)[-1].removesuffix('.dist-info').rpartition('-')
+            if (not headers.defects and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?', name)
+                    and re.sub(r'[-_.]+', '-', name.lower()) == re.sub(r'[-_.]+', '-', dist.lower())
+                    and version == suffix and re.fullmatch(
+                        r'[0-9]{1,10}(?:\.[0-9]{1,10}){0,4}(?:(?:a|b|rc)[0-9]{1,8})?'
+                        r'(?:\.post[0-9]{1,8})?(?:\.dev[0-9]{1,8})?', version)):
+                return name, version
+    except (ValueError, RecursionError):
+        pass
+    return None
+
+
+def notice_text(tree, path):
+    target = tree.links.get(path, {}).get('resolved', path)
+    raw = evidence_bytes(tree, target)
+    text = None
+    if raw is not None and b'\0' not in raw:
+        try:
+            text = raw.decode('utf-8-sig').strip()
+        except UnicodeError:
+            pass
+    if text is None:
+        code = 'notice-invalid'
+    elif not text:
+        code = 'notice-empty'
+    elif re.match(r'(?i)(?:http/[0-9.]+\s+)?404(?:[\s:-]*not\s+found\b|$)', text) or (
+            text.startswith('<') and re.search(r'(?i)\b404[\s:-]+not\s+found\b', text[:4096])):
+        code = 'notice-placeholder'
+    else:
+        return text
+    tree.blockers.append(issue(code, path))
+    return None
+
+
+# Search keys for the pinned Termux packages. Based on member names, not a
+# conclusion that a selected provider came from that package or its sources.
+CODEC_PACKAGES = {
+    **{name: name for name in ('libx264', 'libx265', 'libheif', 'libde265', 'libaom', 'libdav1d',
+                               'libjxl', 'libmp3lame', 'libopus', 'librav1e', 'libvo-amrwbenc',
+                               'libvorbis', 'libvpx', 'libwebp', 'libvidstab', 'libdvdnav', 'libdvdread')},
+    'libxvidcore': 'xvidcore', 'libavcodec': 'ffmpeg', 'librubberband': 'rubberband',
+    'libSvtAv1Enc': 'svt-av1', 'libjxl_threads': 'libjxl', 'libwebpmux': 'libwebp',
+    'libvorbisenc': 'libvorbis', 'libtheoraenc': 'libtheora', 'libtheoradec': 'libtheora',
+    'libopencore-amrnb': 'libopencore-amr', 'libopencore-amrwb': 'libopencore-amr',
+}
+
+
+def material_hint(materials, package):
+    """A lookup in the byte-matched recipe, NOT ownership of a final binary."""
+    role = 'tool' if package == 'ffmpeg' else 'library'
+    matches = [m for m in materials if isinstance(m, dict) and m.get('name') == package
+               and m.get('kind') == 'deb' and m.get('roles') == [role]
+               and m.get('abi') == 'linux-arm64-bionic']
+    if len(matches) != 1:
+        return None
+    version, digest = matches[0].get('version'), matches[0].get('sha256')
+    deb_version = r'(?:[0-9]{1,4}:)?[0-9]{1,10}(?:\.[0-9]{1,10}){0,5}(?:-rc[0-9]{1,4})?(?:-[0-9]{1,6})?'
+    if (isinstance(version, str) and re.fullmatch(deb_version, version)
+            and isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest)):
+        return {'name': package, 'version': version, 'sha256': digest}
+    return None
+
+
+def heif_notice(tree, path, text, materials):
+    # The bundled-wheel notice refers to libheif via Git tree URLs. Do not
+    # mistake another component's release, a SONAME or the wheel version for it.
+    versions = sorted(set(re.findall(
+        r'\blibheif(?:/tree/|[ \t:=]+|\s+version[ \t:=]+)v?'
+        r'([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(?=[\s/),;]|$)', text, re.I | re.ASCII)))
+    hint = material_hint(materials, 'libheif')
+    mismatch = hint and any(v != hint['version'] for v in versions)
+    code = 'notice-version-mismatch' if mismatch else 'notice-version-unverified'
+    tree.blockers.append(issue(code, path, dependency='libheif', notice_versions=versions, material_hint=hint))
+
+
+def rights(tree, materials):
     # Discovery is not clearance: never accept a candidate's own approval flag.
     notices = {}
     for path in sorted(set(tree.files) | set(tree.links)):
         parent, _, base = path.rpartition('/')
-        if not re.match(r'(?i)^(?:licen[cs]e|notice|copying|copyright|authors|ofl)(?:$|[._-])', base):
+        if not re.match(r'(?i)^(?:licen[cs]es?|notice|copying|copyright|authors|ofl)(?:$|[._-])', base):
             continue
-        target = tree.links.get(path, {}).get('resolved', path)
-        if tree.files.get(target, {}).get('size'):
+        text = notice_text(tree, path)
+        if text:
             notices.setdefault(parent, []).append(path)
+            if (path.startswith('venv/') and re.search(r'/pillow[-_.]heif-[^/]+\.dist-info(?:/licenses)?$',
+                                                        parent, re.I | re.ASCII)
+                    and (base.lower() == 'licenses_bundled.txt' or 'libheif' in text.lower())):
+                heif_notice(tree, path, text, materials)
     components = {}
-    for path in tree.files:
-        parent, _, base = path.rpartition('/')
-        if (base == 'package.json' and path.startswith('tools/npm/') and
-                re.search(r'/node_modules/(?:@[^/]+/)?[^/]+$', parent)):
-            kind = 'npm'
-        elif path.endswith('.dist-info/METADATA') and path.startswith('venv/'):
-            kind = 'python'
+    for parent in tree.dirs:
+        if (parent.startswith('tools/npm/') and
+                re.search(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$', parent)):
+            kind, path = 'npm', parent + '/package.json'
+        elif parent.endswith('.dist-info') and parent.startswith('venv/'):
+            kind, path = 'python', parent + '/METADATA'
         else:
             continue
         found = notices.get(parent, []) + notices.get(parent + '/licenses', [])
-        components[parent] = {'type': kind, 'metadata': path, 'notices': found}
+        identity = package_identity(kind, parent, evidence_bytes(tree, path))
+        present = path in tree.files or path in tree.links
+        if not identity:
+            tree.blockers.append(issue('metadata-invalid' if present else 'metadata-missing', parent))
+        name, version = identity or (None, None)
+        components[parent] = {'type': kind, 'metadata': path if present else None,
+                              'name': name, 'version': version, 'notices': found}
         if not found:
             tree.blockers.append(issue('notice-missing', parent))
     for path in ['app/LICENSE', f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright',
@@ -393,9 +534,12 @@ def rights(tree):
         if path not in notices.get(path.rpartition('/')[0], []):
             tree.blockers.append(issue('notice-missing', path))
     for name, row in tree.elf.items():
-        codecs = [lib for lib in row['needed'] if lib.startswith(('libx264.', 'libx265.', 'libxvidcore.'))]
-        if codecs:
-            tree.blockers.append(issue('codec-source', name, libraries=codecs))
+        for lib in row['needed']:
+            package = CODEC_PACKAGES.get(lib.partition('.')[0])
+            if package:
+                hint = material_hint(materials, package) if re.fullmatch(r'[^.]+\.so(?:\.[0-9]+)*', lib) else None
+                tree.blockers.append(issue('codec-source', name, needed=lib, provider=row['providers'].get(lib),
+                                           corresponding_source='unverified', material_hint=hint))
     for subject in POLICY['pending_source_review']:
         tree.blockers.append(issue('source-review', subject))
     return {'notices': notices, 'components': components, 'reviewed': False}
@@ -403,9 +547,15 @@ def rights(tree):
 
 def revision(report):
     recipe = {}
-    for name in ['pins.json', 'node.lock.json', 'materials.lock.json', 'm1_audit.py',
-                 'recipe.py', 'native.sh', 'm1_python.py', 'm1_node.py', 'm1_inputs.py',
-                 'policy/runtime.json', 'verify.sh', 'verify_inputs.py']:
+    # Fixed recipe paths only; never incorporate arbitrary checkout or .work files.
+    for name in ('pins.json', 'node.lock.json', 'materials.lock.json', 'python-diff.json',
+                 'policy/runtime.json', 'm1_audit.py', 'recipe.py', 'offline.py', 'native.sh',
+                 'm1_python.py', 'm1_node.py', 'm1_inputs.py', 'm1_diff.py', 'm1_pm.py',
+                 'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs', 'verify.sh', 'verify_inputs.py',
+                 'trust/InRelease', 'trust/Packages', 'trust/key.asc', 'trust/node/InRelease',
+                 'trust/node/Packages.bz2', 'trust/node/termux-autobuilds.gpg',
+                 '.github/workflows/m1.yml', 'ci/fetch.sh', 'ci/native.py', 'ci/web.py',
+                 'ci/cold.sh', 'ci/jail.sh', 'ci/checks.py'):
         if (HERE / name).is_file():
             recipe[name] = hashlib.sha256((HERE / name).read_bytes()).hexdigest()
     inputs = {'recipe': recipe, 'files': report['files'], 'links': report['links'],
@@ -426,8 +576,8 @@ def audit(root, mode):
             blockers.append(issue('relro-16k', name))
     page_scope = '4K-only' if blockers else '16K-static-only'
     providers(tree)
-    validate_runtime(tree)
-    rights_report = rights(tree)
+    materials = validate_runtime(tree)
+    rights_report = rights(tree, materials)
     ready = not errors and not blockers and rights_report['reviewed']
     report = {'mode': mode, 'page_scope': page_scope, 'errors': errors, 'release_blockers': blockers,
               'files': tree.files, 'links': tree.links, 'directories': tree.dirs, 'elf': tree.elf,
@@ -435,7 +585,7 @@ def audit(root, mode):
               'ok': ready if mode == 'release' else not errors}
     # A report alias can itself be a literal filename in a different payload.
     report['revision'], report['recipe'] = revision(report)
-    return report_paths(report, tree.aliases) if tree.aliases else report
+    return report_paths(report, tree.aliases)
 
 
 def main():

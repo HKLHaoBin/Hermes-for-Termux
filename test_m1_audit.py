@@ -363,6 +363,259 @@ class AuditTests(unittest.TestCase):
         self.assertEqual({(e['code'], e['path']) for e in doc['errors']},
                          {('missing-entry', NODE), ('missing-entry', 'bin/npm')})
 
+    def test_rights_identifies_installed_instances_not_just_package_names(self):
+        self.candidate()
+        py = f'{SITE}/fetch_use-0.4.0.dist-info'
+        self.put(py + '/METADATA', b'Metadata-Version: 2.4\nName: fetch-use\nVersion: 0.4.0\n'
+                 b'License: not-for-output\nAuthor-email: private@example.invalid\n\nName: body-only\n')
+        npm = 'tools/npm/lib/node_modules/npm'
+        first = npm + '/node_modules/@npmcli/agent'
+        second = npm + '/node_modules/example/node_modules/@npmcli/agent'
+        instances = {npm: ('npm', '12.2.2'), first: ('@npmcli/agent', '1.0.0'),
+                     npm + '/node_modules/example': ('example', '1.1.0'), second: ('@npmcli/agent', '2.0.0')}
+        for root, (name, version) in instances.items():
+            self.put(root + '/package.json', json.dumps(dict(name=name, version=version,
+                     author='private@example.invalid', license='not-for-output', reviewed=True)).encode())
+        self.put(npm + '/LICENSE', b'private-license-text')
+        self.put(first + '/NOTICE', b'private-notice-text')
+        self.put(first + '/dist/package.json', b'{"type":"module"}')
+        check = self.audit(expected=0)
+        release = self.audit(mode='release')
+        self.assertEqual(check['rights'], release['rights'])
+        self.assertFalse(release['rights']['reviewed'])
+        self.assertFalse(check['release_ready'])
+        for secret in ('private@example.invalid', 'not-for-output', 'body-only',
+                       'private-license-text', 'private-notice-text'):
+            self.assertNotIn(secret, json.dumps(check))
+        components = check['rights']['components']
+        self.assertEqual({key: (item.get('name'), item.get('version')) for key, item in components.items()},
+                         {**instances, py: ('fetch-use', '0.4.0')})
+        self.assertEqual(components[py]['metadata'], py + '/METADATA')
+        self.assertEqual(components[first]['notices'], [first + '/NOTICE'])
+        self.assertEqual(components[second]['notices'], [])
+        self.assertEqual({r['path'] for r in release['release_blockers']
+                          if r['code'] == 'notice-missing' and r['path'] in components},
+                         {py, second, npm + '/node_modules/example'})
+
+    def test_no_identity_from_absent_ambiguous_or_untrusted_metadata(self):
+        self.candidate()
+        npm = 'tools/npm/lib/node_modules/'
+        cases = {
+            npm + 'bad': b'{"name":"bad","version":"1.2.3+private-value"}',
+            npm + 'other': b'{"name":"private-value","version":"1.2.3"}',
+            npm + 'dup': b'{"name":"dup","version":"private-value","version":"1.2.3"}',
+            npm + 'array': b'[{"name":"array","version":true}]',
+            npm + 'oversize': b'{"name":"oversize","version":"1.2.3"}' + b' ' * 1048576,
+            npm + 'broken': b'{"private-value":',
+            f'{SITE}/demo-1.0.dist-info': b'Name: demo\nVersion: 1.0\nVersion: private-value\n',
+            f'{SITE}/sample-1.0.dist-info': b'Name: sample\nVersion: 1.1\n',
+            f'{SITE}/hidden-2.dist-info': b'Name: person@example.invalid\nVersion: 2\n',
+        }
+        for parent, raw in cases.items():
+            self.put(parent + ('/METADATA' if parent.startswith('venv/') else '/package.json'), raw)
+        absent = {npm + '@example/no-meta', f'{SITE}/absent-1.dist-info'}
+        for parent in absent:
+            self.put(parent + '/LICENSE', b'private-value')
+        linked = npm + 'linked'
+        self.put(linked + '/other', b'{"name":"linked","version":"1.2.3"}')
+        (self.root / linked / 'package.json').symlink_to('other')
+        doc = self.audit(expected=0)
+        self.assertNotIn('private-value', json.dumps(doc))
+        self.assertNotIn('person@example.invalid', json.dumps(doc))
+        rows = doc['rights']['components']
+        self.assertEqual(set(rows), set(cases) | absent | {linked})
+        self.assertTrue(all(row['name'] is None and row['version'] is None for row in rows.values()))
+        failures = {row['path']: row['code'] for row in doc['release_blockers']
+                    if row['code'].startswith('metadata-')}
+        self.assertEqual(failures, {key: 'metadata-missing' if key in absent else 'metadata-invalid'
+                                    for key in rows})
+
+    def test_notice_discovery_rejects_placeholders_including_link_targets(self):
+        self.candidate()
+        py = f'{SITE}/demo-1.dist-info'
+        npm = 'tools/npm/lib/node_modules/npm'
+        self.put(py + '/METADATA', b'Name: demo\nVersion: 1\n')
+        self.put(npm + '/package.json', b'{"name":"npm","version":"12.2.2"}')
+        ff = f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright'
+        node = f'tools/node/{U}/share/doc/libicu/LICENSE'
+        self.put(py + '/licenses/LICENSE', b'\xef\xbb\xbf \t\r\n')
+        self.put(npm + '/NOTICE', b'  404: Not Found\r\n')
+        self.put(node, b'404: Not Found')
+        self.put('app/LICENSE', b'')
+        self.put('app/COPYING', b'\x00not text')
+        self.put('app/NOTICE', b'<html><title>404 Not Found</title></html>')
+        self.put('app/LICENSE.md', b'private-license-body')
+        target = self.put(f'tools/ffmpeg/{U}/share/LICENSES/text', b' HTTP/1.1 404 Not Found\n')
+        (self.root / ff).parent.mkdir(parents=True)
+        (self.root / ff).symlink_to('../../LICENSES/text')
+        doc = self.audit(expected=0)
+        self.assertEqual(doc['rights']['notices'], {'app': ['app/LICENSE.md']})
+        self.assertNotIn('private-license-body', json.dumps(doc))
+        self.assertNotIn('404', str([row['code'] for row in doc['release_blockers']]))
+        for parent in (py, npm):
+            self.assertEqual(doc['rights']['components'][parent]['notices'], [])
+        blocked = {(r['code'], r['path']) for r in doc['release_blockers']}
+        for parent in (py, npm, ff, 'app/LICENSE'):
+            self.assertIn(('notice-missing', parent), blocked)
+        for path in (ff, node, npm + '/NOTICE', 'app/NOTICE'):
+            self.assertIn(('notice-placeholder', path), blocked)
+        self.assertIn(('notice-empty', py + '/licenses/LICENSE'), blocked)
+        self.assertIn(('notice-invalid', 'app/COPYING'), blocked)
+        self.assertEqual(doc['release_blockers'], self.audit(mode='release')['release_blockers'])
+        target.write_bytes(b'nonempty notice text')
+        after = self.audit(expected=0)
+        self.assertEqual(after['rights']['notices'][ff.rpartition('/')[0]], [ff])
+        self.assertNotEqual(doc['revision'], after['revision'])
+        self.assertFalse(after['release_ready'])
+
+    def use_recipe_materials(self):
+        raw = (HERE / 'materials.lock.json').read_bytes()
+        (self.cli.parent / 'materials.lock.json').write_bytes(raw)
+        self.put('materials.lock.json', raw)
+        return json.loads(raw)
+
+    def test_libheif_notice_compares_with_the_recipe_not_a_candidate_claim(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        heif, = (r for r in lock['materials'] if r['name'] == 'libheif')
+        self.assertEqual(heif['version'], '1.23.6')
+        parent = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        self.put(parent + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        self.put(parent + '/licenses/LICENSE.txt', b'private-text')
+        path = parent + '/licenses/LICENSES_bundled.txt'
+        # The real sdist uses Git tree references, not just a Version header.
+        notice = self.put(path, b'Name: libheif\n  private-text/libheif/tree/v1.23.7/COPYING\n'
+                          b'  private-text/libheif/tree/v1.23.7\nName: x265\nVersion: 4.3\n')
+        doc = self.audit(expected=0)
+        release = self.audit(mode='release')
+        self.assertIn(path, doc['rights']['components'][parent]['notices'])
+        self.assertNotIn('private-text', json.dumps(release))
+        self.assertEqual(doc['release_blockers'], release['release_blockers'])
+        self.assertIn({'code': 'notice-version-mismatch', 'path': path, 'dependency': 'libheif',
+                       'notice_versions': ['1.23.7'], 'material_hint': {
+                           'name': 'libheif', 'version': '1.23.6', 'sha256': heif['sha256']}},
+                      release['release_blockers'])
+        heif['version'] = '1.23.7'
+        self.put('materials.lock.json', json.dumps(lock).encode())
+        forged = self.audit()
+        self.assertIn({'code': 'lock-mismatch', 'path': 'materials.lock.json'}, forged['errors'])
+        self.assertTrue(any(r['code'] == 'notice-version-unverified' and r['material_hint'] is None
+                            for r in forged['release_blockers']))
+        # Move the trusted fixture too. Agreement is not provenance or clearance.
+        (self.cli.parent / 'materials.lock.json').write_bytes(json.dumps(lock).encode())
+        for raw in (b'libheif 1.23.7', b'libheif private-text'):
+            notice.write_bytes(raw)
+            after = self.audit(expected=0)
+            self.assertFalse(after['rights']['reviewed'])
+            self.assertFalse(after['release_ready'])
+            self.assertTrue(any(r['code'] == 'notice-version-unverified' and r['path'] == path
+                                for r in after['release_blockers']))
+            self.assertFalse(any(r['code'] == 'notice-version-mismatch' for r in after['release_blockers']))
+
+    def test_codec_source_is_per_consumer_request_and_actual_static_provider(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        shared, local = 'runtime-libs/lib/', f'tools/ffmpeg/{U}/lib/'
+        heif = shared + 'libheif.so.1'
+        av = local + 'libavcodec.so.62'
+        pillow = f'{SITE}/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        x264, x265, xvid = 'libx264.so.164', 'libx265.so', 'libxvidcore.so.4'
+        self.put(pillow, elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        self.put(heif, elf(x264, x265, 'libc.so', soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(av, elf(x264, xvid, runpath='$ORIGIN'))
+        self.put(shared + 'image', elf('libm.so', soname=x264))
+        (self.root / shared / x264).symlink_to('image')
+        self.put(shared + x265, elf('libm.so', soname=x265))
+        self.put(local + x264, elf('libc.so', soname=x264))
+        self.put(local + xvid, elf('libc.so', soname=xvid))
+        report = self.audit(expected=0)
+        release = self.audit(mode='release')
+        self.assertEqual(report['release_blockers'], release['release_blockers'])
+        edges = [r for r in report['release_blockers'] if r['code'] == 'codec-source']
+        self.assertCountEqual([(r['path'], r.get('needed'), r.get('provider')) for r in edges], [
+            (pillow, 'libheif.so.1', heif), (heif, x264, shared + 'image'), (heif, x265, shared + x265),
+            (av, x264, local + x264), (av, xvid, local + xvid)])
+        for row in edges:
+            self.assertEqual(row['corresponding_source'], 'unverified')
+            self.assertEqual(report['elf'][row['path']]['providers'][row['needed']], row['provider'])
+            self.assertIn(row['provider'], report['files'])
+            package = {x264: 'libx264', x265: 'libx265', xvid: 'xvidcore', 'libheif.so.1': 'libheif'}[row['needed']]
+            material, = (r for r in lock['materials'] if r['name'] == package)
+            self.assertEqual(row['material_hint'], {k: material[k] for k in ('name', 'version', 'sha256')})
+        # Neither a different consumer's provider nor a material pin rescues this request.
+        (self.root / local / x264).unlink()
+        missing = self.audit()
+        self.assertIn({'code': 'missing-needed', 'path': av, 'needed': x264}, missing['errors'])
+        edge, = (r for r in missing['release_blockers'] if r['code'] == 'codec-source'
+                 and r['path'] == av and r['needed'] == x264)
+        self.assertIsNone(edge['provider'])
+        self.assertEqual(edge['corresponding_source'], 'unverified')
+
+    def test_material_hint_preserves_release_candidate_but_never_invents_provenance(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        material, = (r for r in lock['materials'] if r['name'] == 'libwebp')
+        self.put('lib/consumer.so', elf('libwebpmux.so', runpath='$ORIGIN'))
+        self.put('lib/libwebpmux.so', elf(soname='libwebpmux.so'))
+
+        def edge():
+            doc = self.audit(expected=0)
+            entry, = (row for row in doc['release_blockers'] if row['code'] == 'codec-source')
+            self.assertEqual(entry['corresponding_source'], 'unverified')
+            self.assertNotIn('hidden-marker', json.dumps(doc))
+            return entry
+
+        self.assertEqual(edge()['material_hint'], {k: material[k] for k in ('name', 'version', 'sha256')})
+        for entries in ([], [material, material], [dict(material, version='1.6.0-hidden-marker')]):
+            raw = json.dumps({'materials': entries}).encode()
+            (self.cli.parent / 'materials.lock.json').write_bytes(raw)
+            self.put('materials.lock.json', raw)
+            self.assertIsNone(edge()['material_hint'])
+
+    def test_revision_binds_assembly_and_verification_recipe_changes(self):
+        import hashlib
+        self.candidate()
+        additions = ('offline.py', 'm1_pm.py', 'm1_diff.py', 'python-diff.json',
+                     'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs',
+                     'ci/native.py', 'ci/web.py', 'ci/cold.sh', 'ci/checks.py',
+                     '.github/workflows/m1.yml', 'trust/node/InRelease')
+        for name in additions:
+            path = self.cli.parent / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b'fixture recipe bytes')
+        before = self.audit(expected=0)
+        for name in (*additions, 'm1_audit.py', 'policy/runtime.json', 'materials.lock.json'):
+            digest = hashlib.sha256((self.cli.parent / name).read_bytes()).hexdigest()
+            self.assertEqual(before['recipe'].get(name), digest, name)
+        (self.cli.parent / 'offline.py').write_bytes(b'changed recipe bytes')
+        after = self.audit(expected=0)
+        self.assertEqual(before['files'], after['files'])
+        self.assertNotEqual(before['revision'], after['revision'])
+        self.assertEqual(after['revision'], self.audit(mode='release')['revision'])
+
+    def test_notice_and_metadata_paths_do_not_disclose_accounts(self):
+        self.candidate()
+        py = f'{SITE}/example-2.dist-info'
+        self.put(py + '/METADATA', b'Name: example\nVersion: 2\n')
+        label = 'owner@example.invalid'
+        text = self.put(py + '/licenses/LICENSE-' + label, b'not-for-output')
+        (text.parent / 'NOTICE').symlink_to(text.name)
+        bad = 'tools/npm/lib/node_modules/' + label
+        self.put(bad + '/package.json', json.dumps(dict(name=label, version='1.0.0')).encode())
+        scoped = 'tools/npm/lib/node_modules/@example/ok'
+        self.put(scoped + '/package.json', b'{"name":"@example/ok","version":"1.2.3"}')
+        doc = self.audit(expected=0)
+        self.assertFalse(label in json.dumps(doc))
+        self.assertFalse('not-for-output' in json.dumps(doc))
+        rows = doc['rights']['components']
+        self.assertEqual(rows[scoped]['name'], '@example/ok')
+        resolved = doc['links'][py + '/licenses/NOTICE']['resolved']
+        self.assertIn(resolved, doc['files'])
+        self.assertIn(resolved, rows[py]['notices'])
+        self.assertIn(doc['links'][py + '/licenses/NOTICE']['target'], resolved)
+        (self.root / 'missing').symlink_to('different@example.invalid')
+        self.assertFalse('different@example.invalid' in json.dumps(self.audit()))
+
     def test_runtime_policy_and_revision(self):
         self.put(NODE, elf('libc.so', interp='/system/bin/linker64', runpath='/work/build'))
         self.put('tools/npm/lib/node_modules/npm/package.json', b'{"name":"npm","version":"12.2.2"}')
