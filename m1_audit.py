@@ -328,7 +328,7 @@ def search_directories(tree, name, row):
             directory = tree.resolve(parent + slash + tail)
         except ValueError:
             continue
-        if directory in tree.dirs:
+        if directory in tree.dirs or not directory:
             yield directory
 
 
@@ -338,7 +338,7 @@ def providers(tree):
         row['search'] = search
         row['providers'] = found = {}
         for lib in row['needed']:
-            candidates = [f'{d}/{lib}' for d in search]
+            candidates = [lib if not d else f'{d}/{lib}' for d in search]
             match = next((p for p in candidates if p in tree.files or p in tree.links), None)
             if not match:
                 if lib in POLICY['android_libraries']:

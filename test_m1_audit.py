@@ -429,6 +429,20 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(report['elf'][plain]['providers'], {'libc.so': 'android'})
         self.assertFalse(any(item['path'] == plain for item in report['errors']))
 
+    def test_payload_root_origin_runpath_finds_sibling_provider(self):
+        self.candidate()
+        self.put('libsibling.so', elf('libc.so', soname='libsibling.so'))
+        for runpath in ('$ORIGIN', '$ORIGIN/', '${ORIGIN}'):
+            with self.subTest(runpath=runpath):
+                self.put('libroot-consumer.so',
+                         elf('libsibling.so', runpath=runpath, soname='libroot-consumer.so'))
+                report = self.audit(expected=0)
+                row = report['elf']['libroot-consumer.so']
+                self.assertEqual(row['search'], [''])
+                self.assertEqual(row['providers'], {'libsibling.so': 'libsibling.so'})
+                self.assertNotIn('unsafe-runpath',
+                                 {e['code'] for e in report['errors'] if e['path'] == 'libroot-consumer.so'})
+
     def test_abi3_extension_uses_the_packaged_python_shim(self):
         self.candidate()
         module = f'{SITE}/anydoc/_anydoc.abi3.so'
