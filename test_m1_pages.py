@@ -1,5 +1,6 @@
 """Exercise the public shell launchers with host fixtures, never an Android ELF."""
 import os
+import ctypes.util
 from pathlib import Path
 import shlex
 import struct
@@ -11,6 +12,7 @@ import m1_node
 
 
 HERE = Path(__file__).resolve().parent
+PRELOAD = ctypes.util.find_library('c') or 'libc.so.6'
 
 
 def executable(path, body):
@@ -41,7 +43,7 @@ class PageTests(unittest.TestCase):
         self.called = self.base/'called'
         self.env = dict(HOME=str(home), PREFIX=m1_node.PREFIX, PATH=f'{self.root}/bin:/usr/bin',
                         PAGE_SIZE='4096', PAGESIZE='4096', HFT_PAGE_SIZE='4096',
-                        LD_LIBRARY_PATH='/old/lib', CALLED=str(self.called))
+                        LD_LIBRARY_PATH='/old/lib', LD_PRELOAD=PRELOAD, CALLED=str(self.called))
         self.root.mkdir(parents=True)
         m1_node.entrypoints(self.root)
         (self.root/'hermes-ft').write_bytes((HERE/'hermes-ft').read_bytes())

@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/sh
 set -eu
-unset LD_LIBRARY_PATH
+unset LD_LIBRARY_PATH LD_PRELOAD
 # Isolate the probe's PATH, locale and positional parameters from the caller.
 (
     export LC_ALL=C PATH=/system/bin:/data/data/com.termux/files/usr/bin

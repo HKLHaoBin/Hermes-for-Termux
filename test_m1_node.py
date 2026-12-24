@@ -1,5 +1,6 @@
 """Offline contract checks. No Android binaries run on the build host."""
 import importlib.util
+import ctypes.util
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
+PRELOAD = ctypes.util.find_library('c') or 'libc.so.6'
 
 
 def temporary():
@@ -93,16 +95,18 @@ class NodeTests(unittest.TestCase):
             root = Path(tmp)/'root with spaces'
             exe = root/'tools/node/data/data/com.termux/files/usr/bin/node'
             exe.parent.mkdir(parents=True)
-            exe.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "${LD_LIBRARY_PATH-clean}" "$HERMES_NODE" "$@"\n')
+            exe.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "${LD_LIBRARY_PATH-clean}" "${LD_PRELOAD-clean}" "$HERMES_NODE" "$@"\n')
             exe.chmod(0o755)
             self.assertTrue(hasattr(node, 'entrypoints'), 'missing public launchers')
             node.entrypoints(root)
             for cmd in ('node', 'npm', 'npx'):
                 out = subprocess.check_output(['sh', './bin/'+cmd, 'two words'], cwd=root, text=True,
-                    env={**os.environ, 'LD_LIBRARY_PATH':'/work/old', 'HFT_HOME':'/isolated/home'})
+                    env={**os.environ, 'LD_LIBRARY_PATH':'/work/old', 'LD_PRELOAD':PRELOAD,
+                         'HFT_HOME':'/isolated/home'})
                 lines = out.splitlines()
                 self.assertEqual(lines[0], 'clean')
-                self.assertTrue(lines[1].endswith('/root with spaces/bin/node'))
+                self.assertEqual(lines[1], 'clean')
+                self.assertTrue(lines[2].endswith('/root with spaces/bin/node'))
                 self.assertEqual(lines[-1], 'two words')
                 if cmd != 'node':
                     self.assertTrue(lines[-2].endswith('/tools/npm/lib/node_modules/npm/bin/'+cmd+'-cli.js'))

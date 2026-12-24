@@ -1,5 +1,6 @@
 """Host contracts. Never execute the target interpreter or an Android ELF here."""
 import ast
+import ctypes.util
 import json
 import re
 import shlex
@@ -17,6 +18,7 @@ import python_probe as probe
 
 
 HERE = Path(__file__).resolve().parent
+PRELOAD = ctypes.util.find_library('c') or 'libc.so.6'
 PREFIX = '/data/data/com.termux/files/usr'
 
 
@@ -51,6 +53,15 @@ printf '%s\\n' "$LD_LIBRARY_PATH" "$PYTHONPATH" "$PYTHONHOME" "$VIRTUAL_ENV" "$P
         self.assertEqual((node, python), (cwd+'/bin/node', cwd+'/venv/bin/python'))
         self.assertEqual((home, state), ('/isolated/home dir', '/isolated/home dir/install-state'))
         self.assertEqual(args[-1], cwd+'/probe.py')
+
+    def test_entry_clears_inherited_preload(self):
+        self.env['LD_PRELOAD'] = PRELOAD
+        reporter = self.root/'venv/bin/python'
+        reporter.write_text('#!/bin/sh\nprintf "%s\\n" "$LD_PRELOAD"\n')
+        reporter.chmod(0o755)
+        result = self.launch('--verify-runtime')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [str(self.root), ''])
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX launcher')
     def test_children_entry_requires_real_tool_paths(self):
@@ -186,6 +197,76 @@ class PythonEvidenceTests(unittest.TestCase):
         (self.temp/'maps').write_text(''.join('1-3 r--p 00 01:00 77 '+str(p)+'\n' for p in (a, b, a))+
                                       '1-3 r--p 00 01:00 0 [heap]\n')
         self.assertEqual(probe.mapped(self.temp), sorted(map(str, (a, b))))
+
+    def test_observe_waits_for_child_quiescence_before_publishing_maps(self):
+        proc_root = self.temp/'proc'
+        pid = 123
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        late = self.root/'tools/ffmpeg/lib/libavcodec.so.62'
+        required = self.root/'runtime-libs/lib/libz.so.1'
+        for path in (exe, late, required):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        maps = proc/'maps'
+        stat = proc/'stat'
+        snapshots = [
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, late)),
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, late)),
+        ]
+        states = ['R', 'R', 'S', 'S']
+        reads = 0
+        original_path = probe.Path
+        original_read_text = original_path.read_text
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        def read_text(target, *args, **kwargs):
+            nonlocal reads
+            if target == maps:
+                index = min(reads, len(snapshots)-1)
+                stat.write_text(f'(child) {states[index]} 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+                reads += 1
+                return snapshots[index]
+            return original_read_text(target, *args, **kwargs)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(original_path, 'read_text', read_text), \
+                patch.object(probe, 'Path', side_effect=path), \
+                patch.object(probe.time, 'sleep'):
+            result = probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
+            self.assertIn(str(late.relative_to(self.root)), result)
+        self.assertGreaterEqual(reads, 3)
+
+    def test_observe_uses_mapping_basenames_not_directory_names(self):
+        proc_root = self.temp/'proc'
+        pid = 124
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'.software/hft/bin/ffmpeg'
+        library = self.root/'runtime-libs/lib/libz.so.1'
+        for path in (exe, library):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        maps = proc/'maps'
+        maps.write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, library)))
+        stat = proc/'stat'
+        stat.write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        original_path = probe.Path
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'):
+            result = probe.observe(child, exe, (self.root,), [('libz.so', library.parent)])
+        self.assertEqual(result, [str(library.relative_to(self.root))])
 
     def test_dangling_or_cross_tree_interpreter_is_not_absent(self):
         directory = self.prefix/'bin'

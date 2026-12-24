@@ -26,6 +26,10 @@ NODE = ROOT/'tools/node'
 SITE = ROOT/'venv/lib/python3.14/site-packages'
 
 
+def shared_library(path):
+    return re.fullmatch(r'.+\.so(?:\.[0-9]+)*(?: \(deleted\))?', Path(path).name) is not None
+
+
 def check(value, message):
     if not value:
         raise RuntimeError(message)
@@ -40,7 +44,7 @@ def run(args, **kwargs):
 def mapped(proc):
     # A mapping's path starts AFTER the first five columns. Keep embedded spaces.
     return sorted({p[5] for line in (proc/'maps').read_text().splitlines()
-                   if len(p := line.split(None, 5)) == 6 and p[5].startswith('/') and '.so' in Path(p[5]).name})
+                   if len(p := line.split(None, 5)) == 6 and p[5].startswith('/') and shared_library(p[5])})
 
 
 def sample(internal):
@@ -424,6 +428,14 @@ def reject_foreign(paths, allowed):
             check(not path.is_relative_to(PREFIX/'lib') and not path.is_relative_to('/work'), 'foreign library')
 
 
+def waiting_for_input(proc):
+    # The child is deliberately held on its stdin pipe until maps are checked.
+    # An interruptible sleep means it has reached that protocol boundary rather
+    # than merely being descheduled during dynamic loading.
+    fields = (proc/'stat').read_text().rsplit(')', 1)[1].split()
+    return bool(fields) and fields[0] == 'S'
+
+
 def observe(child, exe, allowed, required):
     proc = Path('/proc')/str(child.pid)
     deadline = time.monotonic()+20
@@ -432,14 +444,15 @@ def observe(child, exe, allowed, required):
     while time.monotonic() < deadline:
         check(child.poll() is None, 'early child exit')
         libs = {Path(parts[5]) for line in (proc/'maps').read_text().splitlines()
-                if len(parts := line.split(None, 5)) == 6 and parts[5].startswith('/') and '.so' in parts[5]}
-        if (proc/'exe').resolve() == exe.resolve() and libs and all(any(
+                if len(parts := line.split(None, 5)) == 6 and parts[5].startswith('/') and shared_library(parts[5])}
+        if (proc/'exe').resolve() == exe.resolve() and libs and waiting_for_input(proc) and all(any(
                 p.name.startswith(name) and p.is_relative_to(directory) for p in libs) for name, directory in required):
             stable = stable + 1 if libs == previous else 0
             previous = libs
-            # Do not publish the first matching startup snapshot.  Require a
-            # second identical maps read so late Bionic/FFmpeg/Node mappings
-            # cannot be omitted from the evidence.
+            # Only publish a repeated snapshot after the child is waiting for
+            # the functional challenge. A runnable/descheduled child may still
+            # be loading late dependencies; the 20-second deadline remains the
+            # bounded contract, rather than an elapsed-time readiness guess.
             if stable >= 1:
                 reject_foreign(libs, allowed)
                 return sorted(str(p.relative_to(ROOT)) for p in libs if p.is_relative_to(ROOT))
