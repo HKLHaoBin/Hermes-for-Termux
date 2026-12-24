@@ -421,19 +421,35 @@ def isolate(folder):
 
 
 def reject_foreign(paths, allowed):
+    system = (Path('/system'), Path('/apex'), PREFIX/'opt/aosp/lib64')
     for path in paths:
+        check('..' not in path.parts and not path.name.endswith(' (deleted)'), 'stale mapping')
         if path.is_relative_to(ROOT):
             check(any(path.is_relative_to(d) for d in allowed), 'cross-tool mapping')
         else:
-            check(not path.is_relative_to(PREFIX/'lib') and not path.is_relative_to('/work'), 'foreign library')
+            check(any(path.is_relative_to(d) for d in system), 'foreign library')
 
 
 def waiting_for_input(proc):
-    # The child is deliberately held on its stdin pipe until maps are checked.
-    # An interruptible sleep means it has reached that protocol boundary rather
-    # than merely being descheduled during dynamic loading.
+    # State S alone also covers startup futex and timer waits. Require the
+    # blocked syscall to read fd 0, or to wait in an epoll set watching it.
     fields = (proc/'stat').read_text().rsplit(')', 1)[1].split()
-    return bool(fields) and fields[0] == 'S'
+    if not fields or fields[0] != 'S':
+        return False
+    try:
+        call = (proc/'syscall').read_text().split()
+        number, fd = int(call[0]), int(call[1], 0)
+    except (OSError, ValueError, IndexError):
+        return False
+    if number in (0, 19, 63, 65) and fd == 0:  # x86_64/aarch64 read, readv
+        return True
+    if number in (22, 232, 281, 441) and fd > 0:  # epoll wait variants
+        try:
+            info = (proc/'fdinfo'/str(fd)).read_text()
+        except OSError:
+            return False
+        return any(re.match(r'\s*tfd:\s*0\b', line) for line in info.splitlines())
+    return False
 
 
 def observe(child, exe, allowed, required):

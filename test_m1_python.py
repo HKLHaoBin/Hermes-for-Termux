@@ -212,6 +212,7 @@ class PythonEvidenceTests(unittest.TestCase):
         (proc/'exe').symlink_to(exe)
         maps = proc/'maps'
         stat = proc/'stat'
+        syscall = proc/'syscall'
         snapshots = [
             ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
             ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
@@ -219,6 +220,8 @@ class PythonEvidenceTests(unittest.TestCase):
             ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, late)),
         ]
         states = ['R', 'R', 'S', 'S']
+        calls = ['98 0x7f00 0x1 0x0 0x0 0x0 0x0 0x0 0x0'] * 2 + [
+            '63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0'] * 2
         reads = 0
         original_path = probe.Path
         original_read_text = original_path.read_text
@@ -231,6 +234,7 @@ class PythonEvidenceTests(unittest.TestCase):
             if target == maps:
                 index = min(reads, len(snapshots)-1)
                 stat.write_text(f'(child) {states[index]} 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+                syscall.write_text(calls[index])
                 reads += 1
                 return snapshots[index]
             return original_read_text(target, *args, **kwargs)
@@ -258,6 +262,7 @@ class PythonEvidenceTests(unittest.TestCase):
         maps.write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, library)))
         stat = proc/'stat'
         stat.write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
         original_path = probe.Path
 
         def path(value, *args):
@@ -267,6 +272,92 @@ class PythonEvidenceTests(unittest.TestCase):
         with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'):
             result = probe.observe(child, exe, (self.root,), [('libz.so', library.parent)])
         self.assertEqual(result, [str(library.relative_to(self.root))])
+
+    def test_observe_rejects_foreign_mapping_instead_of_dropping_it(self):
+        proc_root = self.temp/'proc'
+        pid = 125
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        required = self.root/'runtime-libs/lib/libz.so.1'
+        foreign = self.temp/'home/other/libcrypto.so.3'
+        for path in (exe, required, foreign):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        (proc/'maps').write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, foreign)))
+        (proc/'stat').write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        original_path = probe.Path
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'), \
+                self.assertRaisesRegex(RuntimeError, 'foreign library'):
+            probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
+
+    def test_observe_does_not_publish_maps_during_startup_futex_wait(self):
+        proc_root = self.temp/'proc'
+        pid = 126
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        late = self.root/'tools/ffmpeg/lib/libavcodec.so.62'
+        required = self.root/'runtime-libs/lib/libz.so.1'
+        for path in (exe, late, required):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        maps, stat, syscall = proc/'maps', proc/'stat', proc/'syscall'
+        snapshots = [
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, late)),
+            ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, late)),
+        ]
+        calls = ['98 0x7f00 0x1 0x0 0x0 0x0 0x0 0x0 0x0'] * 2 + [
+            '63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0'] * 2
+        reads = 0
+        original_path = probe.Path
+        original_read_text = original_path.read_text
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        def read_text(target, *args, **kwargs):
+            nonlocal reads
+            if target == maps:
+                index = min(reads, len(snapshots)-1)
+                stat.write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+                syscall.write_text(calls[index])
+                reads += 1
+                return snapshots[index]
+            return original_read_text(target, *args, **kwargs)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(original_path, 'read_text', read_text), \
+                patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'):
+            result = probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
+            self.assertIn(str(late.relative_to(self.root)), result)
+        self.assertGreaterEqual(reads, 4)
+
+    def test_waiting_for_input_requires_stdin_wait_not_generic_sleep(self):
+        proc = self.temp/'proc'/'127'
+        (proc/'fdinfo').mkdir(parents=True)
+        (proc/'stat').write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('98 0x7f00 0x1 0x0 0x0 0x0 0x0 0x0 0x0')
+        self.assertFalse(probe.waiting_for_input(proc))
+        (proc/'syscall').write_text('63 0x3 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        self.assertFalse(probe.waiting_for_input(proc))
+        (proc/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        self.assertTrue(probe.waiting_for_input(proc))
+        (proc/'syscall').write_text('22 0x7 0x4000 0x100 0xffffffff 0x0 0x0 0x0 0x0')
+        (proc/'fdinfo'/'7').write_text('pos: 0\nflags: 02000002\ntfd:        0 events:       1 data: 0\n')
+        self.assertTrue(probe.waiting_for_input(proc))
+        (proc/'fdinfo'/'7').write_text('pos: 0\nflags: 02000002\ntfd:        5 events:       25 data: 0\n')
+        self.assertFalse(probe.waiting_for_input(proc))
 
     def test_dangling_or_cross_tree_interpreter_is_not_absent(self):
         directory = self.prefix/'bin'
