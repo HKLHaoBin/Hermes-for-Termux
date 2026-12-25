@@ -1,0 +1,16 @@
+Package: hermes-for-termux
+Version: VERSION_PLACEHOLDER
+Architecture: aarch64
+Maintainer: HKLHaoBin <146098469+HKLHaoBin@users.noreply.github.com>
+Installed-Size: INSTALLED_SIZE
+Priority: optional
+Section: utils
+Homepage: https://github.com/HKLHaoBin/Hermes-for-Termux
+Description: Hermes for Termux (non-official independent package)
+ Independent, non-official package. It contains the Hermes runtime,
+ backend, TUI and official Webapp staged under
+ $PREFIX/lib/hermes-for-termux and the hermes-ft command.
+ It coexists with the official hermes package: different package
+ name, different command name, different data directory.
+ User data lives in ~/.hermes-ft and is preserved on uninstall;
+ purge also does not delete user data.
