@@ -1,7 +1,8 @@
 name: M1 cold assembly and Bionic checks
 'on':
   push:
-    branches: [feat/issue-2-independent-runtime, integration/m1-runtime]
+    branches: [main, feat/issue-2-independent-runtime, integration/m1-runtime]
+  pull_request:
 permissions:
   contents: read
 
