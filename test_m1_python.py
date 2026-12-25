@@ -359,6 +359,34 @@ class PythonEvidenceTests(unittest.TestCase):
         (proc/'fdinfo'/'7').write_text('pos: 0\nflags: 02000002\ntfd:        5 events:       25 data: 0\n')
         self.assertFalse(probe.waiting_for_input(proc))
 
+    def test_waiting_for_input_accepts_worker_thread_stdin_read(self):
+        # ffmpeg reads pipe:0 on a worker thread; its leader waits elsewhere.
+        proc = self.temp/'proc'/'128'
+        (proc/'fdinfo').mkdir(parents=True)
+        (proc/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('98 0x7f00 0x1 0x0 0x0 0x0 0x0 0x0 0x0')
+        self.assertFalse(probe.waiting_for_input(proc))
+        worker = proc/'task'/'129'
+        worker.mkdir(parents=True)
+        (worker/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (worker/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        self.assertTrue(probe.waiting_for_input(proc))
+
+    def test_failure_label_publishes_only_audited_check_names(self):
+        self.assertEqual(probe.failure_label(RuntimeError('PM Python')), 'PM Python')
+        self.assertEqual(probe.failure_label(RuntimeError('wrong libssl')), 'wrong libssl')
+        self.assertEqual(probe.failure_label(RuntimeError('unexpected PATH selection: rg')),
+                         'unexpected PATH selection')
+        self.assertEqual(probe.failure_label(RuntimeError('rg failed')), 'rg failed')
+        self.assertEqual(probe.failure_label(
+            RuntimeError('child executable or mappings not confirmed: ffmpeg')),
+            'child executable or mappings not confirmed')
+        # Values, paths and non-audited text never leave: only the type name.
+        self.assertEqual(probe.failure_label(RuntimeError('/isolated/work/hft test/secret')),
+                         'RuntimeError')
+        self.assertEqual(probe.failure_label(OSError('Permission denied: /work/old')), 'OSError')
+        self.assertEqual(probe.failure_label(SystemExit(1)), 'SystemExit')
+
     def test_dangling_or_cross_tree_interpreter_is_not_absent(self):
         directory = self.prefix/'bin'
         directory.mkdir(parents=True)

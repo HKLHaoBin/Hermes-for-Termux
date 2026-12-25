@@ -430,14 +430,14 @@ def reject_foreign(paths, allowed):
             check(any(path.is_relative_to(d) for d in system), 'foreign library')
 
 
-def waiting_for_input(proc):
+def _thread_waiting(dirpath):
     # State S alone also covers startup futex and timer waits. Require the
     # blocked syscall to read fd 0, or to wait in an epoll set watching it.
-    fields = (proc/'stat').read_text().rsplit(')', 1)[1].split()
+    fields = (dirpath/'stat').read_text().rsplit(')', 1)[1].split()
     if not fields or fields[0] != 'S':
         return False
     try:
-        call = (proc/'syscall').read_text().split()
+        call = (dirpath/'syscall').read_text().split()
         number, fd = int(call[0]), int(call[1], 0)
     except (OSError, ValueError, IndexError):
         return False
@@ -445,11 +445,70 @@ def waiting_for_input(proc):
         return True
     if number in (22, 232, 281, 441) and fd > 0:  # epoll wait variants
         try:
-            info = (proc/'fdinfo'/str(fd)).read_text()
+            info = (dirpath/'fdinfo'/str(fd)).read_text()
         except OSError:
             return False
         return any(re.match(r'\s*tfd:\s*0\b', line) for line in info.splitlines())
     return False
+
+
+def waiting_for_input(proc):
+    # The stdin reader is not always the process leader: ffmpeg reads pipe:0
+    # on a worker thread while its main thread waits elsewhere, and Node's
+    # libuv loop is likewise a separate thread. Inspect the whole thread
+    # group; the leader stays one of the threads under /task.
+    if _thread_waiting(proc):
+        return True
+    try:
+        tasks = sorted((proc/'task').iterdir())
+    except OSError:
+        return False
+    return any(_thread_waiting(t) for t in tasks)
+
+
+_FAILURE_LABELS = frozenset({
+    'array', 'ssl', 'sqlite3', 'anydoc', 'Python version', 'unexpected interpreter',
+    'Python prefixes', 'Python path alias', 'Python search path', 'stale mapping',
+    'foreign Python mapping', 'outside runtime', 'ABI3 binding', 'external libpython',
+    'imports', 'array origin', 'extension origin', 'unmapped extension', 'module origin',
+    'module alias', 'missing extension mapping', 'upstream pin', 'tool source mismatch',
+    'wrong tool origin', 'requires local project mode', 'unisolated upstream',
+    'challenge expired', 'challenge cancelled', 'probe cancelled', 'no tool child',
+    'background exited early', 'wrong child', 'registry pid', 'child mappings',
+    'tty mismatch', 'kernel runner', 'child changed', 'unsuccessful tool call',
+    'background launch', 'background ownership', 'background state',
+    'background not settled', 'kernel owner', 'kernel result', 'challenge mismatch',
+    'child still present', 'differs from control', 'unsafe external interpreter',
+    'ambiguous external interpreters', 'socket directory too long', 'cross-tool mapping',
+    'foreign library', 'early child exit', 'child executable or mappings not confirmed',
+    'PM Python', 'inherited search paths', 'Node override', 'unexpected PATH selection',
+    'host Python differs under launcher', 'external shell mapping', 'FFmpeg frame',
+    'Node execution', 'external sh', 'rg', 'uv', 'ffprobe', 'gateway module',
+    'requires clean launcher', 'unsafe temporary root', 'invalid route', 'not foreground',
+})
+
+
+def failure_label(error):
+    """The audited check NAME for a failure, never a value or path.
+
+    check() messages are fixed literals in this file; a few are composed with
+    a tool name ('wrong '+stem, 'unexpected PATH selection: '+name,
+    Path(args[0]).name+' failed') or embed an executable name (observe()).
+    Only these audited forms publish, by their fixed prefix or tool name.
+    Anything else reports just the exception type.
+    """
+    label = str(error)
+    if label in _FAILURE_LABELS:
+        return label
+    if label.startswith('unexpected PATH selection: '):
+        return 'unexpected PATH selection'
+    if label.startswith('wrong ') and label[6:] in ('libssl', 'libcrypto', 'libsqlite'):
+        return label
+    if label.endswith(' failed') and re.fullmatch(r'[A-Za-z0-9_.-]+ failed', label):
+        return label
+    if label.startswith('child executable or mappings not confirmed'):
+        return 'child executable or mappings not confirmed'
+    return type(error).__name__
 
 
 def observe(child, exe, allowed, required):
@@ -573,8 +632,10 @@ def main():
                 finally:
                     os.chdir(PREFIX/'bin')
             print(json.dumps(report, sort_keys=True), file=out)
-        except BaseException:
-            print('children verification failed', file=err)
+        except BaseException as error:
+            # Only the audited check name (or the exception type) may leave:
+            # never exception values, paths or upstream diagnostics.
+            print('children verification failed: '+failure_label(error), file=err)
             raise SystemExit(1) from None
 
 
