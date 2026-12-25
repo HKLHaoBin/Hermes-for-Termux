@@ -6,6 +6,49 @@ import recipe
 
 
 class RecipeTests(unittest.TestCase):
+    def test_stamp_rejects_mixed_version_and_variable_build_time(self):
+        import json
+        stamp = dict(schemaVersion=2, commit=recipe.P['upstream'], commitDate=recipe.COMMIT_DATE,
+                     branch='v1.0.8', builtAt='2026-12-20T06:33:43+00:00', dirty=False, source='ci',
+                     distribution=None, updateMechanism='external', baseVersion='1.0.8',
+                     displayVersion='1.0.8', distance=0, payload='runtime', tag='v1.0.8')
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            path = app/'install-stamp.json'
+            path.write_text(json.dumps(stamp))
+            self.assertTrue(hasattr(recipe, 'check_stamp'), 'no assembled stamp check')
+            recipe.check_stamp(app)
+            for field, value in [('commit', 'f'*40), ('displayVersion', '1.1.0'), ('dirty', True),
+                                 ('updateMechanism', 'self'), ('builtAt', 'local time'), ('distance', 1)]:
+                path.write_text(json.dumps({**stamp, field: value}))
+                with self.assertRaisesRegex(ValueError, 'stamp mismatch'):
+                    recipe.check_stamp(app)
+
+    def test_checkout_binds_the_original_tag_not_just_the_peeled_commit(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            def git(*argv):
+                return subprocess.check_output(['git', '-C', repo, '-c', 'user.name=Test',
+                                                '-c', 'user.email=test@example.invalid',
+                                                '-c', 'tag.gpgSign=false', *argv], text=True).strip()
+            git('init', '-q')
+            git('commit', '-q', '--allow-empty', '-m', 'same tree')
+            tag = 'v1.0.8'
+            ref = 'refs/tags/'+tag
+            git('tag', '-a', tag, '-m', 'trusted')
+            original = git('rev-parse', ref)
+            with patch.object(recipe, 'SOURCE', repo), patch.dict(
+                    recipe.P, tag=tag, tag_object=original, upstream=git('rev-parse', 'HEAD'),
+                    tree=git('rev-parse', 'HEAD^{tree}'), inputs={}):
+                recipe.checkout()
+                git('tag', '-f', '-a', tag, '-m', 'different tag object')
+                with self.assertRaisesRegex(ValueError, 'upstream mismatch'):
+                    recipe.checkout()
+                git('tag', '-f', tag, 'HEAD')
+                with self.assertRaisesRegex(ValueError, 'upstream mismatch'):
+                    recipe.checkout()
+
     def test_authenticated_snapshot(self):
         trust = Path(__file__).parent / 'trust'
         index = (trust / 'Packages').read_bytes()
@@ -15,6 +58,20 @@ class RecipeTests(unittest.TestCase):
             recipe.index_entry(signed, index.replace(b'aarch64', b'armhf'))
         with self.assertRaises(ValueError):
             recipe.index_entry(signed.replace(b' main/binary-aarch64/', b' other/'), index)
+    def test_local_inputs_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp)
+            blob = store / recipe.sha(b'locked')
+            blob.write_bytes(b'locked')
+            self.assertTrue(hasattr(recipe, 'read_blob'), 'no CAS-only input path')
+            self.assertEqual(recipe.read_blob(store, blob.name, 6), b'locked')
+            for name, size in ((blob.name, 5), ('../'+blob.name, 6), ('0'*64, 6)):
+                with self.assertRaises(ValueError):
+                    recipe.read_blob(store, name, size)
+            blob.write_bytes(b'broken')
+            with self.assertRaises(ValueError):
+                recipe.read_blob(store, blob.name, 6)
+
     def test_only_runtime_material(self):
         self.assertIsNone(recipe.allowed('app/hermes_cli/__init__.py'))
         self.assertIsNone(recipe.allowed('venv/bin/python'))
@@ -64,14 +121,14 @@ class RecipeTests(unittest.TestCase):
                 self.assertFalse(link.readlink().is_absolute())
                 self.assertTrue(link.samefile(moved/base))
 
-    def test_launcher_abi3_search_path(self):
+    def test_launcher_keeps_abi3_lookup_local_to_the_elf(self):
         import os
         with tempfile.TemporaryDirectory() as path:
             root = Path(path) / 'moved root'
             reporter = root/'venv/bin/python'
             reporter.parent.mkdir(parents=True)
             # Report what the launcher actually exports, without executing Android code.
-            reporter.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH"\n')
+            reporter.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "${LD_LIBRARY_PATH+set}" "$HERMES_PYTHON" "$@"\n')
             reporter.chmod(0o755)
             (root/'hermes-ft').write_bytes((recipe.HERE/'hermes-ft').read_bytes())
             lib = root/'tools/python/data/data/com.termux/files/usr/lib'
@@ -79,9 +136,12 @@ class RecipeTests(unittest.TestCase):
             (lib/'libpython3.so').touch()
             env = {**os.environ, 'LD_LIBRARY_PATH':'/work/old-lib'}
             cmd = ['sh', '-c', 'pwd -P; exec sh ./hermes-ft --verify-runtime']
-            cwd, search = subprocess.check_output(cmd, env=env, cwd=root, text=True).splitlines()
-            self.assertEqual(search.split(':')[0], cwd+'/tools/python/data/data/com.termux/files/usr/lib')
-            self.assertNotIn('/work/old-lib', search)
+            # The moved ABI3 -> libpython3.so edge is checked by the ELF install
+            # test in test_m1_python. A process-wide path would taint child tools.
+            cwd, search, python, *args = subprocess.check_output(cmd, env=env, cwd=root, text=True).splitlines()
+            self.assertEqual(search, '')  # unset, not even an empty path element
+            self.assertEqual(python, cwd+'/venv/bin/python')
+            self.assertEqual(args, ['-I', '-B', cwd+'/probe.py'])
 
     def test_donor_tools_are_under_packages(self):
         hashes = {n: 'a'*64 for n in ('python','uv','node','npm','ripgrep','ffmpeg')}

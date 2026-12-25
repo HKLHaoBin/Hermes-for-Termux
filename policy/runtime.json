@@ -1,0 +1,30 @@
+{
+  "abi": "arm64-v8a",
+  "android_api": 24,
+  "android_libraries": [
+    "libandroid.so",
+    "libc.so",
+    "libdl.so",
+    "liblog.so",
+    "libm.so",
+    "libmediandk.so"
+  ],
+  "runtime_epoch": 1,
+  "contributor_blobs": {
+    "38a12d8f7008a10653d2b358ef386f45d80f0c56c3e2597681e6400300d7819e": "556d034332ec9aece52773da4aaba2180250fe86be9c6b87a8ad7d8250a80016",
+    "9cfe6e05d1b463cba8d3e75d2901c687050e95133924cf6b0c8feec816c6b0db": "3793a105f99061bcadc064aaa8d6922047f85bd5e81b021d8d26c35373cde8cd"
+  },
+  "pending_source_review": [
+    "app",
+    "dist-webapp",
+    "hermes-ft",
+    "runtime-libs",
+    "tools/node",
+    "tools/npm",
+    "tools/ffmpeg",
+    "tools/uv",
+    "tools/python",
+    "tools/ripgrep",
+    "venv"
+  ]
+}

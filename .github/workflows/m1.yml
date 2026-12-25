@@ -1,0 +1,92 @@
+name: M1 cold assembly and Bionic checks
+'on':
+  push:
+    branches: [feat/issue-2-independent-runtime, integration/m1-runtime]
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bionic:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 195
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: a6a705983d77be85fa50121eb5f7768f4f6c321d
+          path: .work/upstream
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: giampaolo/psutil
+          ref: 380bd2b59c67b0e1b04bbf3a90b11744f4f96644
+          path: .work/psutil
+          persist-credentials: false
+      - name: Check recipe, sources and locked inputs (Linux ARM64)
+        run: bash ci/fetch.sh aarch64
+      - name: Stage the pinned interpreter and source trees
+        run: /usr/bin/python3 -B offline.py prepare .work/inputs .work/build
+      - name: Compile raw wheels on Bionic (networked builder, no host profile)
+        run: |
+          set -euo pipefail
+          image=$(jq -er .builder pins.json)
+          inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
+          docker pull --platform linux/arm64 "$image"
+          sudo chown -hR 1000:1000 .work/build
+          docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
+            --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \
+            -v "$PWD/.work/build:/work" -v "$PWD/native.sh:/recipe/native.sh:ro" \
+            -v "$PWD/ci/native.py:/recipe/ci/native.py:ro" -v "$PWD/pins.json:/recipe/pins.json:ro" \
+            -v "$PWD/recipe.py:/recipe/recipe.py:ro" -v "$PWD/verify_inputs.py:/recipe/verify_inputs.py:ro" \
+            "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1 || {
+              echo "bionic build failed; log follows" >&2
+              cat "$RUNNER_TEMP/bionic-build.log" >&2 || true
+              exit 1
+            }
+          sudo chown -hR "$(id -u):$(id -g)" .work/build
+      - name: Build and verify the pinned Webapp on the same ARM64 runner
+        run: |
+          set -euo pipefail
+          test ! -e .work/web && test ! -L .work/web || exit 1
+          mkdir .work/web-home
+          env -i HOME="$PWD/.work/web-home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 CI=true \
+            GITHUB_SHA="$GITHUB_SHA" python3 -B offline.py webapp .work/inputs .work/web \
+            >"$RUNNER_TEMP/web-build.log" 2>&1 || {
+              echo "webapp build failed; log follows" >&2
+              cat "$RUNNER_TEMP/web-build.log" >&2 || true
+              exit 1
+            }
+          /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
+      - name: Freeze, assemble twice without a network, compare and audit
+        run: |
+          bash ci/cold.sh >"$RUNNER_TEMP/cold.log" 2>&1 || {
+            echo "cold assembly failed; log follows" >&2
+            cat "$RUNNER_TEMP/cold.log" >&2 || true
+            exit 1
+          }
+      - name: Round-trip locally, probe offline, then test Node online
+        run: |
+          bash verify.sh >"$RUNNER_TEMP/probes.log" 2>&1 || {
+            echo "verify failed; log follows" >&2
+            cat "$RUNNER_TEMP/probes.log" >&2 || true
+            exit 1
+          }
+      # Private, expiring (7-day) test handoff for the maintainer's own device
+      # only — NOT a public redistribution/release. Webapp redistribution
+      # rights are NOT cleared by this upload.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: m1-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            out/receipt.json
+            out/hermes-ft-aarch64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
