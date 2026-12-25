@@ -282,7 +282,8 @@ class Workflow(unittest.TestCase):
         upload = arm.split('actions/upload-artifact@')[1]
         self.assertIn('path: |', upload)
         self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz'])
-        for name, log in (('cold assembly failed', 'cold.log'), ('verify failed', 'probes.log')):
+        for name, log in (('bionic build failed', 'bionic-build.log'), ('webapp build failed', 'web-build.log'),
+                          ('cold assembly failed', 'cold.log'), ('verify failed', 'probes.log')):
             with self.subTest(log=log):
                 self.assertIn(name, arm)
                 self.assertIn(f'cat "$RUNNER_TEMP/{log}"', arm)

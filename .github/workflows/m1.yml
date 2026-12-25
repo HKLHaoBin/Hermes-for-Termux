@@ -46,7 +46,11 @@ jobs:
             -v "$PWD/.work/build:/work" -v "$PWD/native.sh:/recipe/native.sh:ro" \
             -v "$PWD/ci/native.py:/recipe/ci/native.py:ro" -v "$PWD/pins.json:/recipe/pins.json:ro" \
             -v "$PWD/recipe.py:/recipe/recipe.py:ro" -v "$PWD/verify_inputs.py:/recipe/verify_inputs.py:ro" \
-            "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1
+            "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1 || {
+              echo "bionic build failed; log follows" >&2
+              cat "$RUNNER_TEMP/bionic-build.log" >&2 || true
+              exit 1
+            }
           sudo chown -hR "$(id -u):$(id -g)" .work/build
       - name: Build and verify the pinned Webapp on the same ARM64 runner
         run: |
@@ -55,7 +59,11 @@ jobs:
           mkdir .work/web-home
           env -i HOME="$PWD/.work/web-home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 CI=true \
             GITHUB_SHA="$GITHUB_SHA" python3 -B offline.py webapp .work/inputs .work/web \
-            >"$RUNNER_TEMP/web-build.log" 2>&1
+            >"$RUNNER_TEMP/web-build.log" 2>&1 || {
+              echo "webapp build failed; log follows" >&2
+              cat "$RUNNER_TEMP/web-build.log" >&2 || true
+              exit 1
+            }
           /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
       - name: Freeze, assemble twice without a network, compare and audit
         run: |
