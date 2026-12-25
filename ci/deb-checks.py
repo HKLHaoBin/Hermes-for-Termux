@@ -32,7 +32,19 @@ EXPECTED_WRAPPER = (
     'exec /data/data/com.termux/files/usr/lib/hermes-for-termux/hermes-ft "$@"\n'
 )
 
-FORBIDDEN_RESIDUALS = ("/.work/", "/isolated/work", "hft test")
+FORBIDDEN_RESIDUALS = ("/isolated/work", "hft test")
+# A leaked build-checkout path is absolute: a delimiter (start, whitespace,
+# quote, '=:', NUL from ELF data, ...) directly followed by path components
+# and a ".work/" component, e.g. "/home/runner/.../.work/first/runtime".
+# The lookbehind excludes relative or variable-prefixed ".work" references
+# ("payload/.work/...", "$PAYLOAD_ROOT/.work/..."), which are the shipped
+# upstream app/ build scripts' own scratch-dir convention, resolved at
+# their runtime -- not baked-in build-host paths. The upstream container
+# template "/out/.work/..." (termux_build.sh C_RESOLVED/C_BUILD_SET) is
+# likewise that script's own mount, not this build's checkout.
+FORBIDDEN_WORK_RE = re.compile(
+    r"(?<![\w$./-])/(?!out/\.work/)(?:[^\s\"':/\x00]+/)*\.work/"
+)
 FORBIDDEN_FIELD_RE = re.compile(r"\bhermes\b", re.IGNORECASE)
 FORBIDDEN_CONTROL_FIELDS = ("Provides", "Conflicts", "Breaks")
 FORBIDDEN_BASENAMES = ("state.db", ".env", "auth.json")
@@ -219,6 +231,11 @@ def scan_residuals(payloads):
         for needle in FORBIDDEN_RESIDUALS:
             if needle in text:
                 errors.append("residual %r found in %s" % (needle, name))
+        work_hit = FORBIDDEN_WORK_RE.search(text)
+        if work_hit:
+            errors.append(
+                "residual %r found in %s" % ("/.work/", name)
+            )
     return errors
 
 
