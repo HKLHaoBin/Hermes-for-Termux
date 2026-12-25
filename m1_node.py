@@ -51,9 +51,9 @@ def signed_packages(lock, trust):
 
     signed = read('InRelease')
     key = read('termux-autobuilds.gpg')
-    work = HERE / '.work'
-    work.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=work) as tmp:
+    # Cold assembly mounts the recipe read-only (ci/jail.sh) with no .work, so
+    # scratch must come from the system temp dir (TMPDIR), never HERE/.work.
+    with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp)/'key.gpg').write_bytes(key)
         result = subprocess.run(['gpgv', '--homedir', '.', '--keyring', './key.gpg',
                                  '--status-fd=1', '-'], input=signed, capture_output=True, cwd=tmp)

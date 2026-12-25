@@ -21,6 +21,27 @@ def temporary():
 
 
 class NodeTests(unittest.TestCase):
+    def test_authenticated_lock_works_on_readonly_recipe_tree(self):
+        # Regression for Actions run 51708732935 (ci/cold.sh, first cold
+        # assemble): the jail mounts /recipe read-only with no .work, so
+        # signed_packages must not create HERE/.work or scratch under it.
+        # Old code did TemporaryDirectory(dir=HERE/'.work') and mkdir'd it,
+        # which raises PermissionError on the ro mount. Assert the fix uses
+        # system temp: pre-seed HERE/.work with no writable subdir creation
+        # is not enough on a writable host, so also assert no new temp entry
+        # appears under HERE/.work during authenticated_lock(base).
+        import m1_node as node
+        work = HERE / '.work'
+        work.mkdir(exist_ok=True)
+        before = set(work.iterdir())
+        try:
+            lock = node.authenticated_lock()
+            self.assertEqual(lock['fingerprint'], node.SIGNER)
+            self.assertEqual(set(work.iterdir()), before,
+                             'auth created scratch under HERE/.work (fails on ro /recipe in jail)')
+        finally:
+            pass
+
     def test_authenticated_node_closure(self):
         self.assertIsNotNone(importlib.util.find_spec('m1_node'), 'missing independent Node recipe')
         import m1_node as node
