@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 import zipfile
 
 import m1_inputs
@@ -209,6 +210,55 @@ class InputsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'size'):
                 m1_inputs.acquire(store, item, lambda u: io.BytesIO(payload[:-1]))
             self.assertEqual(list(store.iterdir()), [])
+
+    def test_acquire_retries_transient_mirror_urlerror_then_succeeds(self):
+        # Regression for Actions run 51705188327: a transient URLError on the
+        # hermes-assets mirror fell through to packages.termux.dev (404 for
+        # these files) and failed the whole fetch. The mirror must be retried
+        # (bounded) before falling through, without weakening verification.
+        payload = b'exact archive'
+        digest = hashlib.sha256(payload).hexdigest()
+        mirror = 'https://mirror.invalid/' + digest
+        termux = 'https://packages.invalid/pool/' + digest
+        item = dict(name='example', size=len(payload), sha256=digest,
+                    urls=[termux, mirror], prefer_mirror=True)
+        calls = []
+        mirror_attempts = 0
+
+        def get(url):
+            nonlocal mirror_attempts
+            calls.append(url)
+            if url == mirror:
+                mirror_attempts += 1
+                if mirror_attempts == 1:
+                    raise urllib.error.URLError('transient connection reset')
+                return io.BytesIO(payload)
+            # Termux fallback must not be reached once the mirror retries succeed.
+            raise urllib.error.HTTPError(url, 404, 'not found', {}, None)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp)
+            result = m1_inputs.acquire(store, item, get, sleep=lambda _: None)
+            self.assertEqual(result, mirror)
+            self.assertEqual(calls, [mirror, mirror])
+            self.assertEqual((store / digest).read_bytes(), payload)
+
+    def test_acquire_retries_transient_errors_but_bounds_attempts(self):
+        payload = b'exact archive'
+        digest = hashlib.sha256(payload).hexdigest()
+        urls = ['https://mirror.invalid/' + digest]
+        item = dict(name='bounded', size=len(payload), sha256=digest, urls=urls)
+        calls = []
+
+        def get(url):
+            calls.append(url)
+            raise urllib.error.URLError('still down')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, 'unavailable'):
+                m1_inputs.acquire(Path(tmp), item, get, sleep=lambda _: None)
+        self.assertGreater(len(calls), 1, 'transient error was not retried')
+        self.assertLessEqual(len(calls), 3, 'retry is not bounded to 3 attempts')
 
     def test_web_tools_use_pinned_linux_arm64_not_android_or_x64(self):
         expected = {'node': ('26.15.1', '47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420'),

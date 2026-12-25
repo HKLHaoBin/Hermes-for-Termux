@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -57,8 +58,28 @@ def download(url):
     return urllib.request.build_opener(HTTPSRedirect()).open(url, timeout=90)
 
 
-def acquire(store, item, get=download):
-    """Retry unavailable locations, never change versions or overwrite corrupt evidence."""
+def _is_transient(e):
+    # URLError covers DNS/reset/timeout before an HTTP response; HTTPError is
+    # its subclass, so a 404/4xx response is deliberately not retried here.
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in (408, 429) or 500 <= e.code < 600
+    if isinstance(e, urllib.error.URLError):
+        return True
+    if isinstance(e, (TimeoutError, ConnectionError)):
+        return True
+    return isinstance(e, http.client.HTTPException)
+
+
+def acquire(store, item, get=download, attempts=3, sleep=time.sleep):
+    """Retry unavailable locations, never change versions or overwrite corrupt evidence.
+
+    A transient network error (URLError/reset/timeout or a retryable HTTP
+    status) on a URL is retried on that same URL up to ``attempts`` attempts
+    in total with a small bounded backoff, before falling through to the
+    next URL. A 404 from a fallback URL stays a single, non-fatal attempt
+    for that URL (the prefer_mirror record keeps applying), and hash/size
+    verification after any successful download is unchanged.
+    """
     path = blob_path(store, item)
     if path.exists():
         checked_blob(store, item)
@@ -67,10 +88,22 @@ def acquire(store, item, get=download):
     urls = item['urls'][::-1] if item.get('prefer_mirror') else item['urls']
     for url in urls:
         require(urllib.parse.urlsplit(url).scheme == 'https', 'non-HTTPS URL')
-        try:
-            with get(url) as response:
-                raw = response.read(item['size'] + 1)
-        except (OSError, http.client.HTTPException) as e:
+        raw = None
+        last_error = None
+        for attempt in range(attempts):
+            try:
+                with get(url) as response:
+                    raw = response.read(item['size'] + 1)
+                last_error = None
+                break
+            except (OSError, http.client.HTTPException) as e:
+                last_error = e
+                if attempt + 1 < attempts and _is_transient(e):
+                    sleep(0.5 * (attempt + 1))
+                    continue
+                break
+        if raw is None:
+            e = last_error
             errors.append(f'{urllib.parse.urlsplit(url).hostname}: {getattr(e, "code", type(e).__name__)}')
             continue
         require(len(raw) == item['size'], 'wrong size: ' + item['name'])
