@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "review_date": "2026-12-26",
+  "reviewer_note": "Evidence-based disposition against materials.lock.json, pins.json and in-tree notices as of 2026-12-26. This manifest is engineering evidence, not legal advice and not a legal clearance. A component marked blocking stays blocking until the named gap is closed with retained evidence (exact source, patches, build script) or the component is excluded/replaced and re-audited.",
+  "components": [
+    {
+      "component": "app",
+      "license": "upstream a6a705983d77be85fa50121eb5f7768f4f6c321d (v1.0.8) LICENSE at tree 0226d3eb1179b675d4cc54ea522c58d9244c3b04; in-tree app/LICENSE required by auditor",
+      "evidence": "pins.json upstream/tree; materials.lock.json donor hermes-agent commit 709cf161f6472271382f0a3e60c6e3e653af7314 (old_commit); recipe extracts upstream git archive for app/",
+      "corresponding_source": "upstream source archived from pinned commit a6a70598 (recipe SOURCE) - source available by pinned archive, not vendored in payload",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": true,
+      "blockers": ["app-license-text-and-per-file-provenance-not-verified-in-this-tree", "agent-oauth-identity-restrictions-not-dispositioned-here"]
+    },
+    {
+      "component": "dist-webapp",
+      "license": "same upstream a6a70598 LICENSE; built assets from apps/desktop/scripts/build-webapp.mjs",
+      "evidence": "pins.json upstream; recipe webapp() builds apps/desktop/dist-webapp from pinned source; webapp.json receipt records upstream+head",
+      "corresponding_source": "pinned upstream source builds dist-webapp; built assets are transform of that source",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": true,
+      "blockers": ["built-asset-license-notices-and-third-party-assets-in-dist-not-itemized"]
+    },
+    {
+      "component": "hermes-ft",
+      "license": "first-party script in this repository (hermes-ft, PAGE_SIZE guard)",
+      "evidence": "repository file hermes-ft at HEAD 87f62fc; no third-party code identified in the script as checked in",
+      "corresponding_source": "self: repository hermes-ft source is the corresponding source",
+      "disposition": "include-clean",
+      "review_date": "2026-12-26",
+      "blocking": false,
+      "blockers": []
+    },
+    {
+      "component": "runtime-libs",
+      "license": "composite Termux debs (materials.lock.json library role); per-package notices under share/doc/*/copyright or LICENSES/*.txt (m1_python.py/m1_node.py verify links); 25 materials are NOASSERTION notice-missing incl. libheif, libaom, libde265, libicu, svt-av1, libtiff, libssh (see docs/audit.md)",
+      "evidence": "materials.lock.json per-package version/sha256/license fields and URLs; in-tree share/doc copyright links verified at assembly",
+      "corresponding_source": "upstream projects publicly available per package; exact corresponding source+patches not retained/verified in payload for GPL/LGPL members",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": true,
+      "blockers": ["noassertion-packages-without-in-tree-notice", "corresponding-source-and-patches-not-retained-for-gpl-lgpl-members", "libheif-notice-version-mismatch-1.23.7-vs-lock-1.23.6"]
+    },
+    {
+      "component": "tools/node",
+      "license": "MIT + third-party (materials.lock.json nodejs/copyright); ICU component under tools/node share/doc/libicu/LICENSE in node.lock.json",
+      "evidence": "materials.lock.json node 26.4.0-1 deb sha256 eaf3ed8a; node.lock.json third-party license entries with URLs",
+      "corresponding_source": "Node.js 26.4.0 upstream source publicly available; exact build patches not dispositioned here",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": false,
+      "blockers": []
+    },
+    {
+      "component": "tools/npm",
+      "license": "Artistic-2.0 + nested dependencies (materials.lock.json npm 12.2.2)",
+      "evidence": "materials.lock.json npm 12.2.2 tgz sha256 07fecbf7; node.lock.json license Artistic-2.0; installed instances enumerated by auditor under tools/npm/lib/node_modules",
+      "corresponding_source": "npm 12.2.2 registry tarball source publicly available; nested instances' notices checked per-instance by auditor",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": false,
+      "blockers": []
+    },
+    {
+      "component": "tools/ffmpeg",
+      "license": "GPL-3.0 (build: --enable-gpl --enable-version3) - materials.lock.json ffmpeg 8.1.3; libavcodec edges to GPL x264/x265/xvid",
+      "evidence": "materials.lock.json ffmpeg 8.1.3 deb sha256 07c8f7d6 build flags in license field; auditor codec-source edges for libavcodec/libheif consumers",
+      "corresponding_source": "unavailable: corresponding source for the exact GPL/version3 build not retained or verified in tree; no written offer dispositioned",
+      "disposition": "exclude-replace",
+      "review_date": "2026-12-26",
+      "blocking": true,
+      "blockers": ["ffmpeg-gpl-version3-corresponding-source-not-retained", "libavcodec-codec-edges-unresolved"]
+    },
+    {
+      "component": "tools/uv",
+      "license": "MIT OR Apache-2.0 (materials.lock.json uv 0.12.23)",
+      "evidence": "materials.lock.json uv 0.12.23 deb sha256 d174f839",
+      "corresponding_source": "uv 0.12.23 upstream source publicly available",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": false,
+      "blockers": []
+    },
+    {
+      "component": "tools/python",
+      "license": "PSF-2.0 + third-party (materials.lock.json python 3.14.6-1)",
+      "evidence": "materials.lock.json python 3.14.6-1 deb sha256 3166e56c; GPL-3.0.txt shared license link verified in m1_python.py",
+      "corresponding_source": "CPython 3.14.6 upstream source publicly available",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": false,
+      "blockers": []
+    },
+    {
+      "component": "tools/ripgrep",
+      "license": "Unlicense OR MIT (materials.lock.json ripgrep 15.2.0)",
+      "evidence": "materials.lock.json ripgrep 15.2.0 tar.gz sha256 800b1e72 static musl build URL BurntSushi/ripgrep",
+      "corresponding_source": "ripgrep 15.2.0 upstream release source publicly available",
+      "disposition": "include-clean",
+      "review_date": "2026-12-26",
+      "blocking": false,
+      "blockers": []
+    },
+    {
+      "component": "venv",
+      "license": "composite Python wheels from uv.lock / pins.json build_wheels; per-instance METADATA + notices enumerated by auditor; several NOASSERTION in lock (agent-client-protocol, jinja2, markdown-it-py, mdurl, pathspec, prompt-toolkit, ptyprocess, resvg-py, socksio, tomli-w, wcwidth) plus pillow-heif BSD-3-Clause sdist 1.9.0",
+      "evidence": "materials.lock.json python/wheel roles with per-package license fields and sha256; auditor verifies installed .dist-info METADATA name/version against directory",
+      "corresponding_source": "wheel/sdist sources publicly available per package; exact corresponding source for bundled native libs (pillow-heif/libheif) not dispositioned",
+      "disposition": "include-with-notices",
+      "review_date": "2026-12-26",
+      "blocking": true,
+      "blockers": ["noassertion-python-packages-need-notice-verification", "pillow-heif-libheif-notice-version-mismatch-1.23.7-vs-lock-1.23.6"]
+    }
+  ],
+  "codec_edges": [
+    {
+      "needed_prefix": "libx264",
+      "package": "libx264",
+      "build_config": "Termux libx264 1:0.164.3191-1, GPL-2.0.txt notice; linked from libheif and FFmpeg libavcodec",
+      "corresponding_source": "unavailable: exact source/patches for the built GPL library not retained in tree",
+      "disposition": "exclude-replace",
+      "blocking": true
+    },
+    {
+      "needed_prefix": "libx265",
+      "package": "libx265",
+      "build_config": "Termux libx265 4.3, GPL-2.0.txt notice; linked from libheif and FFmpeg libavcodec",
+      "corresponding_source": "unavailable: exact source/patches for the built GPL library not retained in tree",
+      "disposition": "exclude-replace",
+      "blocking": true
+    },
+    {
+      "needed_prefix": "libxvidcore",
+      "package": "xvidcore",
+      "build_config": "Termux xvidcore 1.3.7-1, GPL-2.0.txt notice; linked from FFmpeg libavcodec",
+      "corresponding_source": "unavailable: exact source/patches for the built GPL library not retained in tree",
+      "disposition": "exclude-replace",
+      "blocking": true
+    },
+    {
+      "needed_prefix": "libheif",
+      "package": "libheif",
+      "build_config": "Termux libheif 1.23.6 deb (lock) vs pillow-heif bundled notice citing libheif 1.23.7 (notice-version-mismatch); links x264/x265",
+      "corresponding_source": "unavailable: version mismatch unresolved and NOASSERTION notice missing for 1.23.6 deb; exact source not retained",
+      "disposition": "exclude-replace",
+      "blocking": true
+    },
+    {
+      "needed_prefix": "libavcodec",
+      "package": "ffmpeg",
+      "build_config": "FFmpeg 8.1.3 --enable-gpl --enable-version3 (materials.lock.json); libavcodec edges to x264/x265/xvid",
+      "corresponding_source": "unavailable: corresponding source for exact GPL/version3 build not retained",
+      "disposition": "exclude-replace",
+      "blocking": true
+    }
+  ],
+  "known_discrepancies": [
+    {
+      "subject": "libheif",
+      "detail": "pillow-heif 1.9.0 LICENSES_bundled.txt cites libheif v1.23.7 (git tree) while materials.lock.json pins Termux libheif deb 1.23.6 (sha256 14681f62). Auditor emits notice-version-mismatch. Disposition: unresolved/blocking; do not treat the bundled notice as evidence for the 1.23.6 binary. Resolve by identifying the actual linked libheif version or replacing the sdist/bundled notice set, then re-audit."
+    },
+    {
+      "subject": "ffmpeg-gpl",
+      "detail": "FFmpeg 8.1.3 is built --enable-gpl --enable-version3. No corresponding source, patches, or build script for that exact build is retained in the tree. Disposition: exclude-replace until a non-GPL build is used or full GPL compliance evidence is retained and verified."
+    }
+  ]
+}

@@ -168,6 +168,7 @@ class AuditTests(unittest.TestCase):
         self.cli = repo / 'm1_audit.py'
         shutil.copyfile(HERE / 'm1_audit.py', self.cli)
         shutil.copyfile(HERE / 'policy/runtime.json', repo / 'policy/runtime.json')
+        shutil.copyfile(HERE / 'policy/license-review.json', repo / 'policy/license-review.json')
         for lock in ('pins.json', 'node.lock.json', 'materials.lock.json'):
             raw = json.dumps({'fixture': lock}).encode()
             (repo / lock).write_bytes(raw)
@@ -881,6 +882,83 @@ class AuditTests(unittest.TestCase):
         self.assertIn(doc['links'][py + '/licenses/NOTICE']['target'], resolved)
         (self.root / 'missing').symlink_to('different@example.invalid')
         self.assertFalse('different@example.invalid' in json.dumps(self.audit()))
+
+    def _review_fixture(self, disposition='include-with-notices', blocking=False, drop=None, codec_blocking=False):
+        pending = list(json.loads((self.cli.parent / 'policy/runtime.json').read_bytes())['pending_source_review'])
+        entries = []
+        for comp in pending:
+            if drop and comp in drop:
+                continue
+            entries.append({'component': comp, 'license': 'MIT', 'evidence': 'fixture evidence',
+                            'corresponding_source': 'fixture source available', 'disposition': disposition,
+                            'review_date': '2026-12-26', 'blocking': blocking,
+                            'blockers': ['fixture-blocker'] if blocking else []})
+        codec = [{'needed_prefix': 'libx264', 'package': 'libx264',
+                  'build_config': 'fixture build --enable-gpl', 'corresponding_source': 'fixture source',
+                  'disposition': 'exclude-replace' if codec_blocking else 'include-with-notices',
+                  'blocking': codec_blocking}]
+        manifest = {'schema': 1, 'review_date': '2026-12-26', 'components': entries, 'codec_edges': codec}
+        (self.cli.parent / 'policy/license-review.json').write_text(json.dumps(manifest), encoding='utf-8')
+        return manifest
+
+    def test_license_review_complete_manifest_allows_reviewed(self):
+        self.candidate()
+        self._review_fixture()
+        # rights() requires notices for app/ffmpeg/node paths and non-license
+        # blockers would still gate reviewed; provide the mandated notices.
+        self.put('app/LICENSE', b'fixture license text\n')
+        self.put(f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright', b'fixture copyright\n')
+        self.put(f'tools/node/{U}/share/doc/nodejs/copyright', b'fixture copyright\n')
+        doc = self.audit(expected=0)
+        self.assertTrue(doc['rights']['reviewed'], doc['rights'])
+        self.assertTrue(doc['release_ready'], doc['release_blockers'])
+        self.assertEqual(doc['release_blockers'], [])
+
+    def test_license_review_missing_entry_fails_closed(self):
+        self.candidate()
+        self._review_fixture(drop={'tools/uv'})
+        self.put('app/LICENSE', b'fixture license text\n')
+        self.put(f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright', b'fixture copyright\n')
+        self.put(f'tools/node/{U}/share/doc/nodejs/copyright', b'fixture copyright\n')
+        doc = self.audit(expected=0)
+        self.assertFalse(doc['rights']['reviewed'])
+        self.assertFalse(doc['release_ready'])
+        self.assertTrue(any(b['code'] == 'source-review' and b['path'] == 'tools/uv'
+                            and 'missing' in str(b.get('reason','')) for b in doc['release_blockers']),
+                        doc['release_blockers'])
+
+    def test_license_review_unresolved_codec_edge_fails_closed(self):
+        self.candidate()
+        self._review_fixture(codec_blocking=True)
+        self.put('app/LICENSE', b'fixture license text\n')
+        self.put(f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright', b'fixture copyright\n')
+        self.put(f'tools/node/{U}/share/doc/nodejs/copyright', b'fixture copyright\n')
+        shared = 'runtime-libs/lib/'
+        self.put(shared + 'libx264.so.164', elf(soname='libx264.so.164'))
+        self.put(shared + 'libconsumer.so', elf('libx264.so.164', runpath='$ORIGIN', soname='libconsumer.so'))
+        doc = self.audit(expected=0)
+        self.assertFalse(doc['rights']['reviewed'])
+        edges = [b for b in doc['release_blockers'] if b['code'] == 'codec-source']
+        self.assertTrue(edges)
+        self.assertTrue(all(e.get('review_blocking') for e in edges))
+        release = self.audit(mode='release')
+        self.assertFalse(release['release_ready'])
+
+    def test_license_review_blocking_entry_stays_blocking(self):
+        self.candidate()
+        self._review_fixture()
+        manifest = json.loads((self.cli.parent / 'policy/license-review.json').read_bytes())
+        for e in manifest['components']:
+            if e['component'] == 'tools/ffmpeg':
+                e['blocking'] = True; e['blockers'] = ['gpl-corresponding-source-missing']; e['disposition'] = 'exclude-replace'
+        (self.cli.parent / 'policy/license-review.json').write_text(json.dumps(manifest), encoding='utf-8')
+        self.put('app/LICENSE', b'fixture license text\n')
+        self.put(f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright', b'fixture copyright\n')
+        self.put(f'tools/node/{U}/share/doc/nodejs/copyright', b'fixture copyright\n')
+        doc = self.audit(expected=0)
+        self.assertFalse(doc['rights']['reviewed'])
+        self.assertTrue(any(b['path'] == 'tools/ffmpeg' and 'blocking' in str(b.get('reason',''))
+                            for b in doc['release_blockers']))
 
     def test_runtime_policy_and_revision(self):
         self.put(NODE, elf('libc.so', interp='/system/bin/linker64', runpath='/work/build'))
