@@ -463,9 +463,66 @@ def reject_foreign(paths, allowed):
             check(any(path.is_relative_to(d) for d in system), 'foreign library')
 
 
-def _thread_waiting(dirpath):
+def _stdin_fds(proc):
+    """fds of this process that alias fd 0 (same open file description).
+
+    /proc/<pid>/fd symlinks compare by target identity (pipe:[ino],
+    socket:[ino], or the path for regular files), which is exactly
+    dup()/dup2() aliasing.  ffmpeg's pipe input is dup'ed off fd 0
+    before our first sample and the steady read waits on the dup, never
+    on fd 0 itself.  Alias identity, not the fd number, is what makes a
+    read a stdin read: a blocking read on any descriptor naming the very
+    object fd 0 names counts; a read on an unrelated descriptor does
+    not, wherever it lives.
+    """
+    try:
+        target = os.readlink(proc/'fd'/'0')
+    except OSError:
+        return frozenset()
+    fds = set()
+    try:
+        entries = (proc/'fd').iterdir()
+    except OSError:
+        return frozenset()
+    for entry in entries:
+        try:
+            if os.readlink(entry) == target:
+                fds.add(int(entry.name))
+        except (OSError, ValueError):
+            continue
+    return frozenset(fds)
+
+
+def _fdinfo_watches_stdin(dirpath, fds):
+    """True when an fdinfo file under dirpath epoll-watches an aliased fd."""
+    fdinfo = dirpath/'fdinfo'
+    try:
+        names = [p.name for p in fdinfo.iterdir()]
+    except OSError:
+        return False
+    for name in names:
+        try:
+            if int(name) in fds:
+                continue
+        except ValueError:
+            continue
+        try:
+            info = (fdinfo/name).read_text()
+        except OSError:
+            continue
+        for line in info.splitlines():
+            match = re.match(r'\s*tfd:\s*([0-9]+)\b', line)
+            if match and int(match.group(1)) in fds:
+                return True
+    return False
+
+
+def _thread_waiting(dirpath, stdin_fds):
     # State S alone also covers startup futex and timer waits. Require the
-    # blocked syscall to read fd 0, or to wait in an epoll set watching it.
+    # blocked syscall to read a descriptor aliasing fd 0, or to wait in an
+    # epoll set watching one (see _stdin_fds).
+    if not stdin_fds:
+        return False
     fields = (dirpath/'stat').read_text().rsplit(')', 1)[1].split()
     if not fields or fields[0] != 'S':
         return False
@@ -474,14 +531,10 @@ def _thread_waiting(dirpath):
         number, fd = int(call[0]), int(call[1], 0)
     except (OSError, ValueError, IndexError):
         return False
-    if number in (0, 19, 63, 65) and fd == 0:  # x86_64/aarch64 read, readv
+    if number in (0, 19, 63, 65) and fd in stdin_fds:  # x86_64/aarch64 read, readv
         return True
     if number in (22, 232, 281, 441) and fd > 0:  # epoll wait variants
-        try:
-            info = (dirpath/'fdinfo'/str(fd)).read_text()
-        except OSError:
-            return False
-        return any(re.match(r'\s*tfd:\s*0\b', line) for line in info.splitlines())
+        return _fdinfo_watches_stdin(dirpath, stdin_fds)
     return False
 
 
@@ -490,13 +543,14 @@ def waiting_for_input(proc):
     # on a worker thread while its main thread waits elsewhere, and Node's
     # libuv loop is likewise a separate thread. Inspect the whole thread
     # group; the leader stays one of the threads under /task.
-    if _thread_waiting(proc):
+    stdin_fds = _stdin_fds(proc)
+    if _thread_waiting(proc, stdin_fds):
         return True
     try:
         tasks = sorted((proc/'task').iterdir())
     except OSError:
         return False
-    return any(_thread_waiting(t) for t in tasks)
+    return any(_thread_waiting(t, stdin_fds) for t in tasks)
 
 
 _FAILURE_LABELS = frozenset({

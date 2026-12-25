@@ -210,6 +210,7 @@ class PythonEvidenceTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         (proc/'exe').symlink_to(exe)
+        self._alias_stdin(proc)
         maps = proc/'maps'
         stat = proc/'stat'
         syscall = proc/'syscall'
@@ -258,6 +259,7 @@ class PythonEvidenceTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         (proc/'exe').symlink_to(exe)
+        self._alias_stdin(proc)
         maps = proc/'maps'
         maps.write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, library)))
         stat = proc/'stat'
@@ -285,6 +287,7 @@ class PythonEvidenceTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         (proc/'exe').symlink_to(exe)
+        self._alias_stdin(proc)
         (proc/'maps').write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, foreign)))
         (proc/'stat').write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
         (proc/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
@@ -310,6 +313,7 @@ class PythonEvidenceTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         (proc/'exe').symlink_to(exe)
+        self._alias_stdin(proc)
         maps, stat, syscall = proc/'maps', proc/'stat', proc/'syscall'
         snapshots = [
             ''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)),
@@ -343,9 +347,23 @@ class PythonEvidenceTests(unittest.TestCase):
             self.assertIn(str(late.relative_to(self.root)), result)
         self.assertGreaterEqual(reads, 4)
 
+    def _alias_stdin(self, proc, fd=0):
+        import os
+        target = proc/'stdin object'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+        dest = proc/'fd'/str(fd)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            dest.symlink_to(target)
+        except FileExistsError:
+            pass
+        return target
+
     def test_waiting_for_input_requires_stdin_wait_not_generic_sleep(self):
         proc = self.temp/'proc'/'127'
         (proc/'fdinfo').mkdir(parents=True)
+        self._alias_stdin(proc)
         (proc/'stat').write_text('(child) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
         (proc/'syscall').write_text('98 0x7f00 0x1 0x0 0x0 0x0 0x0 0x0 0x0')
         self.assertFalse(probe.waiting_for_input(proc))
@@ -363,6 +381,7 @@ class PythonEvidenceTests(unittest.TestCase):
         # ffmpeg reads pipe:0 on a worker thread; its leader waits elsewhere.
         proc = self.temp/'proc'/'128'
         (proc/'fdinfo').mkdir(parents=True)
+        self._alias_stdin(proc)
         (proc/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
         (proc/'syscall').write_text('98 0x7f00 0x1 0x0 0x0 0x0 0x0 0x0 0x0')
         self.assertFalse(probe.waiting_for_input(proc))
@@ -371,6 +390,52 @@ class PythonEvidenceTests(unittest.TestCase):
         (worker/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
         (worker/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
         self.assertTrue(probe.waiting_for_input(proc))
+
+    def test_waiting_for_input_accepts_stdin_dup_read(self):
+        # ffmpeg dups pipe:0 to a higher fd and reads there, never on 0.
+        proc = self.temp/'proc'/'131'
+        (proc/'fdinfo').mkdir(parents=True)
+        target = self._alias_stdin(proc)
+        (proc/'fd'/'3').symlink_to(target)
+        (proc/'fd'/'4').symlink_to(proc/'other object')
+        (proc/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('63 0x3 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        self.assertTrue(probe.waiting_for_input(proc))
+        # A read on an unrelated descriptor is still not a stdin wait.
+        (proc/'syscall').write_text('63 0x4 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        self.assertFalse(probe.waiting_for_input(proc))
+        # An epoll set watching the dup (never fd 0 in tfd) counts.
+        (proc/'syscall').write_text('22 0x7 0x4000 0x100 0xffffffff 0x0 0x0 0x0 0x0')
+        (proc/'fdinfo'/'7').write_text('pos: 0\nflags: 02000002\ntfd:        3 events:       1 data: 0\n')
+        self.assertTrue(probe.waiting_for_input(proc))
+        (proc/'fdinfo'/'7').write_text('pos: 0\nflags: 02000002\ntfd:        4 events:       1 data: 0\n')
+        self.assertFalse(probe.waiting_for_input(proc))
+
+    def test_observe_confirms_child_reading_stdin_dup(self):
+        proc_root = self.temp/'proc'
+        pid = 132
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        required = self.root/'runtime-libs/lib/libz.so.1'
+        for path in (exe, required):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        (proc/'maps').write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required)))
+        (proc/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('63 0x3 0x4000 0x10000 0x0 0x0 0x0 0x0 0x0')
+        target = self._alias_stdin(proc)
+        (proc/'fd'/'3').symlink_to(target)
+        original_path = probe.Path
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'):
+            result = probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
+        self.assertEqual(result, [str(required.relative_to(self.root))])
 
     def test_failure_label_publishes_only_audited_check_names(self):
         self.assertEqual(probe.failure_label(RuntimeError('PM Python')), 'PM Python')
