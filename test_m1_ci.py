@@ -277,6 +277,10 @@ class Workflow(unittest.TestCase):
         self.assertLess(arm.index('ci/web.py .work/web'), arm.index('bash ci/cold.sh'))
         self.assertLess(arm.index('bash verify.sh'), arm.index('actions/upload-artifact@'))
         self.assertEqual(re.findall(r'path: (.+)', arm.split('actions/upload-artifact@')[1]), ['out/receipt.json'])
+        for name, log in (('cold assembly failed', 'cold.log'), ('verify failed', 'probes.log')):
+            with self.subTest(log=log):
+                self.assertIn(name, arm)
+                self.assertIn(f'cat "$RUNNER_TEMP/{log}"', arm)
 
     def test_artifact_filter_rechecks_files_even_with_a_matching_inventory(self):
         with tempfile.TemporaryDirectory(prefix='web handoff ') as tmp:

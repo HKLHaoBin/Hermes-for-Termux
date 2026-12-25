@@ -59,9 +59,19 @@ jobs:
             >"$RUNNER_TEMP/web-build.log" 2>&1
           /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
       - name: Freeze, assemble twice without a network, compare and audit
-        run: bash ci/cold.sh >"$RUNNER_TEMP/cold.log" 2>&1
+        run: |
+          bash ci/cold.sh >"$RUNNER_TEMP/cold.log" 2>&1 || {
+            echo "cold assembly failed; log follows" >&2
+            cat "$RUNNER_TEMP/cold.log" >&2 || true
+            exit 1
+          }
       - name: Round-trip locally, probe offline, then test Node online
-        run: bash verify.sh >"$RUNNER_TEMP/probes.log" 2>&1
+        run: |
+          bash verify.sh >"$RUNNER_TEMP/probes.log" 2>&1 || {
+            echo "verify failed; log follows" >&2
+            cat "$RUNNER_TEMP/probes.log" >&2 || true
+            exit 1
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: m1-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
