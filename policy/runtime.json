@@ -14,6 +14,7 @@
     "38a12d8f7008a10653d2b358ef386f45d80f0c56c3e2597681e6400300d7819e": "556d034332ec9aece52773da4aaba2180250fe86be9c6b87a8ad7d8250a80016",
     "9cfe6e05d1b463cba8d3e75d2901c687050e95133924cf6b0c8feec816c6b0db": "3793a105f99061bcadc064aaa8d6922047f85bd5e81b021d8d26c35373cde8cd"
   },
+  "license_review_manifest": "policy/license-review.json",
   "pending_source_review": [
     "app",
     "dist-webapp",

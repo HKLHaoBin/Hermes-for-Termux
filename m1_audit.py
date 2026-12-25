@@ -556,8 +556,88 @@ def heif_notice(tree, path, text, materials):
     tree.blockers.append(issue(code, path, dependency='libheif', notice_versions=versions, material_hint=hint))
 
 
+LICENSE_REVIEW_DISPOSITIONS = {'include-with-notices', 'include-clean', 'exclude-replace'}
+
+
+def _review_entry_complete(entry, review_date):
+    return (isinstance(entry, dict)
+            and all(isinstance(entry.get(k), str) and entry[k].strip()
+                    for k in ('component', 'license', 'evidence', 'corresponding_source'))
+            and entry.get('disposition') in LICENSE_REVIEW_DISPOSITIONS
+            and entry.get('review_date') == review_date
+            and isinstance(review_date, str)
+            and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', review_date or '')
+            and isinstance(entry.get('blocking'), bool)
+            and isinstance(entry.get('blockers'), list)
+            and all(isinstance(b, str) and b for b in entry['blockers'])
+            and bool(entry['blockers']) == bool(entry['blocking']))
+
+
+def load_license_review():
+    """Load the checked-in review manifest beside this recipe. Fail closed.
+
+    Returns (entries, codec_entries, reasons, review_date). ``entries`` maps component to
+    its manifest record; ``reasons`` is a list of machine-readable codes.
+    A missing or malformed manifest yields no entries and a reason, so no
+    component can be cleared by absence of evidence.
+    """
+    relative = POLICY.get('license_review_manifest', 'policy/license-review.json')
+    try:
+        data = json.loads((HERE / relative).read_bytes(), object_pairs_hook=unique_fields)
+    except (OSError, ValueError, TypeError):
+        return {}, [], ['license-review-manifest-missing-or-invalid'], None
+    if not isinstance(data, dict) or data.get('schema') != 1 \
+            or not isinstance(data.get('components'), list):
+        return {}, [], ['license-review-manifest-missing-or-invalid'], None
+    review_date = data.get('review_date')
+    reasons = []
+    entries = {}
+    for entry in data['components']:
+        component = entry.get('component') if isinstance(entry, dict) else None
+        if not isinstance(component, str) or not component or component in entries:
+            reasons.append('license-review-duplicate-or-invalid-component')
+            continue
+        entries[component] = entry
+        if not _review_entry_complete(entry, review_date):
+            reasons.append('license-review-incomplete:' + component)
+    for component in entries:
+        if component not in POLICY.get('pending_source_review', []):
+            reasons.append('license-review-unknown-component:' + component)
+    codec_entries = data.get('codec_edges', [])
+    if not isinstance(codec_entries, list):
+        return entries, [], reasons + ['license-review-codec-invalid'], review_date
+    valid_codec = []
+    for entry in codec_entries:
+        if (isinstance(entry, dict)
+                and (isinstance(entry.get('needed'), str) and entry['needed']
+                     or isinstance(entry.get('needed_prefix'), str) and entry['needed_prefix']
+                     or isinstance(entry.get('package'), str) and entry['package'])
+                and all(isinstance(entry.get(k), str) and entry[k].strip()
+                        for k in ('build_config', 'corresponding_source'))
+                and entry.get('disposition') in LICENSE_REVIEW_DISPOSITIONS
+                and isinstance(entry.get('blocking'), bool)):
+            valid_codec.append(entry)
+        else:
+            reasons.append('license-review-codec-incomplete')
+    return entries, valid_codec, reasons, review_date
+
+
+def codec_disposition(codec_entries, needed, package):
+    for entry in codec_entries:
+        if entry.get('needed') == needed \
+                or (entry.get('needed_prefix') and needed.startswith(entry['needed_prefix'])) \
+                or (entry.get('package') == package and not entry.get('needed')
+                    and not entry.get('needed_prefix')):
+            return entry
+    return None
+
+
 def rights(tree, materials):
     # Discovery is not clearance: never accept a candidate's own approval flag.
+    # Reviewed is derived only from the checked-in license-review manifest
+    # verified against this tree; anything missing or blocking stays False.
+    rights_start = len(tree.blockers)
+    review_entries, review_codec, review_reasons, review_date = load_license_review()
     notices = {}
     notice_texts = {}
     heif_paths = set()
@@ -641,23 +721,102 @@ def rights(tree, materials):
                  f'tools/node/{U}/share/doc/nodejs/copyright']:
         if path not in notices.get(path.rpartition('/')[0], []):
             tree.blockers.append(issue('notice-missing', path))
+    codec_blocker_start = len(tree.blockers)
+    codec_edge_count = 0
+    codec_unresolved = []
     for name, row in tree.elf.items():
         for lib in row['needed']:
             package = CODEC_PACKAGES.get(lib.partition('.')[0])
             if package:
+                codec_edge_count += 1
                 hint = material_hint(materials, package) if re.fullmatch(r'[^.]+\.so(?:\.[0-9]+)*', lib) else None
-                tree.blockers.append(issue('codec-source', name, needed=lib, provider=row['providers'].get(lib),
-                                           corresponding_source='unverified', material_hint=hint))
+                disposition = codec_disposition(review_codec, lib, package)
+                dispositioned = bool(disposition and not disposition.get('blocking')
+                                     and disposition.get('disposition') != 'exclude-replace')
+                source_state = 'unverified'
+                if dispositioned:
+                    source_state = 'dispositioned:' + disposition['disposition']
+                else:
+                    codec_unresolved.append(lib)
+                if disposition is None or disposition.get('blocking') or not dispositioned:
+                    tree.blockers.append(issue('codec-source', name, needed=lib, provider=row['providers'].get(lib),
+                                               corresponding_source=source_state, material_hint=hint,
+                                               disposition=(None if disposition is None else disposition.get('disposition')),
+                                               review_blocking=True))
+                else:
+                    # Dispositioned codec edges need no blocker only when the
+                    # manifest entry is complete; keep per-edge fidelity.
+                    tree.blockers.append(issue('codec-source', name, needed=lib, provider=row['providers'].get(lib),
+                                               corresponding_source=source_state, material_hint=hint,
+                                               disposition=disposition['disposition'], review_blocking=False))
+    for reason in review_reasons:
+        tree.blockers.append(issue('license-review', POLICY.get('pending_source_review', ['.'])[0]
+                                   if POLICY.get('pending_source_review') else '.', reason=reason))
     for subject in POLICY['pending_source_review']:
-        tree.blockers.append(issue('source-review', subject))
-    return {'notices': notices, 'components': components, 'reviewed': False}
+        entry = review_entries.get(subject)
+        if entry is None:
+            tree.blockers.append(issue('source-review', subject,
+                                       reason='license-review-missing:' + subject))
+        elif not _review_entry_complete(entry, review_date):
+            tree.blockers.append(issue('source-review', subject,
+                                       reason='license-review-incomplete:' + subject))
+        elif entry.get('blocking'):
+            for blocker in entry.get('blockers', []):
+                tree.blockers.append(issue('source-review', subject, reason='license-review-blocking:' + blocker))
+        elif entry.get('disposition') == 'exclude-replace':
+            tree.blockers.append(issue('source-review', subject,
+                                       reason='license-review-exclude-replace:' + subject))
+        else:
+            tree.blockers.append(issue('source-review', subject,
+                                       reason='license-review-dispositioned:' + subject,
+                                       disposition=entry['disposition']))
+    # reviewed is True only when every pending component is completely
+    # dispositioned (non-blocking, include-*), the manifest itself is
+    # well-formed, and no codec edge in this tree is unresolved.  Even
+    # then, only the manifest disposition is recorded as a blocker-free
+    # fact for those subjects; other rights blockers (missing notices,
+    # metadata, placeholders, libheif mismatch) still keep reviewed
+    # False via the blocker count below.
+    manifest_ok = not review_reasons
+    components_ok = all(
+        (entry := review_entries.get(subject)) is not None
+        and _review_entry_complete(entry, review_date)
+        and not entry.get('blocking')
+        and entry.get('disposition') in ('include-with-notices', 'include-clean')
+        for subject in POLICY['pending_source_review'])
+    codec_ok = codec_edge_count == 0 or not codec_unresolved
+    non_review_blockers = [b for b in tree.blockers[rights_start:]
+                           if b.get('code') not in ('source-review', 'license-review')
+                           and not (b.get('code') == 'codec-source' and not b.get('review_blocking'))]
+    # codec-source blockers with review_blocking=False are dispositioned
+    # evidence, not unresolved blockers; strip them from the report only
+    # when every edge is dispositioned, otherwise they stay.
+    if codec_ok and codec_edge_count:
+        tree.blockers[:] = [b for b in tree.blockers
+                         if not (b.get('code') == 'codec-source' and not b.get('review_blocking'))]
+    if components_ok and manifest_ok and codec_ok:
+        tree.blockers[:] = [b for b in tree.blockers
+                         if not (b.get('code') == 'source-review'
+                                 and str(b.get('reason', '')).startswith('license-review-dispositioned:'))
+                         and b.get('code') != 'license-review']
+    reviewed = bool(components_ok and manifest_ok and codec_ok and not non_review_blockers)
+    if not reviewed and components_ok and manifest_ok and codec_ok and non_review_blockers:
+        tree.blockers.append(issue('license-review', '.',
+                                   reason='license-review-blocked-by-other-rights-facts'))
+    return {'notices': notices, 'components': components,
+            'reviewed': reviewed,
+            'review_manifest': POLICY.get('license_review_manifest', 'policy/license-review.json'),
+            'review_reasons': list(review_reasons)
+            + ([] if components_ok else ['license-review-incomplete-pending'])
+            + ([] if codec_ok else ['license-review-codec-unresolved'])
+            + ([] if not non_review_blockers else ['license-review-other-rights-blockers'])}
 
 
 def revision(report):
     recipe = {}
     # Fixed recipe paths only; never incorporate arbitrary checkout or .work files.
     for name in ('pins.json', 'node.lock.json', 'materials.lock.json', 'python-diff.json',
-                 'policy/runtime.json', 'm1_audit.py', 'recipe.py', 'offline.py', 'native.sh',
+                 'policy/runtime.json', 'policy/license-review.json', 'm1_audit.py', 'recipe.py', 'offline.py', 'native.sh',
                  'm1_python.py', 'm1_node.py', 'm1_inputs.py', 'm1_diff.py', 'm1_pm.py',
                  'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs', 'verify.sh', 'verify_inputs.py',
                  'trust/InRelease', 'trust/Packages', 'trust/key.asc', 'trust/node/InRelease',

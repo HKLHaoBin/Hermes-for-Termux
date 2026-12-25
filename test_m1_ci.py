@@ -245,8 +245,10 @@ class Workflow(unittest.TestCase):
         path = ROOT/'.github/workflows/m1.yml'
         self.assertTrue(path.is_file(), 'no M1 build for the independent runtime branch')
         flow = path.read_text(encoding='utf-8')
-        self.assertIn('branches: [feat/issue-2-independent-runtime, integration/m1-runtime]', flow)
-        self.assertNotRegex(flow, r'\b(main|needs|workflow_dispatch|pull_request|secrets|write|continue-on-error)\b')
+        self.assertIn('branches: [main, feat/issue-2-independent-runtime, integration/m1-runtime]', flow)
+        self.assertIn('\n  pull_request:\n', flow)
+        self.assertFalse((ROOT/'.github/workflows/m0.yml').exists(), 'M0 workflow retired; M1 supersedes it')
+        self.assertNotRegex(flow, r'\b(needs|workflow_dispatch|secrets|write|continue-on-error)\b')
         self.assertIn('permissions:\n  contents: read', flow)
         # Private, expiring (7-day) test handoff for the maintainer's own device
         # only; not a public redistribution/release. Webapp redistribution
