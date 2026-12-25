@@ -428,6 +428,12 @@ def isolate(folder):
 # exactly those two files, when present, in a private dir used solely as
 # ffmpeg's LD_LIBRARY_PATH, so no payload library can be shadowed.
 PLATFORM_STUBS = ('libandroid.so', 'libmediandk.so')
+# The builder copies of the two stubs above DT_NEEDED this private Termux
+# helper and carry an absolute RUNPATH of PREFIX/lib, so Bionic resolves it
+# to exactly PREFIX/lib/libtermux-platform-ns.so whenever ffmpeg loads a
+# staged stub. It is a builder-image dependency of the stubs alone: no
+# payload object needs it, it is never staged or published.
+PLATFORM_STUB_DEPS = ('libtermux-platform-ns.so',)
 
 
 def platform_stub_dir(stack):
@@ -454,8 +460,13 @@ def platform_stub_dir(stack):
 def _is_platform_stub(path, stubs):
     # Exact staged copies (exact SONAMEs directly under the private staging
     # dir) or, when the kernel reports the symlink target, the same two
-    # SONAMEs directly under PREFIX/lib. Nothing broader is system-like:
-    # other PREFIX/lib libraries stay foreign.
+    # SONAMEs directly under PREFIX/lib. The stubs' own builder dependency
+    # is accepted only at its exact PREFIX/lib path, and only when a stub
+    # was actually staged (the shape arises solely from loading one).
+    # Nothing broader is system-like: other PREFIX/lib libraries, nested
+    # lookalikes, other temp dirs and unbound staged shapes stay foreign.
+    if path.name in PLATFORM_STUB_DEPS:
+        return stubs is not None and path.parent == PREFIX/'lib'
     return path.name in PLATFORM_STUBS and (
         (stubs is not None and path.parent == stubs) or path.parent == PREFIX/'lib')
 

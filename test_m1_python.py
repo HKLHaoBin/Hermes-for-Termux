@@ -473,6 +473,42 @@ class PythonEvidenceTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, 'foreign library'):
             probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
 
+    def test_observe_accepts_builder_stub_dependency_and_never_publishes_it(self):
+        # Loading a staged stub maps its builder dependency
+        # PREFIX/lib/libtermux-platform-ns.so (absolute RUNPATH of the
+        # builder libandroid/libmediandk copies). Accept exactly that shape
+        # with the staged dir bound; publishes stay payload-only, and the
+        # bound dir is still required.
+        proc_root = self.temp/'proc'
+        pid = 134
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        required = self.root/'runtime-libs/lib/libz.so.1'
+        staged_dir = self.prefix/'tmp/hft-stubs-test'
+        helper = self.prefix/'lib/libtermux-platform-ns.so'
+        for path in (exe, required, helper):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        self._alias_stdin(proc)
+        (proc/'maps').write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, helper)))
+        (proc/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        original_path = probe.Path
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'):
+            result = probe.observe(child, exe, (self.root,), [('libz.so', required.parent)], stubs=staged_dir)
+        self.assertEqual(result, [str(required.relative_to(self.root))])
+        self.assertNotIn(str(helper), result)
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'), \
+                self.assertRaisesRegex(RuntimeError, 'foreign library'):
+            probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
+
     def test_failure_label_publishes_only_audited_check_names(self):
         self.assertEqual(probe.failure_label(RuntimeError('PM Python')), 'PM Python')
         self.assertEqual(probe.failure_label(RuntimeError('wrong libssl')), 'wrong libssl')
@@ -530,22 +566,38 @@ class PythonEvidenceTests(unittest.TestCase):
         lib = self.prefix/'lib'
         lib.mkdir(parents=True)
         (lib/'libandroid.so').touch()
+        (lib/'libtermux-platform-ns.so').touch()
         (self.prefix/'tmp').mkdir()
         with ExitStack() as stack:
             folder = probe.platform_stub_dir(stack)
             self.assertEqual([p.name for p in folder.iterdir()], ['libandroid.so'])
             self.assertEqual((folder/'libandroid.so').resolve(), lib/'libandroid.so')
         self.assertFalse(folder.exists())  # ExitStack cleanup removed it.
+        # The platform-ns helper is a dependency of the staged stubs, never
+        # staged itself: platform_stub_dir stages only PLATFORM_STUBS.
+        self.assertNotIn('libtermux-platform-ns.so', probe.PLATFORM_STUBS)
         # Only the two named stubs directly under PREFIX/lib are system-like;
         # any other prefix library, nested lookalike remains foreign.
         probe.reject_foreign([lib/'libandroid.so', lib/'libmediandk.so'], (self.root,))
+        # The builder stubs DT_NEEDED libtermux-platform-ns.so via their
+        # absolute PREFIX/lib RUNPATH, so loading a staged stub maps exactly
+        # PREFIX/lib/libtermux-platform-ns.so. Accept only that exact shape,
+        # and only with a staged dir bound; it never publishes. Without the
+        # bound dir (shell/Node clean env) the same path stays foreign.
+        staged_dir = self.prefix/'tmp/hft-stubs-test'
+        probe.reject_foreign([lib/'libtermux-platform-ns.so'], (self.root,), staged_dir)
+        with self.assertRaisesRegex(RuntimeError, 'foreign library'):
+            probe.reject_foreign([lib/'libtermux-platform-ns.so'], (self.root,))
+        for foreign in (lib/'libtermux-platform-ns.so.1', staged_dir/'libtermux-platform-ns.so',
+                        lib/'sub/libtermux-platform-ns.so'):
+            with self.subTest(foreign=foreign.name), self.assertRaisesRegex(RuntimeError, 'foreign library'):
+                probe.reject_foreign([foreign], (self.root,), staged_dir)
         for foreign in (lib/'libssl.so.3', lib/'sub/libandroid.so', lib/'libandroid.so.1'):
             with self.subTest(foreign=foreign.name), self.assertRaisesRegex(RuntimeError, 'foreign library'):
                 probe.reject_foreign([foreign], (self.root,))
         # Staged copies live in a private temp subdir, not PREFIX/lib: the
         # loader opens the staging path, so maps reports that shape. Only
         # the exact staged dir + exact SONAMEs are accepted, never published.
-        staged_dir = self.prefix/'tmp/hft-stubs-test'
         staged_dir.mkdir(parents=True)
         for name in probe.PLATFORM_STUBS:
             (staged_dir/name).touch()
