@@ -181,7 +181,8 @@ def receipt(work, out, head, run, attempt):
     # Only explicit identities, fixed labels and computed hashes may leave this job.
     hashes, _ = sealed_handoff(work, out, identity(head))
     files = {'before': work/'before.json', 'installed': out/'installed.json',
-             'archive': out/'hermes-ft-aarch64.tar.gz', 'audit': out/'audit.json',
+             'archive': out/'hermes-ft-aarch64.tar.gz',
+             'deb': out/'hermes-for-termux_1.0.8-1_aarch64.deb', 'audit': out/'audit.json',
              'imports': out/'imports.json',
              'node_offline': out/'node-offline.json', 'node_online': out/'node-online.json'}
     return {'schema': 1, 'scope': 'arm64-bionic-container-only', 'head': head, 'run': run, 'attempt': attempt,

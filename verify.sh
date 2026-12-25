@@ -17,6 +17,13 @@ mkdir .work/candidate
 tar -xzf "$archive" -C .work/candidate --no-same-owner --same-permissions
 python3 -B offline.py compare "$first" .work/candidate >out/roundtrip.json
 cmp out/compare.json out/roundtrip.json
+# Build the .deb from the verified round-tripped candidate just compared
+# above (not from .work/first/runtime directly), before the Docker probes,
+# so the package is bound to the exact tree that was archived and compared.
+# Append its digest to SHA256SUMS now, before the later --check --strict.
+bash packaging/deb/build-deb.sh .work/candidate out/hermes-for-termux_1.0.8-1_aarch64.deb
+python3 -B ci/deb-checks.py out/hermes-for-termux_1.0.8-1_aarch64.deb >out/deb-checks.json
+sha256sum out/hermes-for-termux_1.0.8-1_aarch64.deb >>out/SHA256SUMS
 # The runner uid need not be 1000. Do not widen permissions or follow links.
 sudo chown -hR 1000:1000 .work/candidate
 image=$(jq -er .builder pins.json)
