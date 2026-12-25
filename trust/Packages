@@ -1,0 +1,9 @@
+Package: hermes-agent
+Version: 0.23.6~canary.20261204T064749Z-1
+Architecture: aarch64
+Maintainer: Nous Research
+Installed-Size: 890164
+Description: Hermes Agent CLI for Termux (self-contained bundled python/node/venv)
+Filename: pool/canary.20261204T064749Z-v0.23.6/h/hermes-agent_0.23.6~canary.20261204T064749Z-1_aarch64.deb
+Size: 197113628
+SHA256: b1c2341c89587aca39c32e1518d79e8c7520bc6dfa09f7800202b672754fbc2b

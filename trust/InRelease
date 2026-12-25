@@ -1,0 +1,25 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: Hermes Agent
+Label: hermes-agent
+Suite: hermes-canary
+Codename: hermes-canary
+Architectures: aarch64
+Components: main
+Acquire-By-Hash: yes
+Description: Hermes Agent apt repository (hermes-canary)
+Date: Fri, 04 Dec 2026 07:29:11 UTC
+SHA256:
+ 56360383ed643477a34cada149a40c823d702f5d3e40bdda3aa9b0696e8c1137      414 main/binary-aarch64/Packages
+ 82790bf80320f51ac9bade6c8ff0d99d808f60849eedad47f9b3b85863f56106      300 main/binary-aarch64/Packages.gz
+SHA512:
+ 72988aa15bdd7f5d82b001ab28138f9376afa8dc15e43a921616906e1cff4702b6d4754cd9fb843ce72b6e7be3aa7f3e1df0b7d73258e6d2c5f8464ff48b1e61      414 main/binary-aarch64/Packages
+ c34356d1a91b7aba812970c240e87f4a2eac1f05b7b6072be26f679fc1ab3e5be93df7a49c430a6538afd6b344849b1759bf1786b584097de110ac0fe2a64a91      300 main/binary-aarch64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQTFcrX90aKcz6mpEraECwhI4TkVbQUCaxJrxwAKCRCECwhI4TkV
+bQ6jAQDvuvKwN41aKULMkhWjrJRy7TR0ApldiNlc0aElX2ykwwD+LsgliwUDSM2l
+qkZngOQkMT/9qvXWjJuVNmM2hmljtgc=
+=FZFf
+-----END PGP SIGNATURE-----
