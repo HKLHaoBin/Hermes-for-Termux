@@ -420,12 +420,45 @@ def isolate(folder):
     os.chdir(workspace)
 
 
+# Platform/NDK stub libraries that pinned Termux ffmpeg objects DT_NEEDED
+# (libavcodec/libavutil need libandroid.so; libavcodec also libmediandk.so).
+# Relocation treats them as system libraries and the payload ships neither;
+# real Android resolves them from /system/lib64, but the Docker builder
+# image only carries them under the Termux prefix lib dir. The probe stages
+# exactly those two files, when present, in a private dir used solely as
+# ffmpeg's LD_LIBRARY_PATH, so no payload library can be shadowed.
+PLATFORM_STUBS = ('libandroid.so', 'libmediandk.so')
+
+
+def platform_stub_dir(stack):
+    """Stage present platform stubs privately; absent ones stay absent.
+
+    Returns a directory containing symlinks to PREFIX/lib/<stub> for each
+    stub that exists there, or None when neither exists (real Android then
+    resolves both from its platform default paths). The caller owns cleanup
+    through the ExitStack.
+    """
+    staged = [name for name in PLATFORM_STUBS if (PREFIX/'lib'/name).is_file()]
+    if not staged:
+        return None
+    try:
+        folder = Path(tempfile.mkdtemp(prefix='hft-stubs-', dir=str(PREFIX/'tmp')))
+    except OSError:
+        folder = Path(tempfile.mkdtemp(prefix='hft-stubs-'))
+    stack.callback(shutil.rmtree, folder, ignore_errors=True)
+    for name in staged:
+        (folder/name).symlink_to(PREFIX/'lib'/name)
+    return folder
+
+
 def reject_foreign(paths, allowed):
     system = (Path('/system'), Path('/apex'), PREFIX/'opt/aosp/lib64')
     for path in paths:
         check('..' not in path.parts and not path.name.endswith(' (deleted)'), 'stale mapping')
         if path.is_relative_to(ROOT):
             check(any(path.is_relative_to(d) for d in allowed), 'cross-tool mapping')
+        elif path.parent == PREFIX/'lib' and path.name in PLATFORM_STUBS:
+            continue  # Staged platform stub (see PLATFORM_STUBS); never published.
         else:
             check(any(path.is_relative_to(d) for d in system), 'foreign library')
 
@@ -498,6 +531,11 @@ def failure_label(error):
     Anything else reports just the exception type.
     """
     label = str(error)
+    early = re.fullmatch(r'early child exit: ([A-Za-z0-9_.-]+) code=(-?[0-9]+)( missing-library)?', label)
+    if early:
+        # Tool basename and the child's own exit code only; never stderr
+        # text, library paths or any other value from the child.
+        return 'early child exit: '+early.group(1)+' code='+early.group(2)+(early.group(3) or '')
     if label in _FAILURE_LABELS:
         return label
     if label.startswith('unexpected PATH selection: '):
@@ -511,13 +549,36 @@ def failure_label(error):
     return type(error).__name__
 
 
-def observe(child, exe, allowed, required):
+def _early_exit(child, exe, stderr_file):
+    """Classify a dead child by exit code alone; stderr text stays private.
+
+    A bounded tail is inspected in-process only for the fixed token
+    'missing-library' (a loader 'not found' diagnostic naming a shared
+    object). No stderr bytes, paths or library names ever reach the label.
+    """
+    code = child.poll()
+    detail = f'early child exit: {exe.name} code={code}'
+    if stderr_file is not None:
+        try:
+            stderr_file.seek(0, os.SEEK_END)
+            size = stderr_file.tell()
+            stderr_file.seek(max(0, size-4096))
+            tail = stderr_file.read()
+        except (OSError, ValueError):
+            tail = b''
+        if b'.so' in tail and b'not found' in tail:
+            detail += ' missing-library'
+    return RuntimeError(detail)
+
+
+def observe(child, exe, allowed, required, stderr_file=None):
     proc = Path('/proc')/str(child.pid)
     deadline = time.monotonic()+20
     previous = None
     stable = 0
     while time.monotonic() < deadline:
-        check(child.poll() is None, 'early child exit')
+        if child.poll() is not None:
+            raise _early_exit(child, exe, stderr_file)
         libs = {Path(parts[5]) for line in (proc/'maps').read_text().splitlines()
                 if len(parts := line.split(None, 5)) == 6 and parts[5].startswith('/') and shared_library(parts[5])}
         if (proc/'exe').resolve() == exe.resolve() and libs and waiting_for_input(proc) and all(any(
@@ -559,21 +620,36 @@ def children():
     report, controls = {}, {}
     external = external_interpreter()
     with ExitStack() as stack:
-        def start(args):
+        errors = {}
+        def start(args, env=None):
+            # Bounded private stderr capture (anonymous temp file): a loader
+            # failure stays diagnosable by exit code without ever publishing
+            # child text, and a chatty child cannot deadlock on a pipe.
+            err = stack.enter_context(tempfile.TemporaryFile(prefix='hft-child-err-'))
             proc = stack.enter_context(subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                        stderr=subprocess.DEVNULL))
+                                                        stderr=err, env=env))
+            errors[proc] = err
             stack.callback(stop, proc)
             return proc
 
+        # ffmpeg's pinned objects DT_NEEDED libandroid.so/libmediandk.so,
+        # which relocation leaves to platform default paths. Real Android
+        # provides both under /system/lib64; the Docker builder image only
+        # carries them under PREFIX/lib. Stage exactly those files (when
+        # present) for ffmpeg alone -- shell and Node keep the clean env.
+        stubs = platform_stub_dir(stack)
+        video_env = {**os.environ, 'LD_LIBRARY_PATH': str(stubs)} if stubs else None
         shell = start([PREFIX/'bin/sh', '-c', 'read -r x && printf "%s" "$x"'])
         js = start([node, '-e', "process.stdin.once('data', b=>process.stdout.write(JSON.stringify([process.platform,process.arch,process.version,b.toString()])))"])
         video = start(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pixel_format', 'rgb24',
                        '-video_size', '2x2', '-i', 'pipe:0', '-frames:v', '1', '-threads', '1',
-                       '-c:v', 'rawvideo', '-f', 'rawvideo', 'pipe:1'])
+                       '-c:v', 'rawvideo', '-f', 'rawvideo', 'pipe:1'], env=video_env)
         report['ffmpeg'] = observe(video, FF/'bin/ffmpeg', (FF/'lib', SHARED),
-                                   [('libavcodec.so.', FF/'lib'), ('libavformat.so.', FF/'lib'), ('libz.so', SHARED)])
+                                   [('libavcodec.so.', FF/'lib'), ('libavformat.so.', FF/'lib'), ('libz.so', SHARED)],
+                                   stderr_file=errors[video])
         report['node'] = observe(js, NODE/PREFIX.relative_to('/')/'bin/node', (NODE,),
-                                 [('libcrypto.so.4', NODE), ('libssl.so.4', NODE)])
+                                 [('libcrypto.so.4', NODE), ('libssl.so.4', NODE)],
+                                 stderr_file=errors[js])
         controls['internal'] = python_child(Path(sys.executable), True)
         if external is not None:
             clean = {k:os.environ[k] for k in ('PREFIX','HOME','TMPDIR')}

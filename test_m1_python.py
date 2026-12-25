@@ -387,6 +387,64 @@ class PythonEvidenceTests(unittest.TestCase):
         self.assertEqual(probe.failure_label(OSError('Permission denied: /work/old')), 'OSError')
         self.assertEqual(probe.failure_label(SystemExit(1)), 'SystemExit')
 
+    def test_early_child_exit_label_carries_only_tool_and_code(self):
+        self.assertEqual(probe.failure_label(
+            RuntimeError('early child exit: ffmpeg code=127 missing-library')),
+            'early child exit: ffmpeg code=127 missing-library')
+        self.assertEqual(probe.failure_label(
+            RuntimeError('early child exit: node code=-6')), 'early child exit: node code=-6')
+        # A path-shaped or embellished lookalike never publishes its values.
+        self.assertEqual(probe.failure_label(
+            RuntimeError('early child exit: /isolated/work/ffmpeg code=127')), 'RuntimeError')
+        self.assertEqual(probe.failure_label(
+            RuntimeError('early child exit: ffmpeg code=127 /isolated/work/hft test/libandroid.so')),
+            'RuntimeError')
+
+    def test_observe_early_exit_classifies_loader_failure_without_leaking(self):
+        import io
+        proc_root = self.temp/'proc'
+        pid = 130
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        (proc/'maps').write_text('')
+        stderr = io.BytesIO(
+            b'CANNOT LINK EXECUTABLE "ffmpeg": library "'
+            + str(self.temp/'secret dir/libandroid.so').encode() + b'" not found\n')
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: 127})()
+        with patch.object(probe, 'Path', side_effect=lambda v, *a: proc_root if v == '/proc' else Path(v, *a)), \
+                self.assertRaises(RuntimeError) as caught:
+            probe.observe(child, exe, (self.root,), [], stderr_file=stderr)
+        self.assertEqual(str(caught.exception), 'early child exit: ffmpeg code=127 missing-library')
+        self.assertNotIn(str(self.temp), probe.failure_label(caught.exception))
+        # A plain nonzero exit without a loader diagnostic stays unclassified.
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: 1})()
+        with patch.object(probe, 'Path', side_effect=lambda v, *a: proc_root if v == '/proc' else Path(v, *a)), \
+                self.assertRaises(RuntimeError) as caught:
+            probe.observe(child, exe, (self.root,), [], stderr_file=io.BytesIO(b'Invalid argument\n'))
+        self.assertEqual(str(caught.exception), 'early child exit: ffmpeg code=1')
+
+    def test_platform_stub_staging_and_mapping_scope_are_exact(self):
+        from contextlib import ExitStack
+        lib = self.prefix/'lib'
+        lib.mkdir(parents=True)
+        (lib/'libandroid.so').touch()
+        (self.prefix/'tmp').mkdir()
+        with ExitStack() as stack:
+            folder = probe.platform_stub_dir(stack)
+            self.assertEqual([p.name for p in folder.iterdir()], ['libandroid.so'])
+            self.assertEqual((folder/'libandroid.so').resolve(), lib/'libandroid.so')
+        self.assertFalse(folder.exists())  # ExitStack cleanup removed it.
+        # Only the two named stubs directly under PREFIX/lib are system-like;
+        # any other prefix library, nested lookalike remains foreign.
+        probe.reject_foreign([lib/'libandroid.so', lib/'libmediandk.so'], (self.root,))
+        for foreign in (lib/'libssl.so.3', lib/'sub/libandroid.so', lib/'libandroid.so.1'):
+            with self.subTest(foreign=foreign.name), self.assertRaisesRegex(RuntimeError, 'foreign library'):
+                probe.reject_foreign([foreign], (self.root,))
+        (lib/'libandroid.so').unlink()
+        with ExitStack() as stack:
+            self.assertIsNone(probe.platform_stub_dir(stack))
+
     def test_dangling_or_cross_tree_interpreter_is_not_absent(self):
         directory = self.prefix/'bin'
         directory.mkdir(parents=True)
