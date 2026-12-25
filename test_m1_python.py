@@ -616,6 +616,47 @@ class PythonEvidenceTests(unittest.TestCase):
         with ExitStack() as stack:
             self.assertIsNone(probe.platform_stub_dir(stack))
 
+    def test_ffprobe_tail_run_gets_staged_stub_env_rg_uv_do_not(self):
+        # ffprobe shares libavcodec/libavutil with ffmpeg, so it needs the
+        # same staged platform stubs; hermes-ft unsets LD_LIBRARY_PATH, so
+        # a bare run(['ffprobe', ...]) dies in the loader off Android.
+        # The env must carry ONLY the bound staging dir, and rg/uv -- which
+        # passed without stubs -- must keep the clean inherited env.
+        with patch.dict(os.environ, {'LD_LIBRARY_PATH': '/must/not/leak', 'MARKER': 'kept'}):
+            env = probe.platform_stub_env(self.temp/'hft-stubs-x')
+            self.assertEqual(env['LD_LIBRARY_PATH'], str(self.temp/'hft-stubs-x'))
+            self.assertEqual(env['MARKER'], 'kept')
+            self.assertNotIn('/must/not/leak', env['LD_LIBRARY_PATH'])
+            self.assertIsNone(probe.platform_stub_env(None))
+        # Structural contract: the ffprobe run() call in children() is
+        # inside the ExitStack that owns the staging dir (so the dir is
+        # still alive) and passes env=video_env; rg/uv pass no env at all.
+        source = (HERE/'python_probe.py').read_text()
+        tree = ast.parse(source)
+        children = next(n for n in ast.walk(tree)
+                        if isinstance(n, ast.FunctionDef) and n.name == 'children')
+
+        def runs(node, inside_stack=False):
+            found = []
+            for child in ast.iter_child_nodes(node):
+                found.extend(runs(child, inside_stack or (
+                    isinstance(child, ast.With) and 'ExitStack' in ast.unparse(child.items[0].context_expr))))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'run':
+                first = node.args[0] if node.args else None
+                tool = (first.elts[0].value if isinstance(first, ast.List) and first.elts
+                        and isinstance(first.elts[0], ast.Constant) else None)
+                if tool in ('rg', 'uv', 'ffprobe'):
+                    env_kw = next((k for k in node.keywords if k.arg == 'env'), None)
+                    found.append((tool, inside_stack,
+                                  ast.unparse(env_kw.value) if env_kw else None))
+            return found
+
+        seen = dict((tool, (inside, env)) for tool, inside, env in runs(children))
+        self.assertEqual(seen['ffprobe'], (True, 'video_env'),
+                         'ffprobe must run inside the stub ExitStack with video_env')
+        for tool in ('rg', 'uv'):
+            self.assertIsNone(seen[tool][1], tool+' must keep the clean inherited env')
+
     def test_dangling_or_cross_tree_interpreter_is_not_absent(self):
         directory = self.prefix/'bin'
         directory.mkdir(parents=True)

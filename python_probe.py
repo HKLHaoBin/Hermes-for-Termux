@@ -679,6 +679,21 @@ def stop(child):
     child.wait(timeout=5)
 
 
+def platform_stub_env(stubs):
+    """Env for a libav* child: inherited env + bound stub dir only.
+
+    None when no stub was staged (real Android resolves from /system),
+    preserving the old clean-env behaviour for ffprobe exactly as for
+    ffmpeg. Never appends: an inherited LD_LIBRARY_PATH (hermes-ft
+    unsets it, but children() asserts that) must not shadow or leak.
+    The staging dir exists only inside the caller's ExitStack, so the
+    ffprobe invocation below must stay inside that stack.
+    """
+    if stubs is None:
+        return None
+    return {**os.environ, 'LD_LIBRARY_PATH': str(stubs)}
+
+
 def children():
     from pm import environments as pm
     from pm import install
@@ -711,8 +726,11 @@ def children():
         # provides both under /system/lib64; the Docker builder image only
         # carries them under PREFIX/lib. Stage exactly those files (when
         # present) for ffmpeg alone -- shell and Node keep the clean env.
+        # ffprobe shares libavcodec/libavutil (pinned deb: libavcodec needs
+        # both stubs, libavutil libandroid.so), so the tail ffprobe below
+        # gets the same video_env; rg/uv keep the clean inherited env.
         stubs = platform_stub_dir(stack)
-        video_env = {**os.environ, 'LD_LIBRARY_PATH': str(stubs)} if stubs else None
+        video_env = platform_stub_env(stubs)
         shell = start([PREFIX/'bin/sh', '-c', 'read -r x && printf "%s" "$x"'])
         js = start([node, '-e', "process.stdin.once('data', b=>process.stdout.write(JSON.stringify([process.platform,process.arch,process.version,b.toString()])))"])
         video = start(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pixel_format', 'rgb24',
@@ -749,9 +767,13 @@ def children():
         report['node_version'] = data[2]
         check(shell.communicate(b'proof\n', timeout=10)[0] == b'proof' and shell.returncode == 0, 'external sh')
         report['external_shell'] = 'verified'
+        # ffprobe needs the same staged platform stubs as ffmpeg (shared
+        # libavcodec/libavutil DT_NEEDED); it must run here, inside the
+        # ExitStack that owns the staging dir. rg/uv need no stubs and
+        # keep the clean inherited env.
+        check(run(['ffprobe','-version'], env=video_env).startswith(b'ffprobe version'), 'ffprobe')
     check(run(['rg', '--no-config', '-Fx', 'Coexist', '-'], input=b'no\nCoexist\n') == b'Coexist\n', 'rg')
     check(run(['uv','--version']).startswith(b'uv 0.12.23'), 'uv')
-    check(run(['ffprobe','-version']).startswith(b'ffprobe version'), 'ffprobe')
     # Exercise the detached gateway's module form without starting a service.
     check(run([sys.executable, '-m', 'hermes_cli.main', '--profile', 'default', 'gateway', '--help'],
               cwd=ROOT/'app'), 'gateway module')
