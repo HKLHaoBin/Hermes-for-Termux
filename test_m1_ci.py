@@ -252,9 +252,9 @@ class Workflow(unittest.TestCase):
         self.assertIn('permissions:\n  contents: read', flow)
         # Private, expiring (7-day) test handoff for the maintainer's own device
         # only; not a public redistribution/release. Webapp redistribution
-        # rights are NOT cleared by this upload. The archive path is
-        # receipt-bound (receipt.json sha256.archive == sha256 of the tarball).
-        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the receipt and the receipt-bound runtime archive may leave the runner')
+        # rights are NOT cleared by this upload. The archive and .deb paths are
+        # receipt-bound (receipt.json sha256.archive/sha256.deb == their digests).
+        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the receipt and the receipt-bound runtime archive and .deb may leave the runner')
         self.assertNotIn('actions/download-artifact', flow)
         self.assertNotIn('include-hidden-files:', flow)
         self.assertNotIn('M1_WEB', flow)
@@ -283,12 +283,26 @@ class Workflow(unittest.TestCase):
         self.assertLess(arm.index('bash verify.sh'), arm.index('actions/upload-artifact@'))
         upload = arm.split('actions/upload-artifact@')[1]
         self.assertIn('path: |', upload)
-        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz'])
+        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz', 'out/hermes-for-termux_1.0.8-1_aarch64.deb'])
         for name, log in (('bionic build failed', 'bionic-build.log'), ('webapp build failed', 'web-build.log'),
                           ('cold assembly failed', 'cold.log'), ('verify failed', 'probes.log')):
             with self.subTest(log=log):
                 self.assertIn(name, arm)
                 self.assertIn(f'cat "$RUNNER_TEMP/{log}"', arm)
+
+    def test_verify_builds_and_checks_deb_from_verified_candidate(self):
+        script = (ROOT/'verify.sh').read_text(encoding='utf-8')
+        build = 'bash packaging/deb/build-deb.sh .work/candidate out/hermes-for-termux_1.0.8-1_aarch64.deb'
+        checks = 'python3 -B ci/deb-checks.py out/hermes-for-termux_1.0.8-1_aarch64.deb >out/deb-checks.json'
+        append = 'sha256sum out/hermes-for-termux_1.0.8-1_aarch64.deb >>out/SHA256SUMS'
+        for rule in (build, checks, append):
+            self.assertIn(rule, script)
+        # Built from the round-tripped candidate, right after the compare,
+        # and its digest enters SHA256SUMS before the later strict check.
+        self.assertLess(script.index('cmp out/compare.json out/roundtrip.json'), script.index(build))
+        self.assertLess(script.index(append), script.index('sha256sum --check --strict out/kit.sha256 out/SHA256SUMS'))
+        self.assertLess(script.index(checks), script.index('ci/checks.py receipt'))
+        self.assertIn("'deb': out/'hermes-for-termux_1.0.8-1_aarch64.deb'", (ROOT/'ci/checks.py').read_text(encoding='utf-8'))
 
     def test_artifact_filter_rechecks_files_even_with_a_matching_inventory(self):
         with tempfile.TemporaryDirectory(prefix='web handoff ') as tmp:
@@ -358,7 +372,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual(script.count('--network bridge'), 1)
         self.assertNotRegex(script, r'--privileged|--network host|docker pull|runtime.tar.gz|native.tar.gz')
         order = ['ci/checks.py staged', 'tar --sort=name', 'sha256sum --check', 'tar -xzf',
-                 'offline.py compare', 'chown -hR 1000:1000', '--network none',
+                 'offline.py compare', 'packaging/deb/build-deb.sh .work/candidate',
+                 'ci/deb-checks.py', 'sha256sum out/hermes-for-termux_1.0.8-1_aarch64.deb >>out/SHA256SUMS',
+                 'chown -hR 1000:1000', '--network none',
                  '--verify-runtime', '--verify-children', '--version', 'webapp --help',
                  '"$root/bin/node" "$root/node_probe.cjs" offline', 'ci/checks.py offline',
                  '--network bridge', '"$root/bin/node" "$root/node_probe.cjs" online', 'ci/checks.py receipt']
@@ -370,7 +386,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(arm.count('actions/upload-artifact@'), 1)
         upload = arm.split('actions/upload-artifact@')[1]
         self.assertIn('path: |', upload)
-        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz'])
+        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz', 'out/hermes-for-termux_1.0.8-1_aarch64.deb'])
         self.assertIn('if-no-files-found: error', upload)
 
     def test_standalone_node_uses_existing_private_home_in_each_invocation(self):
@@ -639,6 +655,7 @@ class ContainerEvidence(unittest.TestCase):
             record(work/'build', HEAD, inputs, 'aarch64-linux-android', '3.14.6', {'clang':'test'}, {'h':'test'})
             seal = seal_handoff(work)
             (out/'hermes-ft-aarch64.tar.gz').write_bytes(b'fixture')
+            (out/'hermes-for-termux_1.0.8-1_aarch64.deb').write_bytes(b'deb-fixture')
             for name in ('compare', 'roundtrip'):
                 (out/(name+'.json')).write_text(json.dumps({'entries': 5, 'tree_sha256': '1'*64}))
             audit = {'mode': 'check', 'ok': True, 'release_ready': False, 'page_scope': '4K-only',
@@ -697,6 +714,7 @@ class ContainerEvidence(unittest.TestCase):
             self.assertEqual(result['sha256']['kit'], seal)
             self.assertEqual(result['sha256']['native'], recipe.sha(saved))
             self.assertEqual(result['sha256']['installed'], recipe.sha((out/'installed.json').read_bytes()))
+            self.assertEqual(result['sha256']['deb'], recipe.sha((out/'hermes-for-termux_1.0.8-1_aarch64.deb').read_bytes()))
             self.assertEqual(result['sha256']['children'], recipe.sha((out/'children.json').read_bytes()))
             self.assertEqual(result['scope'], 'arm64-bionic-container-only')
             self.assertEqual(result.get('tool_paths'), {

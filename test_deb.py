@@ -200,6 +200,38 @@ class ResidualTests(unittest.TestCase):
         errors = deb_checks.scan_residuals(payloads)
         self.assertTrue(any("hft test" in e for e in errors), errors)
 
+    def test_upstream_app_relative_work_refs_pass(self):
+        # Exact shapes found in the real assembled tree (M1 artifact):
+        # upstream app/ ships its own build scripts that reference a
+        # relative/variable payload scratch dir and a fixed /out mount.
+        # These are resolved at that script's runtime, not baked-in
+        # build-host paths, and must not fail the deb re-open checks.
+        payloads = {
+            "test_termux_runtime_libs.py":
+                'scratch = tmp_path / "payload/.work/runtime-libs/extract/liba"',
+            "action.yml":
+                "termux-build/payload/.work/resolved.txt\n"
+                "termux-build/payload/.work/build_set.txt",
+            "termux_build.sh":
+                '--lock "$PAYLOAD_ROOT/.work/tree/uv.lock" \\\n'
+                'C_RESOLVED="/out/.work/resolved.txt"\n'
+                'C_BUILD_SET="/out/.work/build_set.txt"',
+            "build_deb.sh":
+                'python3 - "$PAYLOAD_ABS/.work/resolved.txt" '
+                '"$PAYLOAD_ABS/.work/build_set.txt"\n'
+                '--root "$ROOT" --requirements "$ROOT/.work/resolved-reqs.txt"',
+        }
+        self.assertEqual(deb_checks.scan_residuals(payloads), [])
+
+    def test_absolute_build_checkout_work_detected(self):
+        for text in (
+            "/home/runner/work/repo/.work/first/runtime",
+            b"\x7fELF\x00/home/runner/.work/first/runtime\x00",
+            "ROOT=/srv/build/.work/first/runtime",
+        ):
+            errors = deb_checks.scan_residuals({"x": text})
+            self.assertTrue(any("/.work/" in e for e in errors), (text, errors))
+
     def test_prefix_alone_not_flagged_but_work_is(self):
         payloads = {
             "x": "/data/data/com.termux/files/usr/lib/hermes-for-termux/.work/x"
