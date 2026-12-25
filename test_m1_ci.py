@@ -248,8 +248,11 @@ class Workflow(unittest.TestCase):
         self.assertIn('branches: [feat/issue-2-independent-runtime, integration/m1-runtime]', flow)
         self.assertNotRegex(flow, r'\b(main|needs|workflow_dispatch|pull_request|secrets|write|continue-on-error)\b')
         self.assertIn('permissions:\n  contents: read', flow)
-        # A one-day Webapp artifact in a public repository is not a private handoff.
-        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the summary receipt may leave the runner')
+        # Private, expiring (7-day) test handoff for the maintainer's own device
+        # only; not a public redistribution/release. Webapp redistribution
+        # rights are NOT cleared by this upload. The archive path is
+        # receipt-bound (receipt.json sha256.archive == sha256 of the tarball).
+        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the receipt and the receipt-bound runtime archive may leave the runner')
         self.assertNotIn('actions/download-artifact', flow)
         self.assertNotIn('include-hidden-files:', flow)
         self.assertNotIn('M1_WEB', flow)
@@ -276,7 +279,9 @@ class Workflow(unittest.TestCase):
         self.assertLess(arm.index('offline.py prepare .work/inputs .work/build'), arm.index('bash /recipe/native.sh'))
         self.assertLess(arm.index('ci/web.py .work/web'), arm.index('bash ci/cold.sh'))
         self.assertLess(arm.index('bash verify.sh'), arm.index('actions/upload-artifact@'))
-        self.assertEqual(re.findall(r'path: (.+)', arm.split('actions/upload-artifact@')[1]), ['out/receipt.json'])
+        upload = arm.split('actions/upload-artifact@')[1]
+        self.assertIn('path: |', upload)
+        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz'])
         for name, log in (('cold assembly failed', 'cold.log'), ('verify failed', 'probes.log')):
             with self.subTest(log=log):
                 self.assertIn(name, arm)
@@ -361,7 +366,8 @@ class Workflow(unittest.TestCase):
         self.assertLess(arm.index('bash ci/cold.sh'), arm.index('bash verify.sh'))
         self.assertEqual(arm.count('actions/upload-artifact@'), 1)
         upload = arm.split('actions/upload-artifact@')[1]
-        self.assertEqual(re.findall(r'path: (.+)', upload), ['out/receipt.json'])
+        self.assertIn('path: |', upload)
+        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz'])
         self.assertIn('if-no-files-found: error', upload)
 
     def test_standalone_node_uses_existing_private_home_in_each_invocation(self):

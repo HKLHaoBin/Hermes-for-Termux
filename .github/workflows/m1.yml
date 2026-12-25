@@ -48,7 +48,6 @@ jobs:
             -v "$PWD/recipe.py:/recipe/recipe.py:ro" -v "$PWD/verify_inputs.py:/recipe/verify_inputs.py:ro" \
             "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1
           sudo chown -hR "$(id -u):$(id -g)" .work/build
-      # No artifact transport: the Webapp is not cleared for redistribution.
       - name: Build and verify the pinned Webapp on the same ARM64 runner
         run: |
           set -euo pipefail
@@ -72,9 +71,14 @@ jobs:
             cat "$RUNNER_TEMP/probes.log" >&2 || true
             exit 1
           }
+      # Private, expiring (7-day) test handoff for the maintainer's own device
+      # only — NOT a public redistribution/release. Webapp redistribution
+      # rights are NOT cleared by this upload.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: m1-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: out/receipt.json
+          path: |
+            out/receipt.json
+            out/hermes-ft-aarch64.tar.gz
           if-no-files-found: error
           retention-days: 7
