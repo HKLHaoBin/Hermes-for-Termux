@@ -437,6 +437,42 @@ class PythonEvidenceTests(unittest.TestCase):
             result = probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
         self.assertEqual(result, [str(required.relative_to(self.root))])
 
+    def test_observe_accepts_exact_staged_stub_and_never_publishes_it(self):
+        # ffmpeg maps the staged stub copies (private temp subdir), not
+        # PREFIX/lib. The accept must cover exactly that dir+SONAME shape
+        # and the published list stays payload-only (FF/lib + SHARED).
+        proc_root = self.temp/'proc'
+        pid = 133
+        proc = proc_root/str(pid)
+        proc.mkdir(parents=True)
+        exe = self.root/'tools/ffmpeg/bin/ffmpeg'
+        required = self.root/'runtime-libs/lib/libz.so.1'
+        staged_dir = self.prefix/'tmp/hft-stubs-test'
+        staged = staged_dir/'libandroid.so'
+        for path in (exe, required, staged):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (proc/'exe').symlink_to(exe)
+        self._alias_stdin(proc)
+        (proc/'maps').write_text(''.join(f'1-2 r-xp 00 00:00 1 {path}\n' for path in (exe, required, staged)))
+        (proc/'stat').write_text('(ffmpeg) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0')
+        (proc/'syscall').write_text('63 0x0 0x4000 0x100 0x0 0x0 0x0 0x0 0x0')
+        original_path = probe.Path
+
+        def path(value, *args):
+            return proc_root if value == '/proc' else original_path(value, *args)
+
+        child = type('Child', (), {'pid': pid, 'poll': lambda self: None})()
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'):
+            result = probe.observe(child, exe, (self.root,), [('libz.so', required.parent)], stubs=staged_dir)
+        # Only the payload library publishes; the staged stub never does.
+        self.assertEqual(result, [str(required.relative_to(self.root))])
+        self.assertNotIn(str(staged), result)
+        # The same maps without the bound staged dir are still foreign.
+        with patch.object(probe, 'Path', side_effect=path), patch.object(probe.time, 'sleep'), \
+                self.assertRaisesRegex(RuntimeError, 'foreign library'):
+            probe.observe(child, exe, (self.root,), [('libz.so', required.parent)])
+
     def test_failure_label_publishes_only_audited_check_names(self):
         self.assertEqual(probe.failure_label(RuntimeError('PM Python')), 'PM Python')
         self.assertEqual(probe.failure_label(RuntimeError('wrong libssl')), 'wrong libssl')
@@ -506,6 +542,24 @@ class PythonEvidenceTests(unittest.TestCase):
         for foreign in (lib/'libssl.so.3', lib/'sub/libandroid.so', lib/'libandroid.so.1'):
             with self.subTest(foreign=foreign.name), self.assertRaisesRegex(RuntimeError, 'foreign library'):
                 probe.reject_foreign([foreign], (self.root,))
+        # Staged copies live in a private temp subdir, not PREFIX/lib: the
+        # loader opens the staging path, so maps reports that shape. Only
+        # the exact staged dir + exact SONAMEs are accepted, never published.
+        staged_dir = self.prefix/'tmp/hft-stubs-test'
+        staged_dir.mkdir(parents=True)
+        for name in probe.PLATFORM_STUBS:
+            (staged_dir/name).touch()
+        probe.reject_foreign([staged_dir/name for name in probe.PLATFORM_STUBS], (self.root,), staged_dir)
+        for foreign in (staged_dir/'libssl.so.3', staged_dir/'libandroid.so.1',
+                        staged_dir/'sub/libandroid.so', self.prefix/'tmp/other/libandroid.so',
+                        self.temp/'elsewhere/libandroid.so'):
+            foreign.parent.mkdir(parents=True, exist_ok=True)
+            foreign.touch()
+            with self.subTest(foreign=str(foreign)), self.assertRaisesRegex(RuntimeError, 'foreign library'):
+                probe.reject_foreign([foreign], (self.root,), staged_dir)
+        # Without the staged dir bound, the same temp shape stays foreign.
+        with self.assertRaisesRegex(RuntimeError, 'foreign library'):
+            probe.reject_foreign([staged_dir/'libandroid.so'], (self.root,))
         (lib/'libandroid.so').unlink()
         with ExitStack() as stack:
             self.assertIsNone(probe.platform_stub_dir(stack))

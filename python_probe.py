@@ -451,14 +451,23 @@ def platform_stub_dir(stack):
     return folder
 
 
-def reject_foreign(paths, allowed):
+def _is_platform_stub(path, stubs):
+    # Exact staged copies (exact SONAMEs directly under the private staging
+    # dir) or, when the kernel reports the symlink target, the same two
+    # SONAMEs directly under PREFIX/lib. Nothing broader is system-like:
+    # other PREFIX/lib libraries stay foreign.
+    return path.name in PLATFORM_STUBS and (
+        (stubs is not None and path.parent == stubs) or path.parent == PREFIX/'lib')
+
+
+def reject_foreign(paths, allowed, stubs=None):
     system = (Path('/system'), Path('/apex'), PREFIX/'opt/aosp/lib64')
     for path in paths:
         check('..' not in path.parts and not path.name.endswith(' (deleted)'), 'stale mapping')
+        if _is_platform_stub(path, stubs):
+            continue  # Staged platform stub (see PLATFORM_STUBS); never published.
         if path.is_relative_to(ROOT):
             check(any(path.is_relative_to(d) for d in allowed), 'cross-tool mapping')
-        elif path.parent == PREFIX/'lib' and path.name in PLATFORM_STUBS:
-            continue  # Staged platform stub (see PLATFORM_STUBS); never published.
         else:
             check(any(path.is_relative_to(d) for d in system), 'foreign library')
 
@@ -625,7 +634,7 @@ def _early_exit(child, exe, stderr_file):
     return RuntimeError(detail)
 
 
-def observe(child, exe, allowed, required, stderr_file=None):
+def observe(child, exe, allowed, required, stderr_file=None, stubs=None):
     proc = Path('/proc')/str(child.pid)
     deadline = time.monotonic()+20
     previous = None
@@ -644,7 +653,7 @@ def observe(child, exe, allowed, required, stderr_file=None):
             # be loading late dependencies; the 20-second deadline remains the
             # bounded contract, rather than an elapsed-time readiness guess.
             if stable >= 1:
-                reject_foreign(libs, allowed)
+                reject_foreign(libs, allowed, stubs)
                 return sorted(str(p.relative_to(ROOT)) for p in libs if p.is_relative_to(ROOT))
         else:
             previous = None
@@ -700,7 +709,7 @@ def children():
                        '-c:v', 'rawvideo', '-f', 'rawvideo', 'pipe:1'], env=video_env)
         report['ffmpeg'] = observe(video, FF/'bin/ffmpeg', (FF/'lib', SHARED),
                                    [('libavcodec.so.', FF/'lib'), ('libavformat.so.', FF/'lib'), ('libz.so', SHARED)],
-                                   stderr_file=errors[video])
+                                   stderr_file=errors[video], stubs=stubs)
         report['node'] = observe(js, NODE/PREFIX.relative_to('/')/'bin/node', (NODE,),
                                  [('libcrypto.so.4', NODE), ('libssl.so.4', NODE)],
                                  stderr_file=errors[js])
