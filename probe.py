@@ -95,9 +95,16 @@ def main():
     stamp = json.loads((root/'app/install-stamp.json').read_bytes())
     check(stamp['commit'] == pins['upstream'] == json.loads((root/'webapp.json').read_bytes())['upstream'], 'mixed commits')
     check(webapp_dist_dir(root/'app') == root/'dist-webapp' and (root/'dist-webapp/index.html').stat().st_size, 'Webapp')
+    # PIL._imagingtk needs the optional Tcl/Tk runtime, which this payload
+    # deliberately does not ship; PIL itself and PIL._imaging already import
+    # above and are verified there. Every other .so must import and map.
     extensions = []
     for file in sorted(site.rglob('*.so')):
         name = '.'.join((*file.relative_to(site).parts[:-1], file.name.split('.')[0]))
+        if name == 'PIL._imagingtk':
+            check(file.name.startswith('_imagingtk'), 'unexpected imagingtk path: '+str(file))
+            print('skip optional tkinter extension', name, file, file=sys.stderr)
+            continue
         module = importlib.import_module(name)
         check(Path(module.__file__).resolve() == file and file.resolve() == file, 'wrong extension: '+name)
         extensions.append(str(file))

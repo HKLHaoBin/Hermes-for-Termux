@@ -406,6 +406,45 @@ python3() { [[ $* == '-B ci/checks.py offline' ]]; }
 
 
 class ContainerEvidence(unittest.TestCase):
+    def test_runtime_probe_skips_only_tkinter_extension(self):
+        # PIL._imagingtk loads Tcl/Tk at import time via PIL._tkinter_finder,
+        # which unguardedly imports tkinter; the payload ships no tkinter.
+        # PIL and PIL._imaging must still import, and no other .so may skip.
+        source = (ROOT/'probe.py').read_text(encoding='utf-8')
+        self.assertIn("'PIL._imagingtk'", source)
+        self.assertIn('skip optional tkinter extension', source)
+        self.assertIn("'PIL._imaging'", source)
+        self.assertIn("'pillow':'PIL'", source)
+        # Simulate the probe's extension enumeration over a fake site tree.
+        with tempfile.TemporaryDirectory(prefix='probe extensions ') as tmp:
+            site = Path(tmp)/'site-packages'
+            (site/'PIL').mkdir(parents=True)
+            for name in ('_imaging.cpython-314-aarch64-linux-android.so',
+                         '_imagingtk.cpython-314-aarch64-linux-android.so',
+                         '_imagingft.cpython-314-aarch64-linux-android.so'):
+                (site/'PIL'/name).write_bytes(b'fixture')
+            (site/'other').mkdir()
+            (site/'other'/'_ext.abi3.so').write_bytes(b'fixture')
+            skipped, kept = [], []
+            for file in sorted(site.rglob('*.so')):
+                name = '.'.join((*file.relative_to(site).parts[:-1], file.name.split('.')[0]))
+                if name == 'PIL._imagingtk':
+                    skipped.append(name)
+                    continue
+                kept.append(name)
+            self.assertEqual(skipped, ['PIL._imagingtk'])
+            self.assertEqual(sorted(kept), ['PIL._imaging', 'PIL._imagingft', 'other._ext'])
+        # Real PIL (if installed) imports without tkinter present in sys.modules
+        # graph: PIL/__init__ must not pull in _tkinter_finder or _imagingtk.
+        try:
+            import PIL
+        except ImportError:
+            self.skipTest('PIL not installed on host')
+        self.assertTrue(PIL.__version__)
+        self.assertNotIn('PIL._tkinter_finder', sys.modules)
+        self.assertNotIn('PIL._imagingtk', sys.modules)
+        self.assertNotIn('PIL.ImageTk', sys.modules)
+
     def test_node_report_rejects_duplicate_network_keys(self):
         from ci.checks import NODE, NODE_LIBS, node_report
         data = {'ok': True, 'mode': 'offline', 'node': 'v26.15.1', 'platform': 'android',
