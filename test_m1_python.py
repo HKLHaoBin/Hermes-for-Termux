@@ -724,6 +724,33 @@ class PythonEvidenceTests(unittest.TestCase):
         self.assertEqual(result, dict(fixture='host', isatty=False, challenge_verified=True,
                                       child_verified=True, status='verified', exit_code=0))
 
+    def test_challenge_reply_tolerates_wrapper_echo_but_never_substitutes(self):
+        # Regression (fix41): verify_reply used json.loads(result['output']) on
+        # the whole capture. A PTY route echoes the spawn command ahead of the
+        # child's one-line JSON reply (and login/snapshot wrappers can prepend
+        # lines), so the whole-capture parse raised a raw JSONDecodeError that
+        # published only the exception type. The reply extractor must find the
+        # child's JSON line, and must still reject a wrong reply / no reply.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('probe_under_test', HERE/'python_probe.py')
+        probe_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe_mod)
+        pid, answer = 12, [1, 2, 3, 4]
+        clean = json.dumps([pid, answer])
+        echoed = "exec '/isolated/work/hft test/venv/bin/python' -B -P -c \"respond(...)\"\r\n" + clean
+        wrapped = 'snapshot noise line\n' + clean + '\n'
+        self.assertEqual(probe_mod._challenge_reply(clean), [pid, answer])
+        self.assertEqual(probe_mod._challenge_reply(echoed), [pid, answer])
+        self.assertEqual(probe_mod._challenge_reply(wrapped), [pid, answer])
+        for bad in ('', 'no json here', '[1, 2', '[{"x": 1}] trailing junk'):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                probe_mod._challenge_reply(bad)
+        # A forged earlier line never wins over the real trailing reply, and a
+        # wrong trailing reply is returned for the exact-match check to reject
+        # (verify_reply), never silently accepted.
+        self.assertEqual(probe_mod._challenge_reply('[999, [0]]\n' + clean), [pid, answer])
+        self.assertEqual(probe_mod._challenge_reply('[999, [0]]'), [999, [0]])
+
     def test_reject_replay_fake_pid_live_child_and_exit_confusion(self):
         proc = self.temp/'proc'
         proc.mkdir()

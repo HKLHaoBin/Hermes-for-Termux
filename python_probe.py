@@ -312,10 +312,32 @@ def code_result(code_tool, kernels, code, task, internal):
     return result, {'cell_status': result['status'], 'kernel_ended': kernel['ended']}
 
 
+def _challenge_reply(output):
+    # The measured child's reply is one JSON line, but a PTY route echoes the
+    # full command (which embeds the space-bearing payload path) ahead of it,
+    # and login/snapshot wrappers can add their own lines. Parse the last
+    # JSON-array line instead of the whole capture; the exact-equality check
+    # in verify_reply still binds it to this child's challenge, so echoed or
+    # foreign text can never substitute a different reply.
+    try:
+        return json.loads(output)
+    except ValueError:
+        pass
+    for line in reversed(str(output).splitlines()):
+        line = line.strip()
+        if not line.startswith('['):
+            continue
+        try:
+            return json.loads(line)
+        except ValueError:
+            continue
+    raise RuntimeError('challenge mismatch')
+
+
 def verify_reply(evidence, result, extra):
     proc, start, expected, proof = evidence
     zero(result)
-    response = json.loads(result['output'])
+    response = _challenge_reply(result['output'])
     check('session_id' not in result and response == expected and type(response[0]) is int and
           all(type(n) is int for n in response[1]), 'challenge mismatch')
     try:
