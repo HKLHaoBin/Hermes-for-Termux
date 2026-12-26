@@ -409,6 +409,16 @@ class ContentsTests(unittest.TestCase):
         )
         self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
 
+    def test_runtime_hardlink_copy_of_canonical_notice_is_rejected(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        entries = self._good_entries() + [
+            ("-rw-r--r--", runtime + "0"),
+            deb_checks._Link(
+                "hrw-r--r--", runtime + "THIRD-PARTY-NOTICES.txt", runtime + "0"
+            ),
+        ]
+        self.assertEqual(deb_checks.check_contents(entries), [deb_checks.NOTICE_ENTRY_ERROR])
+
     def test_runtime_symlink_to_missing_notice_name_is_not_a_copy(self):
         runtime = PREFIX + "/lib/hermes-for-termux/"
         entries = self._good_entries() + [
