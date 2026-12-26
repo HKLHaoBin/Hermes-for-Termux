@@ -158,6 +158,16 @@ class NoticePackageTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
         self.assertEqual(result.stderr, "")
 
+    def test_hard_link_target_follows_symlink_components_to_regular_file(self):
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        self.pack_links([(runtime + "p", tarfile.SYMTYPE, "bin"),
+                         (runtime + "q", tarfile.LNKTYPE, runtime + "p/node")])
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
+        self.assertEqual(result.stderr, "")
+
     def test_hard_link_rebases_relative_symlink_before_notice_diagnostics(self):
         (self.tree / self.notice.name).write_bytes(b"unrelated runtime file")
         self.build()
@@ -376,6 +386,48 @@ class ContentsTests(unittest.TestCase):
             with self.subTest(extra=extra):
                 errors = deb_checks.check_contents(entries[:-1] + extra)
                 self.assertTrue(any("notice" in e for e in errors))
+
+    def test_runtime_copy_of_canonical_notice_is_rejected(self):
+        runtime_copy = PREFIX + "/lib/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
+        errors = deb_checks.check_contents(
+            self._good_entries() + [("-rw-r--r--", runtime_copy)]
+        )
+        self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
+
+    def test_hard_link_target_follows_symlink_components(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        entries = self._good_entries() + [
+            ("drwxr-xr-x", runtime + "bin/"),
+            ("-rwxr-xr-x", runtime + "bin/node"),
+            deb_checks._Link("lrwxrwxrwx", runtime + "p", "bin"),
+            deb_checks._Link("hrw-r--r--", runtime + "q", runtime + "p/node"),
+        ]
+        self.assertEqual(deb_checks.check_contents(entries), [])
+
+    def test_character_device_named_notice_is_not_dropped_by_parser(self):
+        text = "\n".join([
+            "drwxr-xr-x root/root 0 1970-01-01 00:00 " + PREFIX + "/",
+            "drwxr-xr-x root/root 0 1970-01-01 00:00 " + PREFIX + "/bin/",
+            "-rwxr-xr-x root/root 7 1970-01-01 00:00 " + PREFIX + "/bin/hermes-ft",
+            "drwxr-xr-x root/root 0 1970-01-01 00:00 " + PREFIX + "/lib/",
+            "drwxr-xr-x root/root 0 1970-01-01 00:00 " + PREFIX + "/lib/hermes-for-termux/",
+            "-rwxr-xr-x root/root 7 1970-01-01 00:00 " + PREFIX + "/lib/hermes-for-termux/hermes-ft",
+            "-rw-r--r-- root/root 48888 1970-01-01 00:00 " + NOTICE,
+            "crw-r--r-- root/root 1,3 1970-01-01 00:00 " + NOTICE,
+        ])
+        entries = deb_checks.parse_contents(text)
+        self.assertEqual(deb_checks.check_contents(entries), [deb_checks.NOTICE_ENTRY_ERROR])
+
+    def test_long_hard_link_chain_returns_private_notice_error(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        chain = [runtime + "h%04d" % index for index in range(1100)]
+        # Link targets are carried by _Link, matching parse_contents output.
+        links = [
+            deb_checks._Link("hrw-r--r--", path, NOTICE if index == len(chain) - 1 else chain[index + 1])
+            for index, path in enumerate(chain)
+        ]
+        entries = self._good_entries() + links
+        self.assertEqual(deb_checks.check_contents(entries), [deb_checks.NOTICE_ENTRY_ERROR])
 
     def test_notice_name_is_not_a_whitespace_delimited_token(self):
         for suffix in (" ", " extra", " -> another file"):

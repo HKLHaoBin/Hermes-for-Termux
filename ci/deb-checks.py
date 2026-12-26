@@ -30,6 +30,7 @@ LIB_PREFIX = DATA_PREFIX + "/lib/hermes-for-termux"
 WRAPPER_PATH = DATA_PREFIX + "/bin/hermes-ft"
 LIB_LAUNCHER = LIB_PREFIX + "/hermes-ft"
 NOTICE_PATH = DATA_PREFIX + "/share/doc/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
+RUNTIME_NOTICE_PATH = LIB_PREFIX + "/THIRD-PARTY-NOTICES.txt"
 NOTICE_SIZE = 48888
 NOTICE_SHA256 = "c13bae2c2d2ed912d98f1ce9a68d5bb7fead0f582d3533dc04deaadc3eac9020"
 NOTICE_ENTRY_ERROR = "expected exactly one regular 0644 Webapp notice"
@@ -134,7 +135,7 @@ def parse_contents(text):
     entries = []
     # Consume only the listing header. A target may be the first token
     # beginning with ./ or /, and a regular name may itself contain arrows.
-    header = re.compile(r"^(\S+)\s+\S+\s+\d+\s(?:\d{4}-\d\d-\d\d \d\d:\d\d )?")
+    header = re.compile(r"^(\S+)\s+\S+\s+\d+(?:,\d+)?\s(?:\d{4}-\d\d-\d\d \d\d:\d\d )?")
     for line in text.splitlines():
         match = header.match(line)
         if not match:
@@ -282,21 +283,47 @@ def check_contents(entries):
 
     hard_cache = {}
 
-    def resolve_hard_object(path, active=()):
-        if path in hard_cache:
-            return hard_cache[path]
-        if path in active:
-            return None
-        target = hard_targets.get(path)
-        if target is None:
-            value = objects.get(path)
-        else:
+    def resolve_hard_object(path):
+        sentinel = object()
+        stack = []
+        active_paths = set()
+        current = path
+        value = None
+        while True:
+            cached = hard_cache.get(current, sentinel)
+            if cached is not sentinel:
+                value = cached
+                break
+            if current in active_paths:
+                value = None
+                break
+            active_paths.add(current)
+            stack.append(current)
+            target = hard_targets.get(current)
+            if target is None:
+                value = objects.get(current)
+                break
             target = _member_key(target)
             if not target or ".." in target.split("/"):
                 value = None
-            else:
-                value = resolve_hard_object(target, active + (path,))
-        hard_cache[path] = value
+                break
+            if target in hard_targets:
+                current = target
+                continue
+            if target in objects:
+                value = objects[target]
+                break
+            resolved = _resolve_link(target, links, directories, objects)
+            if resolved is None:
+                value = None
+                break
+            if resolved in hard_targets:
+                current = resolved
+                continue
+            value = objects.get(resolved)
+            break
+        for member in reversed(stack):
+            hard_cache[member] = value
         return value
 
     for path in hard_targets:
@@ -320,6 +347,8 @@ def check_contents(entries):
         normalized = _member_key(path)
         if normalized == NOTICE_PATH[2:]:
             continue  # Never include a rejected notice spelling in diagnostics.
+        if normalized == RUNTIME_NOTICE_PATH[2:]:
+            return [NOTICE_ENTRY_ERROR]
         if path in (WRAPPER_PATH, LIB_LAUNCHER):
             seen.add(path)
         base = posixpath.basename(path.rstrip("/"))
@@ -395,7 +424,7 @@ def _check_archive(deb):
                           stderr=subprocess.DEVNULL).returncode:
             return failure
         return errors
-    except (OSError, tarfile.TarError, EOFError, ValueError, OverflowError):
+    except (OSError, tarfile.TarError, EOFError, ValueError, OverflowError, RecursionError):
         return failure
 
 
