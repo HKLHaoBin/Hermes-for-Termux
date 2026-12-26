@@ -368,7 +368,9 @@ def check_contents(entries):
         if _is_runtime_notice(normalized):
             return [NOTICE_ENTRY_ERROR]
         if mode.startswith(("-", "h")):
-            resolved = _resolve_link(normalized, links, directories, objects)
+            resolved = _resolve_link(
+                normalized, links, directories, objects, follow_final=not mode.startswith("h")
+            )
             if _is_runtime_notice(resolved):
                 return [NOTICE_ENTRY_ERROR]
         if path in (WRAPPER_PATH, LIB_LAUNCHER):
