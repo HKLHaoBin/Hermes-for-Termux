@@ -9,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import m1_node
 
 HERE = Path(__file__).resolve().parent
 PRELOAD = ctypes.util.find_library('c') or 'libc.so.6'
@@ -18,6 +21,50 @@ def temporary():
     work = HERE/'.work'
     work.mkdir(exist_ok=True)
     return tempfile.TemporaryDirectory(dir=work)
+
+
+class NoticeDownloadTests(unittest.TestCase):
+    def setUp(self):
+        tmp = temporary()
+        self.addCleanup(tmp.cleanup)
+        self.store = Path(tmp.name)
+        self.record = json.loads((HERE/'node.lock.json').read_bytes())['notice_sources']['NCSA']
+        self.record.update(size=4, sha256=m1_node.sha(b'text'))
+
+    def test_notice_503_uses_same_commit_raw_api_once(self):
+        responses = [subprocess.CompletedProcess([], 22, b'503'),
+                     subprocess.CompletedProcess([], 0, b'text200')]
+        with patch.object(subprocess, 'run', side_effect=responses) as curl:
+            m1_node.download(self.store, 'notice:NCSA', self.record)
+        first, second = [call.args[0] for call in curl.call_args_list]
+        self.assertEqual(first[-1], self.record['url'])
+        self.assertEqual(second, first[:-1] + ['-H', 'Accept: application/vnd.github.raw+json',
+            'https://api.github.com/repos/termux/termux-packages/contents/packages/'
+            'termux-licenses/LICENSES/NCSA.txt?ref=650a211d92140af9a74af6c4a01b2c843cd3931d'])
+        self.assertEqual(m1_node.cached(self.store, 'notice:NCSA', self.record), b'text')
+
+    def test_fail_closed_on_either_endpoint(self):
+        for prefix in ([], [subprocess.CompletedProcess([], 22, b'503')]):
+            for code, body in [(22, b'404'), (0, b'text302'), (0, b'bad200'), (0, b'fake200')]:
+                with self.subTest(api=bool(prefix), body=body):
+                    responses = prefix + [subprocess.CompletedProcess([], code, body)]
+                    with patch.object(subprocess, 'run', side_effect=responses) as curl:
+                        with self.assertRaisesRegex(ValueError, 'integrity' if body.endswith(b'200') else 'fetch'):
+                            m1_node.download(self.store, 'notice:NCSA', self.record)
+                    self.assertEqual(curl.call_count, len(responses))
+                    self.assertFalse(list(self.store.iterdir()))
+
+    def test_503_requires_matching_pinned_termux_notice(self):
+        url = self.record['url']
+        for name, source in [('NCSA', url), ('notice:other', url),
+                             ('notice:NCSA', url.replace(url.split('/')[5], 'main')),
+                             ('notice:NCSA', url.replace('/termux/', '/other/')),
+                             ('notice:NCSA', url + '?ref=main')]:
+            with self.subTest(name=name, source=source):
+                with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 22, b'503')) as curl:
+                    with self.assertRaisesRegex(ValueError, 'fetch'):
+                        m1_node.download(self.store, name, dict(self.record, url=source))
+                curl.assert_called_once()
 
 
 class NodeTests(unittest.TestCase):
