@@ -15,7 +15,7 @@ defaults:
 
 jobs:
   bionic:
-    if: github.repository == 'HKLHaoBin/Hermes-for-Termux' && github.actor == 'HKLHaoBin' && github.ref_name == 'validation/m2-r5'
+    if: github.repository == 'HKLHaoBin/Hermes-for-Termux'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 195
     steps:
@@ -26,8 +26,11 @@ jobs:
       - name: Verify exact candidate SHA
         env:
           EXPECTED_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_ACTOR: HKLHaoBin
         run: |
           set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "HKLHaoBin/Hermes-for-Termux"
+          test "$GITHUB_ACTOR" = "$EXPECTED_ACTOR"
           test -n "$EXPECTED_SHA"
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
