@@ -1,0 +1,133 @@
+name: Sealed M2 validation
+'on':
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact candidate commit to build
+        required: true
+        type: string
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bionic:
+    if: github.repository_id == '1512246055' && github.event.repository.private == false && github.actor_id == '146098469' && github.ref == 'refs/heads/validation/m2-r5' && github.event.inputs.candidate_sha == github.sha
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 195
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: a6a705983d77be85fa50121eb5f7768f4f6c321d
+          path: .work/upstream
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: giampaolo/psutil
+          ref: 380bd2b59c67b0e1b04bbf3a90b11744f4f96644
+          path: .work/psutil
+          persist-credentials: false
+      - name: Check recipe, sources and locked inputs (Linux ARM64)
+        run: bash ci/fetch.sh aarch64
+      - name: Stage the pinned interpreter and source trees
+        run: /usr/bin/python3 -B offline.py prepare .work/inputs .work/build
+      - name: Compile raw wheels on Bionic (networked builder, no host profile)
+        run: |
+          set -euo pipefail
+          image=$(jq -er .builder pins.json)
+          inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
+          docker pull --platform linux/arm64 "$image"
+          sudo chown -hR 1000:1000 .work/build
+          docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
+            --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \
+            -v "$PWD/.work/build:/work" -v "$PWD/native.sh:/recipe/native.sh:ro" \
+            -v "$PWD/ci/native.py:/recipe/ci/native.py:ro" -v "$PWD/pins.json:/recipe/pins.json:ro" \
+            -v "$PWD/recipe.py:/recipe/recipe.py:ro" -v "$PWD/verify_inputs.py:/recipe/verify_inputs.py:ro" \
+            "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1 || {
+              echo "bionic build failed; log follows" >&2
+              cat "$RUNNER_TEMP/bionic-build.log" >&2 || true
+              exit 1
+            }
+          sudo chown -hR "$(id -u):$(id -g)" .work/build
+      - name: Build and verify the pinned Webapp on the same ARM64 runner
+        run: |
+          set -euo pipefail
+          test ! -e .work/web && test ! -L .work/web || exit 1
+          mkdir .work/web-home
+          env -i HOME="$PWD/.work/web-home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 CI=true \
+            GITHUB_SHA="$GITHUB_SHA" python3 -B offline.py webapp .work/inputs .work/web \
+            >"$RUNNER_TEMP/web-build.log" 2>&1 || {
+              echo "webapp build failed; log follows" >&2
+              cat "$RUNNER_TEMP/web-build.log" >&2 || true
+              exit 1
+            }
+          /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
+      - name: Freeze, assemble twice without a network, compare and audit
+        run: |
+          bash ci/cold.sh >"$RUNNER_TEMP/cold.log" 2>&1 || {
+            echo "cold assembly failed; log follows" >&2
+            cat "$RUNNER_TEMP/cold.log" >&2 || true
+            exit 1
+          }
+      - name: Round-trip locally, probe offline, then test Node online
+        run: |
+          bash verify.sh >"$RUNNER_TEMP/probes.log" 2>&1 || {
+            echo "verify failed; log follows" >&2
+            cat "$RUNNER_TEMP/probes.log" >&2 || true
+            exit 1
+          }
+      - name: Seal checked package for local validation
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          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
+          ZRikJeOK+jGIaYG63Q==
+          -----END CERTIFICATE-----
+          CERT
+          pkg=out/hermes-for-termux_1.0.8-1_aarch64.deb
+          test "$(sha256sum "$pkg" | cut -d' ' -f1)" = "$(jq -er .sha256.deb out/receipt.json)"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$pkg" -out out/validation.cms "$RUNNER_TEMP/recipient.pem"
+          test -s out/validation.cms
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: m2-sealed-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            out/receipt.json
+            out/validation.cms
+          if-no-files-found: error
+          retention-days: 1
