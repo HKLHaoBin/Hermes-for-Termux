@@ -151,6 +151,53 @@ def parse_contents(text):
     return entries
 
 
+def _member_key(path):
+    # Only remove inert components; '..' requires the complete link graph.
+    return "/".join(p for p in path.split("/") if p not in ("", "."))
+
+
+def _resolve_link(path, links, directories=None):
+    """Walk archive components, expanding a link before processing its suffix.
+
+    None means notice isolation cannot be certified. Count expansions, not
+    distinct names: visiting a link to '.' twice need not be a cycle.
+    """
+    if len(path) >= 4096:
+        return None
+    pending = path.split("/")[::-1]
+    current = ""
+    hops = 0
+    while pending:
+        part = pending.pop()
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not current:
+                return None
+            current = posixpath.dirname(current)
+            continue
+        child = posixpath.join(current, part)
+        if child == NOTICE_PATH[2:] or len(child) >= 4096:
+            return None
+        if child not in links:
+            # An absent directory or a regular file cannot be traversed,
+            # even when the very next component is '..'.
+            if pending and directories is not None and child not in directories:
+                return None
+            current = child
+            continue
+        hops += 1
+        target = links[child]
+        if hops > 40 or not target or len(target) >= 4096:  # Linux link limits
+            return None
+        if target.startswith("/"):
+            current = ""
+        pending.extend(reversed(target.split("/")))
+    if not current or NOTICE_PATH[2:].startswith(current + "/"):
+        return None
+    return current
+
+
 def check_contents(entries):
     """Return a list of errors for parsed contents entries.
 
@@ -163,17 +210,33 @@ def check_contents(entries):
     errors = []
     seen = set()
     notice_seen = False
+    links = {}
+    rooted_paths = []
+    directories = set()
     for entry in entries:
         mode, path = entry
-        normalized = posixpath.normpath(path).lstrip("/")
+        if len(path) >= 4096:
+            return [NOTICE_ENTRY_ERROR]
+        normalized = _member_key(path)
+        if ".." in normalized.split("/"):
+            if isinstance(entry, _Link):  # cannot index an ambiguous link source
+                return [NOTICE_ENTRY_ERROR]
+            rooted_paths.append(normalized)
+        # Tar may omit explicit directory entries. Never treat a member
+        # beneath a symlink as evidence that the link is a directory.
+        parent = normalized if mode.startswith("d") else posixpath.dirname(normalized)
+        while parent and parent not in directories:
+            directories.add(parent)
+            parent = posixpath.dirname(parent)
         if isinstance(entry, _Link):
-            # Hard links are rooted at the archive, symlinks at their parent.
-            base_dir = posixpath.dirname(path) if mode.startswith("l") else ""
             if not entry.target or NOTICE_PATH[2:].startswith(normalized + "/"):
                 return [NOTICE_ENTRY_ERROR]
-            resolved = posixpath.normpath(posixpath.join(base_dir, entry.target))
-            if resolved.lstrip("/") == NOTICE_PATH[2:]:
-                return [NOTICE_ENTRY_ERROR]
+            if mode.startswith("l"):
+                if not normalized or normalized in links:
+                    return [NOTICE_ENTRY_ERROR]
+                links[normalized] = entry.target
+            else:
+                rooted_paths.append(entry.target)  # hard link relative to archive root
         # Count before extraction can overwrite a duplicate or an alias.
         if normalized == NOTICE_PATH[2:]:
             if notice_seen or (mode, path) != ("-rw-r--r--", NOTICE_PATH):
@@ -205,9 +268,18 @@ def check_contents(entries):
         errors.append("missing required entry: %s" % WRAPPER_PATH)
     if LIB_LAUNCHER not in seen:
         errors.append("missing required entry: %s" % LIB_LAUNCHER)
-    if not notice_seen:
+    # Only resolve after the last header: components may be declared later.
+    if not notice_seen or not directories.isdisjoint(links):
+        return [NOTICE_ENTRY_ERROR]
+    if any(_resolve_link(p, links, directories) is None for p in links):
+        return [NOTICE_ENTRY_ERROR]
+    if any(_resolve_link(p, links, directories) is None for p in rooted_paths):
         return [NOTICE_ENTRY_ERROR]
     return errors
+
+
+def _valid_notice(data):
+    return len(data) == NOTICE_SIZE and hashlib.sha256(data).hexdigest() == NOTICE_SHA256
 
 
 def _tar_entries(archive):
@@ -222,6 +294,14 @@ def _tar_entries(archive):
             yield "d" + permissions, name.rstrip("/") + "/"
         else:
             kind = "-" if member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) else "?"
+            # Verify only the exact regular member, never dereference a link.
+            # A bad digest must preempt even unrelated member diagnostics.
+            if name == NOTICE_PATH and kind == "-":
+                if member.size != NOTICE_SIZE:
+                    raise ValueError("invalid notice size")
+                with archive.extractfile(member) as stream:
+                    if not _valid_notice(stream.read(NOTICE_SIZE + 1)):
+                        raise ValueError("invalid notice digest")
             yield kind + permissions, name
 
 
@@ -254,32 +334,25 @@ def check_symlinks(entries):
 
     entries: dicts with keys 'name' and 'linkname' (tar members), or
     (path, target) pairs. Every symlink must be relative and resolve
-    (lexically) inside lib/hermes-for-termux.
+    inside lib/hermes-for-termux.
     """
     errors = []
+    links = {}
     for entry in entries:
-        if isinstance(entry, dict):
-            name = entry["name"]
-            target = entry["linkname"]
-        else:
-            name, target = entry
-        if not target:
-            continue
+        name, target = (entry["name"], entry["linkname"]) if isinstance(entry, dict) else entry
+        key = _member_key(name)
+        if not key or key in links or ".." in name.split("/") or NOTICE_PATH[2:].startswith(key + "/"):
+            return [NOTICE_ENTRY_ERROR]
+        links[key] = target
+    lib = LIB_PREFIX[2:]
+    for name, target in links.items():
+        resolved = _resolve_link(name, links)
+        if resolved is None:
+            return [NOTICE_ENTRY_ERROR]
         if target.startswith("/"):
-            errors.append("absolute symlink: %s -> %s" % (name, target))
-            continue
-        base_dir = posixpath.dirname(name)
-        resolved = posixpath.normpath(posixpath.join(base_dir, target))
-        lib = "data/data/com.termux/files/usr/lib/hermes-for-termux"
-        resolved_rel = resolved.lstrip("./")
-        full = resolved_rel
-        if full.startswith("./"):
-            full = full[2:]
-        if not (full == lib or full.startswith(lib + "/")):
-            errors.append(
-                "symlink escapes lib/hermes-for-termux: %s -> %s (resolves to %s)"
-                % (name, target, resolved)
-            )
+            errors.append("absolute symlink")
+        elif not (resolved == lib or resolved.startswith(lib + "/")):
+            errors.append("symlink escapes lib/hermes-for-termux")
     return errors
 
 
@@ -359,17 +432,17 @@ def main(argv=None):
         print(json.dumps({"ok": False, "errors": ["dpkg-deb not available in PATH"]}))
         return 1
 
+    archive_errors = _check_archive(deb)
+    if archive_errors:
+        print(json.dumps({"ok": False, "errors": archive_errors}))
+        return 1
+
     info = _run(["dpkg-deb", "--info", deb])
     if info.returncode != 0:
         errors.append("dpkg-deb --info failed")
     else:
         fields = parse_control(info.stdout)
         errors.extend(check_control(fields))
-
-    archive_errors = _check_archive(deb)
-    if archive_errors:
-        print(json.dumps({"ok": False, "errors": archive_errors}))
-        return 1
 
     # Extract only after validating the member names and link relationships.
     tmpdir = tempfile.mkdtemp(prefix="deb-checks-")
@@ -405,11 +478,14 @@ def main(argv=None):
                             payloads[path] = fh.read(NOTICE_SIZE + 1) if path == NOTICE_PATH else fh.read()
                         if rel.endswith("/bin/hermes-ft") and "/lib/" not in rel:
                             wrapper_path_fs = full
-            notice = payloads.get(NOTICE_PATH, b"")
-            if len(notice) != NOTICE_SIZE or hashlib.sha256(notice).hexdigest() != NOTICE_SHA256:
-                errors.append("Webapp notice size or checksum mismatch")
-                payloads.pop(NOTICE_PATH, None)  # Never quote rejected bytes in residual errors.
-            errors.extend(check_symlinks(link_entries))
+            link_errors = check_symlinks(link_entries)
+            if not _valid_notice(payloads.get(NOTICE_PATH, b"")):
+                print(json.dumps({"ok": False, "errors": ["Webapp notice size or checksum mismatch"]}))
+                return 1
+            if NOTICE_ENTRY_ERROR in link_errors:
+                print(json.dumps({"ok": False, "errors": [NOTICE_ENTRY_ERROR]}))
+                return 1
+            errors.extend(link_errors)
             if wrapper_path_fs is None:
                 errors.append("wrapper file not found in extracted tree")
             else:

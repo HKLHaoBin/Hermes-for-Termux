@@ -120,6 +120,44 @@ class NoticePackageTests(unittest.TestCase):
                 self.pack_links([(name, kind, target)])
                 self.assert_notice_failure()
 
+    def test_notice_aliases_expand_components_before_parent_traversal(self):
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        doc = "../../share/doc/hermes-for-termux"
+        notice = doc + "/" + self.notice.name
+        for name, target in ((self.notice.name, "d/d/" + notice),
+                             ("CANARY", "d/" + notice),
+                             ("CANARY", "chain/d/" + notice),
+                             ("CANARY", "d/d/" + doc)):
+            with self.subTest(target=target):
+                self.pack_links([(runtime + name, tarfile.SYMTYPE, target),
+                                 (runtime + "chain", tarfile.SYMTYPE, "d"),
+                                 (runtime + "d", tarfile.SYMTYPE, ".")], notice_first=False)
+                self.assert_notice_failure()
+
+    def test_runtime_links_use_resolved_directory_for_parent_traversal(self):
+        (self.tree / "venv/bin").mkdir()
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        self.pack_links([(runtime + "bin/normal", tarfile.SYMTYPE, "../build.json"),
+                         (runtime + "alias", tarfile.SYMTYPE, "chain/../../build.json"),
+                         (runtime + "chain", tarfile.SYMTYPE, "d/d/venv/bin"),
+                         (runtime + "d", tarfile.SYMTYPE, ".")])
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
+
+    def test_unresolved_notice_paths_preempt_other_diagnostics(self):
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        target = "d/d/../../share/doc/hermes-for-termux/" + self.notice.name
+        for hop in ("d", "missing", "build.json"):
+            with self.subTest(hop=hop):
+                self.pack_links([(runtime + "CANARY", tarfile.SYMTYPE, target),
+                                 (runtime + "d", tarfile.SYMTYPE, hop),
+                                 (runtime + "bin/.env", tarfile.REGTYPE, "")])
+                self.assert_notice_failure()
+
     def test_unrelated_names_and_links_are_not_notices(self):
         self.build()
         runtime = PREFIX + "/lib/hermes-for-termux/"
@@ -154,6 +192,17 @@ class NoticePackageTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertFalse(report["ok"])
         self.assertTrue(any("residual" in e and other.name in e for e in report["errors"]))
+
+    def test_bad_notice_bytes_preempt_other_member_diagnostics(self):
+        self.build()
+        self.notice.write_bytes(b"X" * 48888)
+        runtime = self.stage / PREFIX / "lib/hermes-for-termux"
+        for other in ("CANARY", ".env"):
+            with self.subTest(other=other):
+                (runtime / other).write_bytes(b"hft test")
+                self.pack_links([])
+                self.assert_notice_failure()
+                (runtime / other).unlink()
 
     def test_notice_installed_outside_runtime_before_sizing(self):
         self.build()
@@ -318,6 +367,13 @@ class ContentsTests(unittest.TestCase):
             entries = self._good_entries() + deb_checks.parse_contents(text)
             self.assertEqual(deb_checks.check_contents(entries), [deb_checks.NOTICE_ENTRY_ERROR])
 
+    def test_member_alias_through_directory_link_declared_later(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        alias = runtime + "d/d/../.." + NOTICE[len(PREFIX):]
+        entries = self._good_entries() + [("-rw-r--r--", alias)]
+        entries += deb_checks.parse_contents("lrwxrwxrwx root/root 0 " + runtime + "d -> .")
+        self.assertEqual(deb_checks.check_contents(iter(entries)), [deb_checks.NOTICE_ENTRY_ERROR])
+
     def test_state_db_rejected(self):
         entries = self._good_entries() + [
             ("-rw-r--r--", PREFIX + "/lib/hermes-for-termux/state.db")
@@ -368,6 +424,15 @@ class ContentsTests(unittest.TestCase):
 
 
 class SymlinkTests(unittest.TestCase):
+    def test_notice_parent_link_is_private_in_either_direction(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        parent = NOTICE.rsplit("/", 1)[0]
+        for name, target in ((parent, "../../lib/hermes-for-termux"),
+                             (runtime + "CANARY", "d/d/../.." + parent[len(PREFIX):])):
+            with self.subTest(name=name):
+                links = [(name, target), {"name": runtime + "d", "linkname": "."}]
+                self.assertEqual(deb_checks.check_symlinks(iter(links)), [deb_checks.NOTICE_ENTRY_ERROR])
+
     def test_relative_inside_lib_passes(self):
         entries = [
             (PREFIX + "/lib/hermes-for-termux/venv/bin/python",
