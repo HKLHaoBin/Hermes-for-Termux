@@ -15,7 +15,7 @@ defaults:
 
 jobs:
   bionic:
-    if: github.repository_id == '1512246055' && github.event.repository.private == false && github.actor_id == '146098469' && github.ref == 'refs/heads/validation/m2-r5' && github.event.inputs.candidate_sha == github.sha
+    if: github.repository_id == '1512246055' && github.event.repository.private == false && github.actor_id == '146098469' && github.ref == 'refs/heads/validation/m2-r5' && inputs.candidate_sha == github.sha
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 195
     steps:
