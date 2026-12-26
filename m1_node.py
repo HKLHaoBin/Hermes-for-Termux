@@ -121,14 +121,23 @@ def cached(store, name, record):
 
 
 def download(store, name, record):
-    # Never follow redirects or select a different release on 404. Retry only
-    # transport errors and never append a new response to a partial body.
+    # Keep transport retries separate from the single alternate GET. Neither
+    # endpoint follows redirects or inherits credentials from curlrc.
+    curl = ['curl', '-q', '-fsS', '--proto', '=https', '--max-time', '180',
+            '--max-filesize', str(record['size']), '-w', '%{http_code}']
     for attempt in range(3):
-        result = subprocess.run(['curl', '-q', '-fsS', '--proto', '=https', '--max-time', '180',
-                                 '--max-filesize', str(record['size']), '-w', '%{http_code}',
-                                 record['url']], capture_output=True)
-        if result.returncode not in (18, 28, 35, 52, 56) or attempt == 2:
+        result = subprocess.run(curl + [record['url']], capture_output=True)
+        if result.returncode not in (18, 28, 35, 52, 56):
             break
+    if result.returncode == 22 and result.stdout in (b'500', b'502', b'503', b'504'):
+        pin = re.fullmatch(r'https://raw\.githubusercontent\.com/termux/termux-packages/'
+                           r'([0-9a-f]{40})/packages/termux-licenses/LICENSES/'
+                           r'([A-Za-z0-9.-]+(?:%20[A-Za-z0-9.-]+)*)\.txt', record['url'])
+        if pin and name == 'notice:' + pin[2].replace('%20', ' '):
+            api = ('https://api.github.com/repos/termux/termux-packages/contents/'
+                   f'packages/termux-licenses/LICENSES/{pin[2]}.txt?ref={pin[1]}')
+            result = subprocess.run(curl + ['-H', 'Accept: application/vnd.github.raw+json', api],
+                                    capture_output=True)
     require(result.returncode == 0 and result.stdout.endswith(b'200'),
             f'fetch: {name}, curl={result.returncode} HTTP={result.stdout[-3:]!r}')
     raw = checked(result.stdout[:-3], record, name)
