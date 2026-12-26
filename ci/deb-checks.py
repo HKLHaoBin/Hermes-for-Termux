@@ -365,9 +365,10 @@ def check_contents(entries):
         normalized = _member_key(path)
         if normalized == NOTICE_PATH[2:]:
             continue  # Never include a rejected notice spelling in diagnostics.
-        resolved = _resolve_link(normalized, links, directories, objects)
-        if _is_runtime_notice(normalized) or _is_runtime_notice(resolved):
-            return [NOTICE_ENTRY_ERROR]
+        if mode.startswith("-"):
+            resolved = _resolve_link(normalized, links, directories, objects)
+            if _is_runtime_notice(normalized) or _is_runtime_notice(resolved):
+                return [NOTICE_ENTRY_ERROR]
         if path in (WRAPPER_PATH, LIB_LAUNCHER):
             seen.add(path)
         base = posixpath.basename(path.rstrip("/"))

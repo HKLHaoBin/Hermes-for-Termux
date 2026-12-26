@@ -170,17 +170,14 @@ class NoticePackageTests(unittest.TestCase):
 
     def test_invalid_hardlink_alias_preempts_member_diagnostics(self):
         self.build()
-        source_root = PREFIX + "/tmp/"
-        source = source_root + "s"
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        source = runtime + "s"
         alias = NOTICE[2:] + ".CANARY"
-        target_file = self.stage / PREFIX / "tmp" / self.notice.name
-        target_file.parent.mkdir(parents=True, exist_ok=True)
-        target_file.write_bytes(b"unrelated non-runtime notice-named file")
         for indirect in (False, True):
             with self.subTest(indirect=indirect):
                 links = [(source, tarfile.SYMTYPE, self.notice.name)]
                 if indirect:
-                    links.append((source_root + "q", tarfile.LNKTYPE, source))
+                    links.append((runtime + "q", tarfile.LNKTYPE, source))
                 self.pack_links(links)
                 clean = self.check_deb()
                 self.assertEqual(clean.returncode, 0, clean.stdout)
@@ -411,6 +408,13 @@ class ContentsTests(unittest.TestCase):
             self._good_entries() + [("-rw-r--r--", runtime_copy)]
         )
         self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
+
+    def test_runtime_symlink_to_missing_notice_name_is_not_a_copy(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        entries = self._good_entries() + [
+            deb_checks._Link("lrwxrwxrwx", runtime + "s", "THIRD-PARTY-NOTICES.txt"),
+        ]
+        self.assertEqual(deb_checks.check_contents(entries), [])
 
     def test_runtime_notice_duplicate_through_parent_components_is_rejected(self):
         runtime_copy = PREFIX + "/bin/../lib/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
