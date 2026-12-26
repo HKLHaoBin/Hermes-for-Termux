@@ -12,6 +12,7 @@ On failure, prints machine-readable JSON {"ok": false, "errors": [...]}
 to stdout and exits nonzero. On success prints {"ok": true, ...}.
 """
 
+import hashlib
 import json
 import os
 import posixpath
@@ -26,6 +27,10 @@ DATA_PREFIX = "./data/data/com.termux/files/usr"
 LIB_PREFIX = DATA_PREFIX + "/lib/hermes-for-termux"
 WRAPPER_PATH = DATA_PREFIX + "/bin/hermes-ft"
 LIB_LAUNCHER = LIB_PREFIX + "/hermes-ft"
+NOTICE_PATH = DATA_PREFIX + "/share/doc/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
+NOTICE_SIZE = 48888
+NOTICE_SHA256 = "c13bae2c2d2ed912d98f1ce9a68d5bb7fead0f582d3533dc04deaadc3eac9020"
+NOTICE_ENTRY_ERROR = "expected exactly one regular 0644 Webapp notice"
 
 EXPECTED_WRAPPER = (
     "#!/data/data/com.termux/files/usr/bin/sh\n"
@@ -115,9 +120,6 @@ def parse_contents(text):
     """Parse `dpkg-deb --contents` output into (mode, path) pairs."""
     entries = []
     for line in text.splitlines():
-        line = line.rstrip()
-        if not line:
-            continue
         parts = line.split(None, 1)
         # Format: "<mode><type> <owner>/<group> <size> <path>"
         # e.g. "-rwxr-xr-x root/root 123 ./data/..."
@@ -126,16 +128,14 @@ def parse_contents(text):
             continue
         mode = parts[0]
         rest = parts[1]
-        # Path is the first ./-prefixed (or /-prefixed) token; symlink
-        # lines append " -> target" after it, ignore that tail.
-        path = None
-        for tok in rest.split():
-            if tok.startswith("./") or tok.startswith("/"):
-                path = tok
-                break
-        if path is None:
-            # Fallback: last token (paths without ./ prefix).
-            path = rest.rsplit(None, 1)[-1]
+        # Optional date/time fields precede the path. Preserve spaces in
+        # regular filenames, including any trailing space or literal arrow.
+        start = re.search(r"(?<!\S)\.?/", rest)
+        path = rest[start.start():] if start else rest.rsplit(None, 1)[-1]
+        if mode.startswith("l"):
+            path = path.partition(" -> ")[0]
+        elif mode.startswith("h"):
+            path = path.partition(" link to ")[0]
         entries.append((mode, path))
     return entries
 
@@ -151,8 +151,12 @@ def check_contents(entries):
     """
     errors = []
     seen = set()
+    notices = []
     for mode, path in entries:
         seen.add(path)
+        # Count before extraction can overwrite a duplicate or an alias.
+        if posixpath.normpath(path) == NOTICE_PATH[2:]:
+            notices.append((mode, path))
         base = posixpath.basename(path.rstrip("/"))
         if base in FORBIDDEN_BASENAMES:
             errors.append("forbidden entry in package: %s" % path)
@@ -177,6 +181,8 @@ def check_contents(entries):
         errors.append("missing required entry: %s" % WRAPPER_PATH)
     if LIB_LAUNCHER not in seen:
         errors.append("missing required entry: %s" % LIB_LAUNCHER)
+    if notices != [("-rw-r--r--", NOTICE_PATH)]:
+        errors.append(NOTICE_ENTRY_ERROR)
     return errors
 
 
@@ -303,6 +309,10 @@ def main(argv=None):
     else:
         entries = parse_contents(contents.stdout)
         errors.extend(check_contents(entries))
+        if NOTICE_ENTRY_ERROR in errors:
+            # Do not extract duplicate members or disclose a link target.
+            print(json.dumps({"ok": False, "errors": errors}))
+            return 1
 
     # Extract the data tarball via `dpkg-deb -x` (portable; the
     # --fsys-tarball option is not available on all dpkg-deb versions)
@@ -330,6 +340,9 @@ def main(argv=None):
                             payloads["./" + rel] = fh.read()
                         if rel.endswith("/bin/hermes-ft") and "/lib/" not in rel:
                             wrapper_path_fs = full
+            notice = payloads.get(NOTICE_PATH, b"")
+            if len(notice) != NOTICE_SIZE or hashlib.sha256(notice).hexdigest() != NOTICE_SHA256:
+                errors.append("Webapp notice size or checksum mismatch")
             errors.extend(check_symlinks(link_entries))
             if wrapper_path_fs is None:
                 errors.append("wrapper file not found in extracted tree")

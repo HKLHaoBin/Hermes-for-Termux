@@ -1,6 +1,12 @@
-"""Unit tests for ci/deb-checks.py pure functions (no dpkg-deb needed)."""
+"""Pure deb checks and a Linux packaging round trip with a synthetic tree."""
 
+import hashlib
+import json
 import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,6 +35,104 @@ Description: Hermes for Termux (non-official independent package)
 """
 
 PREFIX = "./data/data/com.termux/files/usr"
+NOTICE = PREFIX + "/share/doc/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
+HERE = Path(__file__).resolve().parent
+
+
+@unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("dpkg-deb")
+                     and shutil.which("bash"), "needs Linux, dpkg-deb and bash")
+class NoticePackageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="synthetic deb ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.tree = self.root / "runtime"
+        for directory in ("app", "venv", "bin", "dist-webapp"):
+            (self.tree / directory).mkdir(parents=True)
+        for name in ("hermes-ft", "bin/node", "build.json"):
+            (self.tree / name).write_bytes(b"fixture\n")
+        self.deb = self.root / "test.deb"
+        self.stage = self.root / "unpacked"
+        self.notice = self.stage / NOTICE
+
+    def build(self):
+        subprocess.run(["bash", HERE / "packaging/deb/build-deb.sh", self.tree, self.deb],
+                       check=True, capture_output=True)
+        subprocess.run(["dpkg-deb", "-R", self.deb, self.stage], check=True, capture_output=True)
+
+    def check_deb(self):
+        return subprocess.run([sys.executable, "-B", HERE / "ci/deb-checks.py", self.deb],
+                              capture_output=True, text=True)
+
+    def test_notice_installed_outside_runtime_before_sizing(self):
+        self.build()
+        self.assertTrue(self.notice.is_file(), "missing packaged Webapp notice")
+        self.assertEqual(self.notice.lstat().st_mode, stat.S_IFREG | 0o644)
+        self.assertEqual(list(self.stage.rglob(self.notice.name)), [self.notice])
+        data = self.notice.read_bytes()
+        self.assertEqual(len(data), 48888)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "c13bae2c2d2ed912d98f1ce9a68d5bb7fead0f582d3533dc04deaadc3eac9020")
+        size = subprocess.check_output(["dpkg-deb", "-f", self.deb, "Installed-Size"])
+        self.assertEqual(int(size), int(subprocess.check_output(
+            ["du", "-sk", self.stage / PREFIX]).split()[0]))
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(json.loads(result.stdout)["ok"])
+
+    def test_invalid_notice_input_refused_before_packaging(self):
+        recipe = HERE / "packaging/deb"
+        for name in ("build-deb.sh", "control.template"):
+            shutil.copyfile(recipe / name, self.root / name)
+        source = self.root / self.notice.name
+        original = recipe / source.name
+        for case in ("missing", "symlink", "fifo", "changed", "lf"):
+            with self.subTest(case=case):
+                source.unlink(missing_ok=True)
+                if case == "symlink":
+                    source.symlink_to(original)
+                elif case == "fifo":
+                    subprocess.run(["mkfifo", source], check=True)
+                elif case == "changed":
+                    source.write_bytes(b"CANARY" + original.read_bytes()[6:])
+                elif case == "lf":
+                    source.write_bytes(original.read_bytes().replace(b"\r\n", b"\n"))
+                result = subprocess.run(["bash", self.root / "build-deb.sh", self.tree, self.deb],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(self.deb.exists())
+                self.assertIn("notice", result.stderr)
+                self.assertNotIn("/", result.stdout + result.stderr)
+                self.assertNotIn("CANARY", result.stdout + result.stderr)
+
+    def test_reopen_rejects_invalid_notice_without_echoing_input(self):
+        self.build()
+        data = self.notice.read_bytes()
+        alias = self.notice.with_name(self.notice.name + " CANARY")
+        for case in ("missing", "alias", "symlink", "mode", "changed", "lf"):
+            with self.subTest(case=case):
+                self.notice.unlink(missing_ok=True)
+                alias.unlink(missing_ok=True)
+                if case == "alias":
+                    alias.write_bytes(data)
+                elif case == "symlink":
+                    self.notice.symlink_to("/CANARY")
+                elif case == "mode":
+                    self.notice.write_bytes(data)
+                    self.notice.chmod(0o600)
+                elif case == "changed":
+                    self.notice.write_bytes(b"CANARY" + data[6:])
+                elif case == "lf":
+                    self.notice.write_bytes(data.replace(b"\r\n", b"\n"))
+                subprocess.run(["dpkg-deb", "--build", "--root-owner-group", self.stage, self.deb],
+                               check=True, capture_output=True)
+                result = self.check_deb()
+                self.assertEqual(result.returncode, 1)
+                report = json.loads(result.stdout)
+                self.assertFalse(report["ok"])
+                self.assertTrue(any("notice" in e for e in report["errors"]))
+                self.assertNotIn("/", result.stdout + result.stderr)
+                self.assertNotIn("CANARY", result.stdout + result.stderr)
 
 
 class ControlTests(unittest.TestCase):
@@ -89,10 +193,24 @@ class ContentsTests(unittest.TestCase):
             ("drwxr-xr-x", PREFIX + "/lib/hermes-for-termux/"),
             ("-rwxr-xr-x", PREFIX + "/lib/hermes-for-termux/hermes-ft"),
             ("-rw-r--r--", PREFIX + "/lib/hermes-for-termux/build.json"),
+            ("-rw-r--r--", NOTICE),
         ]
 
     def test_good_contents_passes(self):
         self.assertEqual(deb_checks.check_contents(self._good_entries()), [])
+
+    def test_exactly_one_regular_notice_required(self):
+        entries = self._good_entries()
+        for extra in ([], [entries[-1]] * 2, [("lrwxrwxrwx", NOTICE)],
+                      [("-rwxr-xr-x", NOTICE)], [("hrw-r--r--", NOTICE)]):
+            with self.subTest(extra=extra):
+                errors = deb_checks.check_contents(entries[:-1] + extra)
+                self.assertTrue(any("notice" in e for e in errors))
+
+    def test_notice_name_is_not_a_whitespace_delimited_token(self):
+        for suffix in (" ", " extra", " -> another file"):
+            text = "-rw-r--r-- root/root 48888 1970-01-01 00:00 " + NOTICE + suffix + "\n"
+            self.assertEqual(deb_checks.parse_contents(text), [("-rw-r--r--", NOTICE + suffix)])
 
     def test_state_db_rejected(self):
         entries = self._good_entries() + [
