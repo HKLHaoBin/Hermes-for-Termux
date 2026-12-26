@@ -845,7 +845,9 @@ class AuditTests(unittest.TestCase):
         additions = ('offline.py', 'm1_pm.py', 'm1_diff.py', 'python-diff.json',
                      'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs',
                      'ci/native.py', 'ci/web.py', 'ci/cold.sh', 'ci/checks.py',
-                     '.github/workflows/m1.yml', 'trust/node/InRelease')
+                     '.github/workflows/m1.yml', 'trust/node/InRelease',
+                     'packaging/deb/THIRD-PARTY-NOTICES.txt', 'packaging/deb/build-deb.sh',
+                     'packaging/deb/control.template', 'ci/deb-checks.py')
         for name in additions:
             path = self.cli.parent / name
             path.parent.mkdir(exist_ok=True, parents=True)
@@ -859,6 +861,11 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(before['files'], after['files'])
         self.assertNotEqual(before['revision'], after['revision'])
         self.assertEqual(after['revision'], self.audit(mode='release')['revision'])
+        (self.cli.parent / 'packaging/deb/THIRD-PARTY-NOTICES.txt').write_bytes(b'changed notice')
+        changed = self.audit(expected=0)
+        self.assertEqual(after['files'], changed['files'])
+        self.assertNotEqual(after['revision'], changed['revision'])
+        self.assertFalse(changed['release_ready'])
 
     def test_notice_and_metadata_paths_do_not_disclose_accounts(self):
         self.candidate()

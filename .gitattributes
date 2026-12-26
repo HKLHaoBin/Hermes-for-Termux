@@ -1,2 +1,4 @@
 * text=auto eol=lf
 trust/* -text
+# Preserve verbatim third-party license line endings and trailing spaces.
+packaging/deb/THIRD-PARTY-NOTICES.txt -text whitespace=-blank-at-eol

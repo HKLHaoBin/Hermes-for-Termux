@@ -1,0 +1,831 @@
+THIRD-PARTY NOTICES
+Webapp static resources supplied by KaTeX 0.19.1, @vscode/codicons 0.0.45, emojibase-data 16.0.3
+Upstream: NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d (v1.0.8)
+Scope: 63 separate Webapp assets and one CSS data URI. Not a complete bundle or runtime inventory.
+
+================================================================================
+1. KaTeX 0.19.1
+================================================================================
+
+Project: KaTeX — https://github.com/KaTeX/KaTeX
+Package: katex@0.19.1 (npm) — https://www.npmjs.com/package/katex/v/0.19.1
+Source pin: commit 8000fbd4e29cca2c0cb1e88b745af3ed2f436b66 (GitHub tag v0.19.1)
+KaTeX: 59 separate fonts and one inline font. All 60 match the corresponding npm font bytes.
+
+KaTeX package license (MIT)
+The npm package metadata and package LICENSE declare MIT. The pinned README states:
+  "KaTeX is licensed under the MIT License."
+The package LICENSE is reproduced verbatim:
+The MIT License (MIT)
+
+Copyright (c) 2013-2020 Khan Academy and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+KaTeX font-file notice (SIL Open Font License 1.1 statements in the fonts)
+The font binaries carry the following statements in their embedded name tables (name ID 13). All 60 font files
+in katex@0.19.1 carried the statements below, which differ by the Reserved Font Name of each family. Name ID 14
+gives the license URL http://scripts.sil.org/OFL. The 60 fonts cover 12 families.
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_AMS.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Caligraphic.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Fraktur.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Main.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Math.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_SansSerif.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Script.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Size1.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Size2.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Size3.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Size4.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name KaTeX_Typewriter.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+The SIL Open Font License 1.1 text (official plain-text publication at https://openfontlicense.org/documents/OFL.txt; the placeholder
+sample copyright header in that publication is omitted; license body follows verbatim):
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+CSS data URI (not an additional standalone file):
+dist/fonts/KaTeX_Size3-Regular.woff2 (3,624 bytes; SHA-256 73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995)
+The decoded font carries the KaTeX_Size3 OFL statement above.
+
+================================================================================
+2. @vscode/codicons 0.0.45
+================================================================================
+
+Project: vscode-codicons — https://github.com/microsoft/vscode-codicons
+Package: @vscode/codicons@0.0.45 (npm) — https://www.npmjs.com/package/@vscode/codicons/v/0.0.45
+Mapped resource: 1 font file, dist/codicon.ttf, byte-for-byte equal to the npm package file (125,828 bytes;
+SHA-256 2bb558cb693451e73c28c33fe64aa89bc19b1a4b70f95948322c243f93476920).
+
+Attribution for the Codicon icon font (content)
+  Work/project: Codicons, the icon font for Visual Studio Code
+  Attribution to creator/project: Microsoft Corporation and contributors
+    (npm package author: Microsoft Corporation; repository README: "Microsoft and any contributors")
+  Copyright notice in repository LICENSE-CODE: Copyright (c) Microsoft Corporation.
+    The mapped font binary name table was observed to contain no copyright or license name record.
+  Source URI: https://github.com/microsoft/vscode-codicons (npm package @vscode/codicons@0.0.45)
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  License URI: https://creativecommons.org/licenses/by/4.0/
+  Modification statement: The font is an unmodified copy of dist/codicon.ttf from npm.
+
+Repository README Legal Notices distinguish documentation and other content, licensed under CC BY 4.0 (LICENSE),
+from code, licensed under MIT (LICENSE-CODE). npm metadata declares the package license CC-BY-4.0. The package
+LICENSE (content license) is reproduced verbatim:
+﻿Attribution 4.0 International
+
+=======================================================================
+
+Creative Commons Corporation ("Creative Commons") is not a law firm and
+does not provide legal services or legal advice. Distribution of
+Creative Commons public licenses does not create a lawyer-client or
+other relationship. Creative Commons makes its licenses and related
+information available on an "as-is" basis. Creative Commons gives no
+warranties regarding its licenses, any material licensed under their
+terms and conditions, or any related information. Creative Commons
+disclaims all liability for damages resulting from their use to the
+fullest extent possible.
+
+Using Creative Commons Public Licenses
+
+Creative Commons public licenses provide a standard set of terms and
+conditions that creators and other rights holders may use to share
+original works of authorship and other material subject to copyright
+and certain other rights specified in the public license below. The
+following considerations are for informational purposes only, are not
+exhaustive, and do not form part of our licenses.
+
+     Considerations for licensors: Our public licenses are
+     intended for use by those authorized to give the public
+     permission to use material in ways otherwise restricted by
+     copyright and certain other rights. Our licenses are
+     irrevocable. Licensors should read and understand the terms
+     and conditions of the license they choose before applying it.
+     Licensors should also secure all rights necessary before
+     applying our licenses so that the public can reuse the
+     material as expected. Licensors should clearly mark any
+     material not subject to the license. This includes other CC-
+     licensed material, or material used under an exception or
+     limitation to copyright. More considerations for licensors:
+	wiki.creativecommons.org/Considerations_for_licensors
+
+     Considerations for the public: By using one of our public
+     licenses, a licensor grants the public permission to use the
+     licensed material under specified terms and conditions. If
+     the licensor's permission is not necessary for any reason--for
+     example, because of any applicable exception or limitation to
+     copyright--then that use is not regulated by the license. Our
+     licenses grant only permissions under copyright and certain
+     other rights that a licensor has authority to grant. Use of
+     the licensed material may still be restricted for other
+     reasons, including because others have copyright or other
+     rights in the material. A licensor may make special requests,
+     such as asking that all changes be marked or described.
+     Although not required by our licenses, you are encouraged to
+     respect those requests where reasonable. More_considerations
+     for the public: 
+	wiki.creativecommons.org/Considerations_for_licensees
+
+=======================================================================
+
+Creative Commons Attribution 4.0 International Public License
+
+By exercising the Licensed Rights (defined below), You accept and agree
+to be bound by the terms and conditions of this Creative Commons
+Attribution 4.0 International Public License ("Public License"). To the
+extent this Public License may be interpreted as a contract, You are
+granted the Licensed Rights in consideration of Your acceptance of
+these terms and conditions, and the Licensor grants You such rights in
+consideration of benefits the Licensor receives from making the
+Licensed Material available under these terms and conditions.
+
+
+Section 1 -- Definitions.
+
+  a. Adapted Material means material subject to Copyright and Similar
+     Rights that is derived from or based upon the Licensed Material
+     and in which the Licensed Material is translated, altered,
+     arranged, transformed, or otherwise modified in a manner requiring
+     permission under the Copyright and Similar Rights held by the
+     Licensor. For purposes of this Public License, where the Licensed
+     Material is a musical work, performance, or sound recording,
+     Adapted Material is always produced where the Licensed Material is
+     synched in timed relation with a moving image.
+
+  b. Adapter's License means the license You apply to Your Copyright
+     and Similar Rights in Your contributions to Adapted Material in
+     accordance with the terms and conditions of this Public License.
+
+  c. Copyright and Similar Rights means copyright and/or similar rights
+     closely related to copyright including, without limitation,
+     performance, broadcast, sound recording, and Sui Generis Database
+     Rights, without regard to how the rights are labeled or
+     categorized. For purposes of this Public License, the rights
+     specified in Section 2(b)(1)-(2) are not Copyright and Similar
+     Rights.
+
+  d. Effective Technological Measures means those measures that, in the
+     absence of proper authority, may not be circumvented under laws
+     fulfilling obligations under Article 11 of the WIPO Copyright
+     Treaty adopted on December 20, 1996, and/or similar international
+     agreements.
+
+  e. Exceptions and Limitations means fair use, fair dealing, and/or
+     any other exception or limitation to Copyright and Similar Rights
+     that applies to Your use of the Licensed Material.
+
+  f. Licensed Material means the artistic or literary work, database,
+     or other material to which the Licensor applied this Public
+     License.
+
+  g. Licensed Rights means the rights granted to You subject to the
+     terms and conditions of this Public License, which are limited to
+     all Copyright and Similar Rights that apply to Your use of the
+     Licensed Material and that the Licensor has authority to license.
+
+  h. Licensor means the individual(s) or entity(ies) granting rights
+     under this Public License.
+
+  i. Share means to provide material to the public by any means or
+     process that requires permission under the Licensed Rights, such
+     as reproduction, public display, public performance, distribution,
+     dissemination, communication, or importation, and to make material
+     available to the public including in ways that members of the
+     public may access the material from a place and at a time
+     individually chosen by them.
+
+  j. Sui Generis Database Rights means rights other than copyright
+     resulting from Directive 96/9/EC of the European Parliament and of
+     the Council of 11 March 1996 on the legal protection of databases,
+     as amended and/or succeeded, as well as other essentially
+     equivalent rights anywhere in the world.
+
+  k. You means the individual or entity exercising the Licensed Rights
+     under this Public License. Your has a corresponding meaning.
+
+
+Section 2 -- Scope.
+
+  a. License grant.
+
+       1. Subject to the terms and conditions of this Public License,
+          the Licensor hereby grants You a worldwide, royalty-free,
+          non-sublicensable, non-exclusive, irrevocable license to
+          exercise the Licensed Rights in the Licensed Material to:
+
+            a. reproduce and Share the Licensed Material, in whole or
+               in part; and
+
+            b. produce, reproduce, and Share Adapted Material.
+
+       2. Exceptions and Limitations. For the avoidance of doubt, where
+          Exceptions and Limitations apply to Your use, this Public
+          License does not apply, and You do not need to comply with
+          its terms and conditions.
+
+       3. Term. The term of this Public License is specified in Section
+          6(a).
+
+       4. Media and formats; technical modifications allowed. The
+          Licensor authorizes You to exercise the Licensed Rights in
+          all media and formats whether now known or hereafter created,
+          and to make technical modifications necessary to do so. The
+          Licensor waives and/or agrees not to assert any right or
+          authority to forbid You from making technical modifications
+          necessary to exercise the Licensed Rights, including
+          technical modifications necessary to circumvent Effective
+          Technological Measures. For purposes of this Public License,
+          simply making modifications authorized by this Section 2(a)
+          (4) never produces Adapted Material.
+
+       5. Downstream recipients.
+
+            a. Offer from the Licensor -- Licensed Material. Every
+               recipient of the Licensed Material automatically
+               receives an offer from the Licensor to exercise the
+               Licensed Rights under the terms and conditions of this
+               Public License.
+
+            b. No downstream restrictions. You may not offer or impose
+               any additional or different terms or conditions on, or
+               apply any Effective Technological Measures to, the
+               Licensed Material if doing so restricts exercise of the
+               Licensed Rights by any recipient of the Licensed
+               Material.
+
+       6. No endorsement. Nothing in this Public License constitutes or
+          may be construed as permission to assert or imply that You
+          are, or that Your use of the Licensed Material is, connected
+          with, or sponsored, endorsed, or granted official status by,
+          the Licensor or others designated to receive attribution as
+          provided in Section 3(a)(1)(A)(i).
+
+  b. Other rights.
+
+       1. Moral rights, such as the right of integrity, are not
+          licensed under this Public License, nor are publicity,
+          privacy, and/or other similar personality rights; however, to
+          the extent possible, the Licensor waives and/or agrees not to
+          assert any such rights held by the Licensor to the limited
+          extent necessary to allow You to exercise the Licensed
+          Rights, but not otherwise.
+
+       2. Patent and trademark rights are not licensed under this
+          Public License.
+
+       3. To the extent possible, the Licensor waives any right to
+          collect royalties from You for the exercise of the Licensed
+          Rights, whether directly or through a collecting society
+          under any voluntary or waivable statutory or compulsory
+          licensing scheme. In all other cases the Licensor expressly
+          reserves any right to collect such royalties.
+
+
+Section 3 -- License Conditions.
+
+Your exercise of the Licensed Rights is expressly made subject to the
+following conditions.
+
+  a. Attribution.
+
+       1. If You Share the Licensed Material (including in modified
+          form), You must:
+
+            a. retain the following if it is supplied by the Licensor
+               with the Licensed Material:
+
+                 i. identification of the creator(s) of the Licensed
+                    Material and any others designated to receive
+                    attribution, in any reasonable manner requested by
+                    the Licensor (including by pseudonym if
+                    designated);
+
+                ii. a copyright notice;
+
+               iii. a notice that refers to this Public License;
+
+                iv. a notice that refers to the disclaimer of
+                    warranties;
+
+                 v. a URI or hyperlink to the Licensed Material to the
+                    extent reasonably practicable;
+
+            b. indicate if You modified the Licensed Material and
+               retain an indication of any previous modifications; and
+
+            c. indicate the Licensed Material is licensed under this
+               Public License, and include the text of, or the URI or
+               hyperlink to, this Public License.
+
+       2. You may satisfy the conditions in Section 3(a)(1) in any
+          reasonable manner based on the medium, means, and context in
+          which You Share the Licensed Material. For example, it may be
+          reasonable to satisfy the conditions by providing a URI or
+          hyperlink to a resource that includes the required
+          information.
+
+       3. If requested by the Licensor, You must remove any of the
+          information required by Section 3(a)(1)(A) to the extent
+          reasonably practicable.
+
+       4. If You Share Adapted Material You produce, the Adapter's
+          License You apply must not prevent recipients of the Adapted
+          Material from complying with this Public License.
+
+
+Section 4 -- Sui Generis Database Rights.
+
+Where the Licensed Rights include Sui Generis Database Rights that
+apply to Your use of the Licensed Material:
+
+  a. for the avoidance of doubt, Section 2(a)(1) grants You the right
+     to extract, reuse, reproduce, and Share all or a substantial
+     portion of the contents of the database;
+
+  b. if You include all or a substantial portion of the database
+     contents in a database in which You have Sui Generis Database
+     Rights, then the database in which You have Sui Generis Database
+     Rights (but not its individual contents) is Adapted Material; and
+
+  c. You must comply with the conditions in Section 3(a) if You Share
+     all or a substantial portion of the contents of the database.
+
+For the avoidance of doubt, this Section 4 supplements and does not
+replace Your obligations under this Public License where the Licensed
+Rights include other Copyright and Similar Rights.
+
+
+Section 5 -- Disclaimer of Warranties and Limitation of Liability.
+
+  a. UNLESS OTHERWISE SEPARATELY UNDERTAKEN BY THE LICENSOR, TO THE
+     EXTENT POSSIBLE, THE LICENSOR OFFERS THE LICENSED MATERIAL AS-IS
+     AND AS-AVAILABLE, AND MAKES NO REPRESENTATIONS OR WARRANTIES OF
+     ANY KIND CONCERNING THE LICENSED MATERIAL, WHETHER EXPRESS,
+     IMPLIED, STATUTORY, OR OTHER. THIS INCLUDES, WITHOUT LIMITATION,
+     WARRANTIES OF TITLE, MERCHANTABILITY, FITNESS FOR A PARTICULAR
+     PURPOSE, NON-INFRINGEMENT, ABSENCE OF LATENT OR OTHER DEFECTS,
+     ACCURACY, OR THE PRESENCE OR ABSENCE OF ERRORS, WHETHER OR NOT
+     KNOWN OR DISCOVERABLE. WHERE DISCLAIMERS OF WARRANTIES ARE NOT
+     ALLOWED IN FULL OR IN PART, THIS DISCLAIMER MAY NOT APPLY TO YOU.
+
+  b. TO THE EXTENT POSSIBLE, IN NO EVENT WILL THE LICENSOR BE LIABLE
+     TO YOU ON ANY LEGAL THEORY (INCLUDING, WITHOUT LIMITATION,
+     NEGLIGENCE) OR OTHERWISE FOR ANY DIRECT, SPECIAL, INDIRECT,
+     INCIDENTAL, CONSEQUENTIAL, PUNITIVE, EXEMPLARY, OR OTHER LOSSES,
+     COSTS, EXPENSES, OR DAMAGES ARISING OUT OF THIS PUBLIC LICENSE OR
+     USE OF THE LICENSED MATERIAL, EVEN IF THE LICENSOR HAS BEEN
+     ADVISED OF THE POSSIBILITY OF SUCH LOSSES, COSTS, EXPENSES, OR
+     DAMAGES. WHERE A LIMITATION OF LIABILITY IS NOT ALLOWED IN FULL OR
+     IN PART, THIS LIMITATION MAY NOT APPLY TO YOU.
+
+  c. The disclaimer of warranties and limitation of liability provided
+     above shall be interpreted in a manner that, to the extent
+     possible, most closely approximates an absolute disclaimer and
+     waiver of all liability.
+
+
+Section 6 -- Term and Termination.
+
+  a. This Public License applies for the term of the Copyright and
+     Similar Rights licensed here. However, if You fail to comply with
+     this Public License, then Your rights under this Public License
+     terminate automatically.
+
+  b. Where Your right to use the Licensed Material has terminated under
+     Section 6(a), it reinstates:
+
+       1. automatically as of the date the violation is cured, provided
+          it is cured within 30 days of Your discovery of the
+          violation; or
+
+       2. upon express reinstatement by the Licensor.
+
+     For the avoidance of doubt, this Section 6(b) does not affect any
+     right the Licensor may have to seek remedies for Your violations
+     of this Public License.
+
+  c. For the avoidance of doubt, the Licensor may also offer the
+     Licensed Material under separate terms or conditions or stop
+     distributing the Licensed Material at any time; however, doing so
+     will not terminate this Public License.
+
+  d. Sections 1, 5, 6, 7, and 8 survive termination of this Public
+     License.
+
+
+Section 7 -- Other Terms and Conditions.
+
+  a. The Licensor shall not be bound by any additional or different
+     terms or conditions communicated by You unless expressly agreed.
+
+  b. Any arrangements, understandings, or agreements regarding the
+     Licensed Material not stated herein are separate from and
+     independent of the terms and conditions of this Public License.
+
+
+Section 8 -- Interpretation.
+
+  a. For the avoidance of doubt, this Public License does not, and
+     shall not be interpreted to, reduce, limit, restrict, or impose
+     conditions on any use of the Licensed Material that could lawfully
+     be made without permission under this Public License.
+
+  b. To the extent possible, if any provision of this Public License is
+     deemed unenforceable, it shall be automatically reformed to the
+     minimum extent necessary to make it enforceable. If the provision
+     cannot be reformed, it shall be severed from this Public License
+     without affecting the enforceability of the remaining terms and
+     conditions.
+
+  c. No term or condition of this Public License will be waived and no
+     failure to comply consented to unless expressly agreed to by the
+     Licensor.
+
+  d. Nothing in this Public License constitutes or may be interpreted
+     as a limitation upon, or waiver of, any privileges and immunities
+     that apply to the Licensor or You, including from the legal
+     processes of any jurisdiction or authority.
+
+
+=======================================================================
+
+Creative Commons is not a party to its public
+licenses. Notwithstanding, Creative Commons may elect to apply one of
+its public licenses to material it publishes and in those instances
+will be considered the “Licensor.” The text of the Creative Commons
+public licenses is dedicated to the public domain under the CC0 Public
+Domain Dedication. Except for the limited purpose of indicating that
+material is shared under a Creative Commons public license or as
+otherwise permitted by the Creative Commons policies published at
+creativecommons.org/policies, Creative Commons does not authorize the
+use of the trademark "Creative Commons" or any other trademark or logo
+of Creative Commons without its prior written consent including,
+without limitation, in connection with any unauthorized modifications
+to any of its public licenses or any other arrangements,
+understandings, or agreements concerning use of licensed material. For
+the avoidance of doubt, this paragraph does not form part of the
+public licenses.
+
+Creative Commons may be contacted at creativecommons.org.
+
+---
+
+Git Logo by [Jason Long](https://bsky.app/profile/jasonlong.me) is licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/).
+
+The package LICENSE-CODE (code license, MIT) is reproduced verbatim:
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
+
+
+================================================================================
+3. emojibase-data 16.0.3
+================================================================================
+
+Project: Emojibase — https://github.com/milesj/emojibase
+Package: emojibase-data@16.0.3 (npm) — https://www.npmjs.com/package/emojibase-data/v/16.0.3
+Source pin: commit abb21ab07ed1d155d4fc38c8aab42eb773f65f36 (npm package gitHead)
+Mapped resources: 3 JSON files, byte-for-byte equal to the npm package files:
+  en/data.json                  (735,588 bytes; SHA-256 8cbf636f6b28476065e847360691ca8a6767ed328d3223f9eead4e5c09e61f04)
+  en/messages.json              (  6,499 bytes; SHA-256 6bffab078a0d90c4cca03bd3ff1045fdba33a77d31b1408b1cf1c414d7f1ab3c)
+  en/shortcodes/emojibase.json  (157,822 bytes; SHA-256 c986c9c702ec757cce28bff36c81ec9994932d5a6b1d77edb21155ebdd240376)
+
+emojibase-data package license (MIT)
+The npm package metadata and package LICENSE declare MIT. Copyright (c) 2017-2019 Miles Johnson.
+The package LICENSE is reproduced verbatim:
+MIT License
+
+Copyright (c) 2017-2019 Miles Johnson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Unicode / CLDR upstream data notice (Unicode License v3)
+emojibase-data is built from Unicode emoji data source files and CLDR annotations/localization. Its pinned README
+at commit abb21ab07ed1d155d4fc38c8aab42eb773f65f36 describes support for Emoji 16, Unicode 16 and CLDR 46; its
+pinned upstream yarn.lock resolves cldr-annotations-derived-full, cldr-annotations-full, cldr-localenames-full and
+cldr-misc-full at 46.0.0. The project's generator reads unicode.org emoji source data and CLDR JSON packages.
+Unicode and CLDR are upstream inputs; the emojibase-data MIT license does not replace any upstream terms.
+
+The Unicode License v3 notice from Unicode CLDR release-46 LICENSE (Copyright © 2004-2024 Unicode, Inc.;
+identical bytes to CLDR JSON 46.0.0 cldr-annotations-full/LICENSE and cldr-misc-full/LICENSE) is reproduced verbatim:
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2004-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+
+4. Resource index (SHA256, storage, path relative to dist-webapp, npm source)
+For a CSS data URI the digest covers decoded bytes, not the CSS container.
+SHA256 0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308 file assets/KaTeX_AMS-Regular-BQhdFMY1.woff2 katex@0.19.1/dist/fonts/KaTeX_AMS-Regular.woff2
+SHA256 30da91e84c893f875e252689faebdc590b2871145e8adc7f9a9d4dbd8ce0b251 file assets/KaTeX_AMS-Regular-DMm9YOAa.woff katex@0.19.1/dist/fonts/KaTeX_AMS-Regular.woff
+SHA256 68534840bcfdd2bffb6f0e8deb48684dd01e7f04ea2813267577afb906de1d13 file assets/KaTeX_AMS-Regular-DRggAlZN.ttf katex@0.19.1/dist/fonts/KaTeX_AMS-Regular.ttf
+SHA256 07d8e303ce4fc12b4bb54f1004170dd190a1f3db45d400fe68060df3e0897268 file assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf katex@0.19.1/dist/fonts/KaTeX_Caligraphic-Bold.ttf
+SHA256 1ae6bd7475590e97e7f145a89e09ccde322f7a6bc0b91607b1c8b8ee28290fed file assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff katex@0.19.1/dist/fonts/KaTeX_Caligraphic-Bold.woff
+SHA256 de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c file assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2 katex@0.19.1/dist/fonts/KaTeX_Caligraphic-Bold.woff2
+SHA256 3398dd02302557a793f2863f88e02d96ce10df2abffa07c8e9fa90775116e65c file assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff katex@0.19.1/dist/fonts/KaTeX_Caligraphic-Regular.woff
+SHA256 5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b file assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2 katex@0.19.1/dist/fonts/KaTeX_Caligraphic-Regular.woff2
+SHA256 ed0b74372feefcbb9c0666b2e210da37b7e49fa7fbbf3eeb11db5f693dacfbb7 file assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf katex@0.19.1/dist/fonts/KaTeX_Caligraphic-Regular.ttf
+SHA256 9163df9c7122432e6495b4229fa9071cf9ae86a758ae5efc4924ec2e1a6dbce1 file assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf katex@0.19.1/dist/fonts/KaTeX_Fraktur-Bold.ttf
+SHA256 9be7ceb88004ab8ad124082246fbfcca4091e36385d4ec6ed1df67375dad50fb file assets/KaTeX_Fraktur-Bold-BsDP51OF.woff katex@0.19.1/dist/fonts/KaTeX_Fraktur-Bold.woff
+SHA256 74444efd593c005e3f4573b44524704c0af0a937fe911cca9e94068d0d140d3f file assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2 katex@0.19.1/dist/fonts/KaTeX_Fraktur-Bold.woff2
+SHA256 1e6f9579e90e2cac37f8f60a597c436e075c114385652b7cbeb0dec0421291b3 file assets/KaTeX_Fraktur-Regular-CB_wures.ttf katex@0.19.1/dist/fonts/KaTeX_Fraktur-Regular.ttf
+SHA256 51814d270d06ff0255dba0799994fa4d8c84d11f09951d47595f4abb1f3602dc file assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2 katex@0.19.1/dist/fonts/KaTeX_Fraktur-Regular.woff2
+SHA256 5e28753be717dac97f559f49bc10be9cf3c124ddcabda6659d11cb68febc6463 file assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff katex@0.19.1/dist/fonts/KaTeX_Fraktur-Regular.woff
+SHA256 0f60d1b897938ec918c8ce073092411baf9438f6739465693ff18b0f9d20b021 file assets/KaTeX_Main-Bold-Cx986IdX.woff2 katex@0.19.1/dist/fonts/KaTeX_Main-Bold.woff2
+SHA256 c76c5d696297d51b9cb1639c7da4334f0e7dec81b42b11213b5e25ef671bb822 file assets/KaTeX_Main-Bold-Jm3AIy58.woff katex@0.19.1/dist/fonts/KaTeX_Main-Bold.woff
+SHA256 138ac28d1663b3037e9c5f52371fa5c63d8324f4a38d22cd573e6ea3a3fd0cf8 file assets/KaTeX_Main-Bold-waoOVXN0.ttf katex@0.19.1/dist/fonts/KaTeX_Main-Bold.ttf
+SHA256 99cd42a3c072d918f2f44984a807cf7aa16e13545fd0875fc07c6c65f99e715b file assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2 katex@0.19.1/dist/fonts/KaTeX_Main-BoldItalic.woff2
+SHA256 70ee1f64a20f2048c21940ef46d0144fd215baa953ca69afd1e31e98544f708f file assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf katex@0.19.1/dist/fonts/KaTeX_Main-BoldItalic.ttf
+SHA256 a6f7ec0d846ac7ad975adb8959c37ed49b94acbc4ae436db9ce9e20287e4a64c file assets/KaTeX_Main-BoldItalic-SpSLRI95.woff katex@0.19.1/dist/fonts/KaTeX_Main-BoldItalic.woff
+SHA256 0d85ae7cc30f23790a7f1a58c4a112fdca8aae769b6ba11429af1d98b1b6cb3a file assets/KaTeX_Main-Italic-3WenGoN9.ttf katex@0.19.1/dist/fonts/KaTeX_Main-Italic.ttf
+SHA256 f1d6ef86f3b11a528bd5185199bd2443ecb2b0dead96d88674b5a2c12be24bdf file assets/KaTeX_Main-Italic-BMLOBm91.woff katex@0.19.1/dist/fonts/KaTeX_Main-Italic.woff
+SHA256 97479ca6cce906abc961ecac96faa5f9ca2e61b8e7670d475826bcdee9a7c267 file assets/KaTeX_Main-Italic-NWA7e6Wa.woff2 katex@0.19.1/dist/fonts/KaTeX_Main-Italic.woff2
+SHA256 c2342cd8b869e01752a9321dc17213fc40d4d04c79688c1d43f2cf316abd7866 file assets/KaTeX_Main-Regular-B22Nviop.woff2 katex@0.19.1/dist/fonts/KaTeX_Main-Regular.woff2
+SHA256 c6368d87e8a1a3a5d337623d83d8dc4b868f242a9ad476237d6f8d1e0f168cdc file assets/KaTeX_Main-Regular-Dr94JaBh.woff katex@0.19.1/dist/fonts/KaTeX_Main-Regular.woff
+SHA256 d0332f52868370fd83ae7fa46470f90c8f2eab2fcf12bc4f88080b340c95a830 file assets/KaTeX_Main-Regular-ypZvNtVU.ttf katex@0.19.1/dist/fonts/KaTeX_Main-Regular.ttf
+SHA256 f9377ab0271cda59af24bcffbd46a4d0c8a3572ffafdbb38de2ad5ea7b0d5ee5 file assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf katex@0.19.1/dist/fonts/KaTeX_Math-BoldItalic.ttf
+SHA256 dc47344dbb6cb5b655c8460d561f4df5f501b90c804ad3c6cec65fe322351ab1 file assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2 katex@0.19.1/dist/fonts/KaTeX_Math-BoldItalic.woff2
+SHA256 850c0af5c2238497febaf5e461d880bf458c341f42f4f330f1b1ab5698b1998e file assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff katex@0.19.1/dist/fonts/KaTeX_Math-BoldItalic.woff
+SHA256 8a8d244581371912b8f3f5a23e2437cb2a59cd9bcaebb0346e722c05737a2571 file assets/KaTeX_Math-Italic-DA0__PXp.woff katex@0.19.1/dist/fonts/KaTeX_Math-Italic.woff
+SHA256 08ce98e51b04d58945a301e639e02b6998af29fdfd61a7b8afdd07bbfc479d4a file assets/KaTeX_Math-Italic-flOr_0UB.ttf katex@0.19.1/dist/fonts/KaTeX_Math-Italic.ttf
+SHA256 7af58c5ec8f132a2ddde9027c6d7814decce4d3b822a11192a42a20e2e973264 file assets/KaTeX_Math-Italic-t53AETM-.woff2 katex@0.19.1/dist/fonts/KaTeX_Math-Italic.woff2
+SHA256 1ece03f79f95277d57dc7f6b435a74e1379b0d46104a8530286b60ff49369ea0 file assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf katex@0.19.1/dist/fonts/KaTeX_SansSerif-Bold.ttf
+SHA256 e99ae51144bf1232efcc1bfe5add36262c6866b0faab24fa75740e1b98577a62 file assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2 katex@0.19.1/dist/fonts/KaTeX_SansSerif-Bold.woff2
+SHA256 ece03cfd83e22c212cdef66feb8442d25a083beb988db3f1883f3f9738d750ba file assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff katex@0.19.1/dist/fonts/KaTeX_SansSerif-Bold.woff
+SHA256 00b26ac825e2095056396e0553b8ac26d3f8ad158c3826e28b4c45b385c4714a file assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2 katex@0.19.1/dist/fonts/KaTeX_SansSerif-Italic.woff2
+SHA256 91ee67500cc0129aa0ace3ac5c61ff1692102f0f31d02b69347fba35dcb75bf2 file assets/KaTeX_SansSerif-Italic-DN2j7dab.woff katex@0.19.1/dist/fonts/KaTeX_SansSerif-Italic.woff
+SHA256 3931dd81faed86ba021bb2bbdc36f5bed9a38d6b4f4077aca59b265aa1b02083 file assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf katex@0.19.1/dist/fonts/KaTeX_SansSerif-Italic.ttf
+SHA256 f36ea897e19f4a2e571d1e900e4e3710e438deb05a842486045ba0a3e616a4ad file assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf katex@0.19.1/dist/fonts/KaTeX_SansSerif-Regular.ttf
+SHA256 11e4dc8a6471ff6d6ee561d53d10fde8f7489e798257ff449c5d37c197435605 file assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff katex@0.19.1/dist/fonts/KaTeX_SansSerif-Regular.woff
+SHA256 68e8c73ef42afd3ccec58bf0fba302cce448938e7fc020a5e31f8a952eee1342 file assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2 katex@0.19.1/dist/fonts/KaTeX_SansSerif-Regular.woff2
+SHA256 1c67f068fea8bb09bf099c088b1cf64bd27516a6e07f4684344873564bb66a67 file assets/KaTeX_Script-Regular-C5JkGWo-.ttf katex@0.19.1/dist/fonts/KaTeX_Script-Regular.ttf
+SHA256 036d4e95149b69ff9bcc0cd55771efeb25ffa3947293e69acd78d5ac328c684b file assets/KaTeX_Script-Regular-D3wIWfF6.woff2 katex@0.19.1/dist/fonts/KaTeX_Script-Regular.woff2
+SHA256 d96cdf2b3bdd4d64a8fd5f74a4c467f123a8a73931cd435889f08ffaf9bf947a file assets/KaTeX_Script-Regular-D5yQViql.woff katex@0.19.1/dist/fonts/KaTeX_Script-Regular.woff
+SHA256 c943cc986384f59e86bea5fd7dc50a9c4dfe567a7c05eb40d6790720dead97c9 file assets/KaTeX_Size1-Regular-C195tn64.woff katex@0.19.1/dist/fonts/KaTeX_Size1-Regular.woff
+SHA256 95b6d2f1a50173bfedb8c63e1d1c99b10427d0a4df4201cb44513b226951a22b file assets/KaTeX_Size1-Regular-Dbsnue_I.ttf katex@0.19.1/dist/fonts/KaTeX_Size1-Regular.ttf
+SHA256 6b47c40166b6dbe21a5dfca7718413f2147fd2399be1ba605d8ad39cedf25dfe file assets/KaTeX_Size1-Regular-mCD8mA8B.woff2 katex@0.19.1/dist/fonts/KaTeX_Size1-Regular.woff2
+SHA256 a6b2099fb555c60e3a0db3a08842ebf1d732c6eb4e4bf44913613bed4fc4e39b file assets/KaTeX_Size2-Regular-B7gKUWhC.ttf katex@0.19.1/dist/fonts/KaTeX_Size2-Regular.ttf
+SHA256 d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd file assets/KaTeX_Size2-Regular-Dy4dx90m.woff2 katex@0.19.1/dist/fonts/KaTeX_Size2-Regular.woff2
+SHA256 2014c523c3210bcc166648c4d4cc57f05b747df07a24277bf71c51e67dc79e3d file assets/KaTeX_Size2-Regular-oD1tc_U0.woff katex@0.19.1/dist/fonts/KaTeX_Size2-Regular.woff
+SHA256 6ab6b62e9b62dae2c00dd90f791bd10950be0ecc3490d7d6045f51c2e8fe0949 file assets/KaTeX_Size3-Regular-CTq5MqoE.woff katex@0.19.1/dist/fonts/KaTeX_Size3-Regular.woff
+SHA256 500e04d54f0d51666332c9d2089aa803be22aa878eca539e59fa53c6e522b082 file assets/KaTeX_Size3-Regular-DgpXs0kz.ttf katex@0.19.1/dist/fonts/KaTeX_Size3-Regular.ttf
+SHA256 99f9c6750b489c9462bf04900bd3f939df9b829339daaaaa99ef5495cdddea58 file assets/KaTeX_Size4-Regular-BF-4gkZK.woff katex@0.19.1/dist/fonts/KaTeX_Size4-Regular.woff
+SHA256 c647367d1dd4e162468717d020e1fc0f1dc5c26ebfdffbe55261713bf88c5877 file assets/KaTeX_Size4-Regular-DWFBv043.ttf katex@0.19.1/dist/fonts/KaTeX_Size4-Regular.ttf
+SHA256 a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0 file assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2 katex@0.19.1/dist/fonts/KaTeX_Size4-Regular.woff2
+SHA256 e14fed02b1aba7ce9f5afd5844b5d0321b22351febc720e0de8b8723527609f7 file assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff katex@0.19.1/dist/fonts/KaTeX_Typewriter-Regular.woff
+SHA256 71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b file assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2 katex@0.19.1/dist/fonts/KaTeX_Typewriter-Regular.woff2
+SHA256 f01f3e87d9c6a61c0c081ceb577abd864eb00a612f7ac1620dd6915fad2ef5aa file assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf katex@0.19.1/dist/fonts/KaTeX_Typewriter-Regular.ttf
+SHA256 2bb558cb693451e73c28c33fe64aa89bc19b1a4b70f95948322c243f93476920 file assets/codicon-DjkITdqj.ttf @vscode/codicons@0.0.45/dist/codicon.ttf
+SHA256 8cbf636f6b28476065e847360691ca8a6767ed328d3223f9eead4e5c09e61f04 file emojibase/en/data.json emojibase-data@16.0.3/en/data.json
+SHA256 6bffab078a0d90c4cca03bd3ff1045fdba33a77d31b1408b1cf1c414d7f1ab3c file emojibase/en/messages.json emojibase-data@16.0.3/en/messages.json
+SHA256 c986c9c702ec757cce28bff36c81ec9994932d5a6b1d77edb21155ebdd240376 file emojibase/en/shortcodes/emojibase.json emojibase-data@16.0.3/en/shortcodes/emojibase.json
+SHA256 73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995 css-data-uri assets/*.css katex@0.19.1/dist/fonts/KaTeX_Size3-Regular.woff2
+================================================================================
+END OF THIRD-PARTY NOTICES
+================================================================================
