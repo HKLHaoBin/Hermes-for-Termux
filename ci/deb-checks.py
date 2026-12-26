@@ -18,8 +18,10 @@ import os
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 STANDARD_PREFIX = "/data/data/com.termux/files/usr"
@@ -116,27 +118,36 @@ def check_control(fields):
     return errors
 
 
+class _Link(tuple):
+    """Keep the public (mode, path) pair while retaining the link relationship."""
+
+    target: str
+
+    def __new__(cls, mode, path, target):
+        entry = super().__new__(cls, (mode, path))
+        entry.target = target
+        return entry
+
+
 def parse_contents(text):
     """Parse `dpkg-deb --contents` output into (mode, path) pairs."""
     entries = []
+    # Consume only the listing header. A target may be the first token
+    # beginning with ./ or /, and a regular name may itself contain arrows.
+    header = re.compile(r"^(\S+)\s+\S+\s+\d+\s(?:\d{4}-\d\d-\d\d \d\d:\d\d )?")
     for line in text.splitlines():
-        parts = line.split(None, 1)
-        # Format: "<mode><type> <owner>/<group> <size> <path>"
-        # e.g. "-rwxr-xr-x root/root 123 ./data/..."
-        # The first token is the mode string; the path is the tail.
-        if len(parts) < 2:
+        match = header.match(line)
+        if not match:
             continue
-        mode = parts[0]
-        rest = parts[1]
-        # Optional date/time fields precede the path. Preserve spaces in
-        # regular filenames, including any trailing space or literal arrow.
-        start = re.search(r"(?<!\S)\.?/", rest)
-        path = rest[start.start():] if start else rest.rsplit(None, 1)[-1]
-        if mode.startswith("l"):
-            path = path.partition(" -> ")[0]
-        elif mode.startswith("h"):
-            path = path.partition(" link to ")[0]
-        entries.append((mode, path))
+        mode = match[1]
+        path = line[match.end():]
+        if mode.startswith(("l", "h")):
+            separator = " -> " if mode.startswith("l") else " link to "
+            name, sep, target = path.partition(separator)
+            # Ambiguous displays cannot certify a name. The CLI uses tar headers.
+            entries.append(_Link(mode, name, target if sep and separator not in target else ""))
+        else:
+            entries.append((mode, path))
     return entries
 
 
@@ -151,12 +162,26 @@ def check_contents(entries):
     """
     errors = []
     seen = set()
-    notices = []
-    for mode, path in entries:
-        seen.add(path)
+    notice_seen = False
+    for entry in entries:
+        mode, path = entry
+        normalized = posixpath.normpath(path).lstrip("/")
+        if isinstance(entry, _Link):
+            # Hard links are rooted at the archive, symlinks at their parent.
+            base_dir = posixpath.dirname(path) if mode.startswith("l") else ""
+            if not entry.target or NOTICE_PATH[2:].startswith(normalized + "/"):
+                return [NOTICE_ENTRY_ERROR]
+            resolved = posixpath.normpath(posixpath.join(base_dir, entry.target))
+            if resolved.lstrip("/") == NOTICE_PATH[2:]:
+                return [NOTICE_ENTRY_ERROR]
         # Count before extraction can overwrite a duplicate or an alias.
-        if posixpath.normpath(path) == NOTICE_PATH[2:]:
-            notices.append((mode, path))
+        if normalized == NOTICE_PATH[2:]:
+            if notice_seen or (mode, path) != ("-rw-r--r--", NOTICE_PATH):
+                return [NOTICE_ENTRY_ERROR]
+            notice_seen = True
+            continue  # Never include a rejected notice spelling in diagnostics.
+        if path in (WRAPPER_PATH, LIB_LAUNCHER):
+            seen.add(path)
         base = posixpath.basename(path.rstrip("/"))
         if base in FORBIDDEN_BASENAMES:
             errors.append("forbidden entry in package: %s" % path)
@@ -171,7 +196,6 @@ def check_contents(entries):
             continue
         if not path.startswith(DATA_PREFIX + "/"):
             errors.append("path outside package prefix: %s" % path)
-    for mode, path in entries:
         if path == WRAPPER_PATH:
             if mode.startswith("l"):
                 errors.append("bin/hermes-ft must be a regular file, not a symlink")
@@ -181,9 +205,48 @@ def check_contents(entries):
         errors.append("missing required entry: %s" % WRAPPER_PATH)
     if LIB_LAUNCHER not in seen:
         errors.append("missing required entry: %s" % LIB_LAUNCHER)
-    if notices != [("-rw-r--r--", NOTICE_PATH)]:
-        errors.append(NOTICE_ENTRY_ERROR)
+    if not notice_seen:
+        return [NOTICE_ENTRY_ERROR]
     return errors
+
+
+def _tar_entries(archive):
+    while (member := archive.next()) is not None:
+        archive.members.clear()  # r| still caches headers on older Python.
+        name = member.name
+        permissions = stat.filemode(stat.S_IFREG | (member.mode & 0o7777))[1:]
+        if member.islnk() or member.issym():
+            kind = "h" if member.islnk() else "l"
+            yield _Link(kind + permissions, name, member.linkname)
+        elif member.isdir():
+            yield "d" + permissions, name.rstrip("/") + "/"
+        else:
+            kind = "-" if member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) else "?"
+            yield kind + permissions, name
+
+
+def _check_archive(deb):
+    failure = ["cannot verify Webapp notice archive"]
+    try:
+        with subprocess.Popen(["dpkg-deb", "--fsys-tarfile", deb], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL) as producer:
+            assert producer.stdout is not None
+            try:
+                with tarfile.open(fileobj=producer.stdout, mode="r|") as archive:
+                    errors = check_contents(_tar_entries(archive))
+            finally:
+                # Consume padding and any remainder after early rejection before wait().
+                while producer.stdout.read(65536):
+                    pass
+        if producer.returncode:
+            return failure
+        # Retain dpkg's independent archive validation, not its lossy display text.
+        if subprocess.run(["dpkg-deb", "--contents", deb], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode:
+            return failure
+        return errors
+    except (OSError, tarfile.TarError, EOFError, ValueError, OverflowError):
+        return failure
 
 
 def check_symlinks(entries):
@@ -298,31 +361,32 @@ def main(argv=None):
 
     info = _run(["dpkg-deb", "--info", deb])
     if info.returncode != 0:
-        errors.append("dpkg-deb --info failed: %s" % info.stderr.strip())
+        errors.append("dpkg-deb --info failed")
     else:
         fields = parse_control(info.stdout)
         errors.extend(check_control(fields))
 
-    contents = _run(["dpkg-deb", "--contents", deb])
-    if contents.returncode != 0:
-        errors.append("dpkg-deb --contents failed: %s" % contents.stderr.strip())
-    else:
-        entries = parse_contents(contents.stdout)
-        errors.extend(check_contents(entries))
-        if NOTICE_ENTRY_ERROR in errors:
-            # Do not extract duplicate members or disclose a link target.
-            print(json.dumps({"ok": False, "errors": errors}))
-            return 1
+    archive_errors = _check_archive(deb)
+    if archive_errors:
+        print(json.dumps({"ok": False, "errors": archive_errors}))
+        return 1
 
-    # Extract the data tarball via `dpkg-deb -x` (portable; the
-    # --fsys-tarball option is not available on all dpkg-deb versions)
-    # for symlink, wrapper and residual checks.
+    # Extract only after validating the member names and link relationships.
     tmpdir = tempfile.mkdtemp(prefix="deb-checks-")
     try:
-        ex = _run(["dpkg-deb", "-x", deb, tmpdir])
+        ex = subprocess.run(["dpkg-deb", "-x", deb, tmpdir], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
         if ex.returncode != 0:
-            errors.append("dpkg-deb -x failed: %s" % ex.stderr.strip())
+            errors.append("dpkg-deb -x failed")
         else:
+            # Confirm isolation again before any alias could feed diagnostics.
+            try:
+                metadata = os.lstat(os.path.join(tmpdir, NOTICE_PATH))
+            except OSError:
+                metadata = None
+            if not metadata or not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+                print(json.dumps({"ok": False, "errors": [NOTICE_ENTRY_ERROR]}))
+                return 1
             link_entries = []
             payloads = {}
             wrapper_path_fs = None
@@ -337,12 +401,14 @@ def main(argv=None):
                         )
                     elif os.path.isfile(full) and not os.path.islink(full):
                         with open(full, "rb") as fh:
-                            payloads["./" + rel] = fh.read()
+                            path = "./" + rel
+                            payloads[path] = fh.read(NOTICE_SIZE + 1) if path == NOTICE_PATH else fh.read()
                         if rel.endswith("/bin/hermes-ft") and "/lib/" not in rel:
                             wrapper_path_fs = full
             notice = payloads.get(NOTICE_PATH, b"")
             if len(notice) != NOTICE_SIZE or hashlib.sha256(notice).hexdigest() != NOTICE_SHA256:
                 errors.append("Webapp notice size or checksum mismatch")
+                payloads.pop(NOTICE_PATH, None)  # Never quote rejected bytes in residual errors.
             errors.extend(check_symlinks(link_entries))
             if wrapper_path_fs is None:
                 errors.append("wrapper file not found in extracted tree")

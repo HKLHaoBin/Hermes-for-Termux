@@ -1,6 +1,7 @@
 """Pure deb checks and a Linux packaging round trip with a synthetic tree."""
 
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -63,6 +65,95 @@ class NoticePackageTests(unittest.TestCase):
     def check_deb(self):
         return subprocess.run([sys.executable, "-B", HERE / "ci/deb-checks.py", self.deb],
                               capture_output=True, text=True)
+
+    def pack_links(self, links, notice_first=True):
+        # Control member from the fixture, explicit data order independent of dpkg sorting.
+        control = subprocess.check_output(["dpkg-deb", "--ctrl-tarfile", self.deb])
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:") as archive:
+            archive.add(self.stage / PREFIX, arcname=PREFIX,
+                        filter=lambda m: None if m.name == NOTICE else m)
+            if notice_first:
+                archive.add(self.notice, arcname=NOTICE)
+            for name, kind, target in links:
+                member = tarfile.TarInfo(name)
+                member.type, member.linkname = kind, target
+                archive.addfile(member)
+            if not notice_first:
+                archive.add(self.notice, arcname=NOTICE)
+        with self.deb.open("wb") as out:
+            out.write(b"!<arch>\n")
+            for name, body in (("debian-binary", b"2.0\n"), ("control.tar", control),
+                               ("data.tar", data.getvalue())):
+                out.write(f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode())
+                out.write(body + (b"\n" if len(body) % 2 else b""))
+
+    def assert_notice_failure(self):
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(result.stdout)
+        self.assertIs(report["ok"], False)
+        self.assertTrue(any("notice" in e for e in report["errors"]))
+        self.assertEqual(result.stderr, "")
+        for token in ("/", "CANARY", self.notice.name, "hft test", ".work"):
+            self.assertNotIn(token, result.stdout)
+
+    def test_symlink_alias_before_canonical_notice(self):
+        self.build()
+        for target in (PREFIX + "/other", "/CANARY"):
+            with self.subTest(target=target):
+                self.pack_links([(NOTICE[2:], tarfile.SYMTYPE, target)], notice_first=False)
+                self.assert_notice_failure()
+
+    def test_notice_links_in_either_direction_are_private(self):
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        for name, kind, target in (
+            (runtime + self.notice.name, tarfile.LNKTYPE, NOTICE),
+            (runtime + "CANARY link to other", tarfile.LNKTYPE, NOTICE[2:]),
+            (runtime + "CANARY", tarfile.LNKTYPE, NOTICE.replace("/doc/", "//doc/./")),
+            (NOTICE, tarfile.LNKTYPE, runtime + "build.json"),
+            (runtime + "CANARY -> other", tarfile.SYMTYPE, "../.." + NOTICE[len(PREFIX):]),
+            (runtime + "CANARY", tarfile.SYMTYPE, NOTICE[1:]),
+        ):
+            with self.subTest(name=name, kind=kind):
+                self.pack_links([(name, kind, target)])
+                self.assert_notice_failure()
+
+    def test_unrelated_names_and_links_are_not_notices(self):
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        self.notice.with_name(self.notice.name + " -> file ").write_bytes(b"other")
+        self.pack_links([(runtime + "copy link to file", tarfile.LNKTYPE, runtime + "build.json"),
+                         (runtime + "alias -> file", tarfile.SYMTYPE, "build.json")])
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
+
+    def test_truncated_data_returns_private_json(self):
+        self.build()
+        self.pack_links([])
+        self.deb.write_bytes(self.deb.read_bytes()[:-512])
+        self.assert_notice_failure()
+
+    def test_bad_notice_bytes_do_not_enter_residual_diagnostics(self):
+        self.build()
+        original = self.notice.read_bytes()
+        marker = b"CANARY hft test /isolated/work /build/.work/private"
+        self.notice.write_bytes(marker + original[len(marker):])
+        self.pack_links([])
+        self.assert_notice_failure()
+
+        # A similarly named but independent file must still be scanned.
+        self.notice.write_bytes(original)
+        other = self.notice.with_name(self.notice.name + " link to other ")
+        other.write_bytes(marker)
+        self.pack_links([])
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("residual" in e and other.name in e for e in report["errors"]))
 
     def test_notice_installed_outside_runtime_before_sizing(self):
         self.build()
@@ -211,6 +302,21 @@ class ContentsTests(unittest.TestCase):
         for suffix in (" ", " extra", " -> another file"):
             text = "-rw-r--r-- root/root 48888 1970-01-01 00:00 " + NOTICE + suffix + "\n"
             self.assertEqual(deb_checks.parse_contents(text), [("-rw-r--r--", NOTICE + suffix)])
+
+    def test_listing_does_not_promote_link_target_to_member(self):
+        for target in (PREFIX + "/other", "/CANARY"):
+            with self.subTest(target=target):
+                line = "lrwxrwxrwx root/root 0 1970-01-01 00:00 " + NOTICE[2:] + " -> " + target
+                parsed = deb_checks.parse_contents(line)
+                self.assertEqual(parsed, [("lrwxrwxrwx", NOTICE[2:])])
+                self.assertEqual(deb_checks.check_contents(parsed + self._good_entries()),
+                                 [deb_checks.NOTICE_ENTRY_ERROR])
+
+    def test_listing_reverse_and_ambiguous_links_fail_closed(self):
+        for name in ("copy", "copy link to CANARY"):
+            text = "hrw-r--r-- root/root 0 " + PREFIX + "/" + name + " link to " + NOTICE
+            entries = self._good_entries() + deb_checks.parse_contents(text)
+            self.assertEqual(deb_checks.check_contents(entries), [deb_checks.NOTICE_ENTRY_ERROR])
 
     def test_state_db_rejected(self):
         entries = self._good_entries() + [
