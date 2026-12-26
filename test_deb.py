@@ -147,6 +147,36 @@ class NoticePackageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
 
+    def test_hard_link_to_symlink_is_a_runtime_path_component(self):
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        self.pack_links([(runtime + "p", tarfile.SYMTYPE, "bin"),
+                         (runtime + "q", tarfile.LNKTYPE, runtime + "p"),
+                         (runtime + "x", tarfile.SYMTYPE, "q/node")])
+        result = self.check_deb()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
+        self.assertEqual(result.stderr, "")
+
+    def test_hard_link_rebases_relative_symlink_before_notice_diagnostics(self):
+        (self.tree / self.notice.name).write_bytes(b"unrelated runtime file")
+        self.build()
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        source = runtime + "s"
+        alias = NOTICE[2:] + ".CANARY"
+        for indirect in (False, True):
+            with self.subTest(indirect=indirect):
+                links = [(source, tarfile.SYMTYPE, self.notice.name)]
+                if indirect:
+                    links.append((runtime + "q", tarfile.LNKTYPE, source))
+                links.append((alias, tarfile.LNKTYPE, links[-1][0]))
+                self.pack_links(links)
+                result = self.check_deb()
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(json.loads(result.stdout), {
+                    "ok": False, "errors": ["expected exactly one regular 0644 Webapp notice"]})
+
     def test_unresolved_notice_paths_preempt_other_diagnostics(self):
         self.build()
         runtime = PREFIX + "/lib/hermes-for-termux/"

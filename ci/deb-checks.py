@@ -156,8 +156,14 @@ def _member_key(path):
     return "/".join(p for p in path.split("/") if p not in ("", "."))
 
 
-def _resolve_link(path, links, directories=None):
-    """Walk archive components, expanding a link before processing its suffix.
+def _resolve_link(path, links, directories=None, objects=None):
+    """Walk archive components, expanding links before their suffix.
+
+    ``links`` normally maps a symlink path to its target.  The contents
+    checker also supplies ``("l", target)`` symlink values and ``("h",
+    target)`` hard-link values.  A hard link names the same inode as its
+    target; when that inode is a symlink, its target is interpreted from the
+    hard-link alias's parent, just as it is after extraction.
 
     None means notice isolation cannot be certified. Count expansions, not
     distinct names: visiting a link to '.' twice need not be a cycle.
@@ -166,6 +172,7 @@ def _resolve_link(path, links, directories=None):
         return None
     pending = path.split("/")[::-1]
     current = ""
+    final_object = None
     hops = 0
     while pending:
         part = pending.pop()
@@ -179,20 +186,40 @@ def _resolve_link(path, links, directories=None):
         child = posixpath.join(current, part)
         if child == NOTICE_PATH[2:] or len(child) >= 4096:
             return None
-        if child not in links:
+        alias = links.get(child)
+        if alias is None:
             # An absent directory or a regular file cannot be traversed,
             # even when the very next component is '..'.
             if pending and directories is not None and child not in directories:
                 return None
             current = child
+            if objects is not None:
+                final_object = objects.get(child)
             continue
+        if isinstance(alias, tuple) and len(alias) == 2 and alias[0] in ("l", "h"):
+            kind, target = alias
+        else:
+            kind, target = "l", alias
+        if kind == "h":
+            if objects is None:
+                return None
+            final_object = objects.get(child)
+            if final_object is None:
+                return None
+            if final_object[0] != "symlink":
+                if pending:
+                    return None
+                current = child
+                continue
+            target = final_object[1]
         hops += 1
-        target = links[child]
         if hops > 40 or not target or len(target) >= 4096:  # Linux link limits
             return None
         if target.startswith("/"):
             current = ""
         pending.extend(reversed(target.split("/")))
+    if objects is not None and final_object == objects.get(NOTICE_PATH[2:]):
+        return None
     if not current or NOTICE_PATH[2:].startswith(current + "/"):
         return None
     return current
@@ -207,12 +234,15 @@ def check_contents(entries):
     lib/hermes-for-termux/hermes-ft must be present. Forbidden
     basenames (state.db/.env/auth.json) anywhere are rejected.
     """
+    entries = list(entries)
     errors = []
     seen = set()
     notice_seen = False
     links = {}
     rooted_paths = []
     directories = set()
+    objects = {}
+    hard_targets = {}
     for entry in entries:
         mode, path = entry
         if len(path) >= 4096:
@@ -229,19 +259,66 @@ def check_contents(entries):
             directories.add(parent)
             parent = posixpath.dirname(parent)
         if isinstance(entry, _Link):
-            if not entry.target or NOTICE_PATH[2:].startswith(normalized + "/"):
+            if (not normalized or not entry.target
+                    or NOTICE_PATH[2:].startswith(normalized + "/")
+                    or normalized in links):
                 return [NOTICE_ENTRY_ERROR]
-            if mode.startswith("l"):
-                if not normalized or normalized in links:
-                    return [NOTICE_ENTRY_ERROR]
-                links[normalized] = entry.target
+            kind = "l" if mode.startswith("l") else "h"
+            links[normalized] = (kind, entry.target)
+            if kind == "l":
+                objects[normalized] = ("symlink", entry.target)
             else:
+                hard_targets[normalized] = entry.target
                 rooted_paths.append(entry.target)  # hard link relative to archive root
+        elif mode.startswith("d"):
+            objects.setdefault(normalized, ("directory", normalized))
+        elif mode.startswith("-"):
+            objects.setdefault(normalized, ("regular", normalized))
         # Count before extraction can overwrite a duplicate or an alias.
         if normalized == NOTICE_PATH[2:]:
             if notice_seen or (mode, path) != ("-rw-r--r--", NOTICE_PATH):
                 return [NOTICE_ENTRY_ERROR]
             notice_seen = True
+
+    hard_cache = {}
+
+    def resolve_hard_object(path, active=()):
+        if path in hard_cache:
+            return hard_cache[path]
+        if path in active:
+            return None
+        target = hard_targets.get(path)
+        if target is None:
+            value = objects.get(path)
+        else:
+            target = _member_key(target)
+            if not target or ".." in target.split("/"):
+                value = None
+            else:
+                value = resolve_hard_object(target, active + (path,))
+        hard_cache[path] = value
+        return value
+
+    for path in hard_targets:
+        value = resolve_hard_object(path)
+        if value is None:
+            return [NOTICE_ENTRY_ERROR]
+        objects[path] = value
+
+    # Resolve the complete graph before recording any member diagnostics. A
+    # hard-linked symlink keeps its link text, but the alias path supplies the
+    # parent used to interpret that text after extraction.
+    if not notice_seen or not directories.isdisjoint(links):
+        return [NOTICE_ENTRY_ERROR]
+    if any(_resolve_link(p, links, directories, objects) is None for p in links):
+        return [NOTICE_ENTRY_ERROR]
+    if any(_resolve_link(p, links, directories, objects) is None for p in rooted_paths):
+        return [NOTICE_ENTRY_ERROR]
+
+    for entry in entries:
+        mode, path = entry
+        normalized = _member_key(path)
+        if normalized == NOTICE_PATH[2:]:
             continue  # Never include a rejected notice spelling in diagnostics.
         if path in (WRAPPER_PATH, LIB_LAUNCHER):
             seen.add(path)
@@ -268,13 +345,6 @@ def check_contents(entries):
         errors.append("missing required entry: %s" % WRAPPER_PATH)
     if LIB_LAUNCHER not in seen:
         errors.append("missing required entry: %s" % LIB_LAUNCHER)
-    # Only resolve after the last header: components may be declared later.
-    if not notice_seen or not directories.isdisjoint(links):
-        return [NOTICE_ENTRY_ERROR]
-    if any(_resolve_link(p, links, directories) is None for p in links):
-        return [NOTICE_ENTRY_ERROR]
-    if any(_resolve_link(p, links, directories) is None for p in rooted_paths):
-        return [NOTICE_ENTRY_ERROR]
     return errors
 
 
