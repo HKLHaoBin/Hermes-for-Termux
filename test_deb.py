@@ -170,14 +170,20 @@ class NoticePackageTests(unittest.TestCase):
 
     def test_invalid_hardlink_alias_preempts_member_diagnostics(self):
         self.build()
-        runtime = PREFIX + "/lib/hermes-for-termux/"
-        source = runtime + "s"
+        source_root = PREFIX + "/tmp/"
+        source = source_root + "s"
         alias = NOTICE[2:] + ".CANARY"
+        target_file = self.stage / PREFIX / "tmp" / self.notice.name
+        target_file.parent.mkdir(parents=True, exist_ok=True)
+        target_file.write_bytes(b"unrelated non-runtime notice-named file")
         for indirect in (False, True):
             with self.subTest(indirect=indirect):
                 links = [(source, tarfile.SYMTYPE, self.notice.name)]
                 if indirect:
-                    links.append((runtime + "q", tarfile.LNKTYPE, source))
+                    links.append((source_root + "q", tarfile.LNKTYPE, source))
+                self.pack_links(links)
+                clean = self.check_deb()
+                self.assertEqual(clean.returncode, 0, clean.stdout)
                 links.append((alias, tarfile.LNKTYPE, links[-1][0]))
                 self.pack_links(links)
                 result = self.check_deb()
@@ -410,6 +416,13 @@ class ContentsTests(unittest.TestCase):
         runtime_copy = PREFIX + "/bin/../lib/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
         errors = deb_checks.check_contents(
             self._good_entries() + [("-rw-r--r--", runtime_copy)]
+        )
+        self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
+
+    def test_notice_cannot_be_used_as_an_implicit_directory(self):
+        descendant = NOTICE + "/CANARY/.env"
+        errors = deb_checks.check_contents(
+            self._good_entries() + [("-rw-r--r--", descendant)]
         )
         self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
 

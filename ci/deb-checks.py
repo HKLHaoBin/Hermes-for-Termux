@@ -357,6 +357,8 @@ def check_contents(entries):
     if any(_resolve_link(p, links, directories, objects, follow_final=follow_final) is None
            for p, follow_final in rooted_paths):
         return [NOTICE_ENTRY_ERROR]
+    if NOTICE_PATH[2:] in directories:
+        return [NOTICE_ENTRY_ERROR]
 
     for entry in entries:
         mode, path = entry
