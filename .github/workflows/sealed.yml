@@ -15,7 +15,7 @@ defaults:
 
 jobs:
   bionic:
-    if: github.repository_id == '1512246055' && github.event.repository.private == false && github.actor_id == '146098469' && github.ref == 'refs/heads/validation/m2-r5' && inputs.candidate_sha == github.sha
+    if: github.repository == 'HKLHaoBin/Hermes-for-Termux' && github.actor == 'HKLHaoBin' && github.ref_name == 'validation/m2-r5'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 195
     steps:
@@ -23,6 +23,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify exact candidate SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_SHA"
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NousResearch/hermes-agent
