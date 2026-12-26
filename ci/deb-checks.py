@@ -158,6 +158,11 @@ def _member_key(path):
     return "/".join(p for p in path.split("/") if p not in ("", "."))
 
 
+def _is_runtime_notice(path):
+    return bool(path) and path.startswith(LIB_PREFIX[2:] + "/") and \
+        posixpath.basename(path.rstrip("/")) == NOTICE_BASENAME
+
+
 def _resolve_link(path, links, directories=None, objects=None, follow_final=True):
     """Walk archive components, expanding links before their suffix.
 
@@ -258,7 +263,7 @@ def check_contents(entries):
         if ".." in normalized.split("/"):
             if isinstance(entry, _Link):  # cannot index an ambiguous link source
                 return [NOTICE_ENTRY_ERROR]
-            rooted_paths.append(normalized)
+            rooted_paths.append((normalized, True))
         # Tar may omit explicit directory entries. Never treat a member
         # beneath a symlink as evidence that the link is a directory.
         parent = normalized if mode.startswith("d") else posixpath.dirname(normalized)
@@ -276,7 +281,7 @@ def check_contents(entries):
                 objects[normalized] = ("symlink", entry.target)
             else:
                 hard_targets[normalized] = entry.target
-                rooted_paths.append(entry.target)  # hard link relative to archive root
+                rooted_paths.append((entry.target, False))  # preserve a final symlink target
         elif mode.startswith("d"):
             objects.setdefault(normalized, ("directory", normalized))
         elif mode.startswith("-"):
@@ -349,7 +354,8 @@ def check_contents(entries):
         return [NOTICE_ENTRY_ERROR]
     if any(_resolve_link(p, links, directories, objects) is None for p in links):
         return [NOTICE_ENTRY_ERROR]
-    if any(_resolve_link(p, links, directories, objects) is None for p in rooted_paths):
+    if any(_resolve_link(p, links, directories, objects, follow_final=follow_final) is None
+           for p, follow_final in rooted_paths):
         return [NOTICE_ENTRY_ERROR]
 
     for entry in entries:
@@ -357,8 +363,8 @@ def check_contents(entries):
         normalized = _member_key(path)
         if normalized == NOTICE_PATH[2:]:
             continue  # Never include a rejected notice spelling in diagnostics.
-        if (normalized.startswith(LIB_PREFIX[2:] + "/")
-                and posixpath.basename(normalized.rstrip("/")) == NOTICE_BASENAME):
+        resolved = _resolve_link(normalized, links, directories, objects)
+        if _is_runtime_notice(normalized) or _is_runtime_notice(resolved):
             return [NOTICE_ENTRY_ERROR]
         if path in (WRAPPER_PATH, LIB_LAUNCHER):
             seen.add(path)

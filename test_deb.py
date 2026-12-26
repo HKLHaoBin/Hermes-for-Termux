@@ -169,14 +169,13 @@ class NoticePackageTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_invalid_hardlink_alias_preempts_member_diagnostics(self):
-        (self.tree / "notice-source.bin").write_bytes(b"unrelated runtime file")
         self.build()
         runtime = PREFIX + "/lib/hermes-for-termux/"
         source = runtime + "s"
         alias = NOTICE[2:] + ".CANARY"
         for indirect in (False, True):
             with self.subTest(indirect=indirect):
-                links = [(source, tarfile.SYMTYPE, "notice-source.bin")]
+                links = [(source, tarfile.SYMTYPE, self.notice.name)]
                 if indirect:
                     links.append((runtime + "q", tarfile.LNKTYPE, source))
                 links.append((alias, tarfile.LNKTYPE, links[-1][0]))
@@ -407,6 +406,13 @@ class ContentsTests(unittest.TestCase):
         )
         self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
 
+    def test_runtime_notice_duplicate_through_parent_components_is_rejected(self):
+        runtime_copy = PREFIX + "/bin/../lib/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
+        errors = deb_checks.check_contents(
+            self._good_entries() + [("-rw-r--r--", runtime_copy)]
+        )
+        self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
+
     def test_hard_link_target_follows_symlink_components(self):
         runtime = PREFIX + "/lib/hermes-for-termux/"
         entries = self._good_entries() + [
@@ -426,6 +432,24 @@ class ContentsTests(unittest.TestCase):
             deb_checks._Link("hrw-r--r--", runtime + "q", runtime + "p/s"),
             deb_checks._Link("lrwxrwxrwx", runtime + "x", "q/build.json"),
         ]
+        self.assertEqual(deb_checks.check_contents(entries), [])
+
+    def test_hard_link_target_chain_at_hop_limit_is_not_counted_twice(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        chain = [runtime + "bin/s%02d" % index for index in range(1, 41)]
+        entries = self._good_entries() + [
+            ("drwxr-xr-x", runtime + "bin/"),
+            ("-rwxr-xr-x", runtime + "bin/node"),
+            deb_checks._Link("lrwxrwxrwx", runtime + "p", "bin"),
+        ]
+        entries.extend(
+            deb_checks._Link(
+                "lrwxrwxrwx", path,
+                "s%02d" % (index + 1) if index < 40 else "node",
+            )
+            for index, path in enumerate(chain, 1)
+        )
+        entries.append(deb_checks._Link("hrw-r--r--", runtime + "q", runtime + "p/s01"))
         self.assertEqual(deb_checks.check_contents(entries), [])
 
     def test_character_device_named_notice_is_not_dropped_by_parser(self):
