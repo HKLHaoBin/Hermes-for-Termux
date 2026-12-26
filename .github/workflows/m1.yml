@@ -80,15 +80,10 @@ jobs:
             cat "$RUNNER_TEMP/probes.log" >&2 || true
             exit 1
           }
-      # Private, expiring (7-day) test handoff for the maintainer's own device
-      # only — NOT a public redistribution/release. Webapp redistribution
-      # rights are NOT cleared by this upload.
+      # Public repository: retention is not access control. Upload only the receipt.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: m1-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            out/receipt.json
-            out/hermes-ft-aarch64.tar.gz
-            out/hermes-for-termux_1.0.8-1_aarch64.deb
+          path: out/receipt.json
           if-no-files-found: error
           retention-days: 7

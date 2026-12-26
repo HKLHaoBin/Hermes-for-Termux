@@ -250,11 +250,7 @@ class Workflow(unittest.TestCase):
         self.assertFalse((ROOT/'.github/workflows/m0.yml').exists(), 'M0 workflow retired; M1 supersedes it')
         self.assertNotRegex(flow, r'\b(needs|workflow_dispatch|secrets|write|continue-on-error)\b')
         self.assertIn('permissions:\n  contents: read', flow)
-        # Private, expiring (7-day) test handoff for the maintainer's own device
-        # only; not a public redistribution/release. Webapp redistribution
-        # rights are NOT cleared by this upload. The archive and .deb paths are
-        # receipt-bound (receipt.json sha256.archive/sha256.deb == their digests).
-        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the receipt and the receipt-bound runtime archive and .deb may leave the runner')
+        self.assertEqual(flow.count('actions/upload-artifact@'), 1, 'only the receipt may leave the runner')
         self.assertNotIn('actions/download-artifact', flow)
         self.assertNotIn('include-hidden-files:', flow)
         self.assertNotIn('M1_WEB', flow)
@@ -282,8 +278,7 @@ class Workflow(unittest.TestCase):
         self.assertLess(arm.index('ci/web.py .work/web'), arm.index('bash ci/cold.sh'))
         self.assertLess(arm.index('bash verify.sh'), arm.index('actions/upload-artifact@'))
         upload = arm.split('actions/upload-artifact@')[1]
-        self.assertIn('path: |', upload)
-        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz', 'out/hermes-for-termux_1.0.8-1_aarch64.deb'])
+        self.assertEqual([s.strip() for s in upload.splitlines() if s.strip().startswith('path:')], ['path: out/receipt.json'])
         for name, log in (('bionic build failed', 'bionic-build.log'), ('webapp build failed', 'web-build.log'),
                           ('cold assembly failed', 'cold.log'), ('verify failed', 'probes.log')):
             with self.subTest(log=log):
@@ -385,8 +380,7 @@ class Workflow(unittest.TestCase):
         self.assertLess(arm.index('bash ci/cold.sh'), arm.index('bash verify.sh'))
         self.assertEqual(arm.count('actions/upload-artifact@'), 1)
         upload = arm.split('actions/upload-artifact@')[1]
-        self.assertIn('path: |', upload)
-        self.assertEqual([ln.strip() for ln in upload.splitlines() if ln.strip().startswith('out/')], ['out/receipt.json', 'out/hermes-ft-aarch64.tar.gz', 'out/hermes-for-termux_1.0.8-1_aarch64.deb'])
+        self.assertEqual([s.strip() for s in upload.splitlines() if s.strip().startswith('path:')], ['path: out/receipt.json'])
         self.assertIn('if-no-files-found: error', upload)
 
     def test_standalone_node_uses_existing_private_home_in_each_invocation(self):
