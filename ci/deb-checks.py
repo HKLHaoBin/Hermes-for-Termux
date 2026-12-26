@@ -31,6 +31,7 @@ WRAPPER_PATH = DATA_PREFIX + "/bin/hermes-ft"
 LIB_LAUNCHER = LIB_PREFIX + "/hermes-ft"
 NOTICE_PATH = DATA_PREFIX + "/share/doc/hermes-for-termux/THIRD-PARTY-NOTICES.txt"
 RUNTIME_NOTICE_PATH = LIB_PREFIX + "/THIRD-PARTY-NOTICES.txt"
+NOTICE_BASENAME = posixpath.basename(NOTICE_PATH)
 NOTICE_SIZE = 48888
 NOTICE_SHA256 = "c13bae2c2d2ed912d98f1ce9a68d5bb7fead0f582d3533dc04deaadc3eac9020"
 NOTICE_ENTRY_ERROR = "expected exactly one regular 0644 Webapp notice"
@@ -157,7 +158,7 @@ def _member_key(path):
     return "/".join(p for p in path.split("/") if p not in ("", "."))
 
 
-def _resolve_link(path, links, directories=None, objects=None):
+def _resolve_link(path, links, directories=None, objects=None, follow_final=True):
     """Walk archive components, expanding links before their suffix.
 
     ``links`` normally maps a symlink path to its target.  The contents
@@ -213,6 +214,11 @@ def _resolve_link(path, links, directories=None, objects=None):
                 current = child
                 continue
             target = final_object[1]
+        if not pending and not follow_final:
+            current = child
+            if objects is not None:
+                final_object = objects.get(child)
+            continue
         hops += 1
         if hops > 40 or not target or len(target) >= 4096:  # Linux link limits
             return None
@@ -312,8 +318,10 @@ def check_contents(entries):
                 continue
             if target in objects:
                 value = objects[target]
+                if value[0] == "directory":
+                    value = None
                 break
-            resolved = _resolve_link(target, links, directories, objects)
+            resolved = _resolve_link(target, links, directories, objects, follow_final=False)
             if resolved is None:
                 value = None
                 break
@@ -321,6 +329,8 @@ def check_contents(entries):
                 current = resolved
                 continue
             value = objects.get(resolved)
+            if value is not None and value[0] == "directory":
+                value = None
             break
         for member in reversed(stack):
             hard_cache[member] = value
@@ -347,7 +357,8 @@ def check_contents(entries):
         normalized = _member_key(path)
         if normalized == NOTICE_PATH[2:]:
             continue  # Never include a rejected notice spelling in diagnostics.
-        if normalized == RUNTIME_NOTICE_PATH[2:]:
+        if (normalized.startswith(LIB_PREFIX[2:] + "/")
+                and posixpath.basename(normalized.rstrip("/")) == NOTICE_BASENAME):
             return [NOTICE_ENTRY_ERROR]
         if path in (WRAPPER_PATH, LIB_LAUNCHER):
             seen.add(path)

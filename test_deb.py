@@ -168,15 +168,15 @@ class NoticePackageTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), {"ok": True, "errors": []})
         self.assertEqual(result.stderr, "")
 
-    def test_hard_link_rebases_relative_symlink_before_notice_diagnostics(self):
-        (self.tree / self.notice.name).write_bytes(b"unrelated runtime file")
+    def test_invalid_hardlink_alias_preempts_member_diagnostics(self):
+        (self.tree / "notice-source.bin").write_bytes(b"unrelated runtime file")
         self.build()
         runtime = PREFIX + "/lib/hermes-for-termux/"
         source = runtime + "s"
         alias = NOTICE[2:] + ".CANARY"
         for indirect in (False, True):
             with self.subTest(indirect=indirect):
-                links = [(source, tarfile.SYMTYPE, self.notice.name)]
+                links = [(source, tarfile.SYMTYPE, "notice-source.bin")]
                 if indirect:
                     links.append((runtime + "q", tarfile.LNKTYPE, source))
                 links.append((alias, tarfile.LNKTYPE, links[-1][0]))
@@ -276,7 +276,10 @@ class NoticePackageTests(unittest.TestCase):
                 elif case == "changed":
                     source.write_bytes(b"CANARY" + original.read_bytes()[6:])
                 elif case == "lf":
-                    source.write_bytes(original.read_bytes().replace(b"\r\n", b"\n"))
+                    data = original.read_bytes().replace(b"\r\n", b"\n")
+                    if data == original.read_bytes():
+                        data = original.read_bytes().replace(b"\n", b"\r\n")
+                    source.write_bytes(data)
                 result = subprocess.run(["bash", self.root / "build-deb.sh", self.tree, self.deb],
                                         capture_output=True, text=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
@@ -303,7 +306,10 @@ class NoticePackageTests(unittest.TestCase):
                 elif case == "changed":
                     self.notice.write_bytes(b"CANARY" + data[6:])
                 elif case == "lf":
-                    self.notice.write_bytes(data.replace(b"\r\n", b"\n"))
+                    variant = data.replace(b"\r\n", b"\n")
+                    if variant == data:
+                        variant = data.replace(b"\n", b"\r\n")
+                    self.notice.write_bytes(variant)
                 subprocess.run(["dpkg-deb", "--build", "--root-owner-group", self.stage, self.deb],
                                check=True, capture_output=True)
                 result = self.check_deb()
@@ -394,6 +400,13 @@ class ContentsTests(unittest.TestCase):
         )
         self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
 
+    def test_nested_runtime_copy_of_canonical_notice_is_rejected(self):
+        runtime_copy = PREFIX + "/lib/hermes-for-termux/app/THIRD-PARTY-NOTICES.txt"
+        errors = deb_checks.check_contents(
+            self._good_entries() + [("-rw-r--r--", runtime_copy)]
+        )
+        self.assertEqual(errors, [deb_checks.NOTICE_ENTRY_ERROR])
+
     def test_hard_link_target_follows_symlink_components(self):
         runtime = PREFIX + "/lib/hermes-for-termux/"
         entries = self._good_entries() + [
@@ -401,6 +414,17 @@ class ContentsTests(unittest.TestCase):
             ("-rwxr-xr-x", runtime + "bin/node"),
             deb_checks._Link("lrwxrwxrwx", runtime + "p", "bin"),
             deb_checks._Link("hrw-r--r--", runtime + "q", runtime + "p/node"),
+        ]
+        self.assertEqual(deb_checks.check_contents(entries), [])
+
+    def test_hard_link_preserves_final_symlink_target(self):
+        runtime = PREFIX + "/lib/hermes-for-termux/"
+        entries = self._good_entries() + [
+            ("drwxr-xr-x", runtime + "bin/"),
+            deb_checks._Link("lrwxrwxrwx", runtime + "p", "bin"),
+            deb_checks._Link("lrwxrwxrwx", runtime + "bin/s", "."),
+            deb_checks._Link("hrw-r--r--", runtime + "q", runtime + "p/s"),
+            deb_checks._Link("lrwxrwxrwx", runtime + "x", "q/build.json"),
         ]
         self.assertEqual(deb_checks.check_contents(entries), [])
 
