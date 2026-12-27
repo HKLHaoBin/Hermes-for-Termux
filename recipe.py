@@ -226,9 +226,16 @@ COMPONENT_NOTICE_SPECS = (
 )
 
 
-def install_component_notices(root):
+def install_component_notices(root, include_python=True, only_python=False):
     """Add retained package-identity notices where upstream artifacts omit one."""
+    require(not (only_python and not include_python),
+            'conflicting component notice selection')
     for relative, source_name, digest in COMPONENT_NOTICE_SPECS:
+        is_python = relative.startswith('venv/')
+        if only_python and not is_python:
+            continue
+        if not include_python and is_python:
+            continue
         source = HERE / source_name
         require(source.is_file() and sha(source.read_bytes()) == digest,
                 'unexpected component notice source: ' + source_name)
@@ -297,7 +304,9 @@ def prepare(work, store, building):
     unpack(read_blob(store, entry['SHA256'], entry['Size']), root, source)
     repair_runtime_icu_notice(root)
     keep_unchanged(root)
-    install_component_notices(root)
+    # Python dist-info RECORD ownership is checked by m1_inputs.py immediately
+    # after prepare(); install its retained notice only after that replacement.
+    install_component_notices(root, include_python=False)
     lock = tomllib.loads((source / 'uv.lock').read_text())
     for sub in ('wheels', 'sources', 'buildtools'):
         (work / sub).mkdir(exist_ok=True)

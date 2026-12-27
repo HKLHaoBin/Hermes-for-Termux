@@ -209,6 +209,19 @@ class RecipeTests(unittest.TestCase):
             with patch.object(recipe, 'HERE', fake):
                 with self.assertRaisesRegex(ValueError, 'unexpected component notice source'):
                     recipe.install_component_notices(Path(tmp) / 'tampered-payload')
+            python_only = Path(tmp) / 'python-only'
+            recipe.install_component_notices(python_only, include_python=False)
+            self.assertFalse((python_only / 'venv/lib/python3.14/site-packages/fetch_use-0.4.0.dist-info/LICENSE').exists())
+            staged = Path(tmp) / 'staged-order'
+            recipe.install_component_notices(staged, include_python=False)
+            for relative in expected:
+                destination = staged / relative
+                if relative.startswith('venv/'):
+                    self.assertFalse(destination.exists())
+                else:
+                    self.assertTrue(destination.is_file())
+            recipe.install_component_notices(staged, only_python=True)
+            self.assertTrue((staged / 'venv/lib/python3.14/site-packages/fetch_use-0.4.0.dist-info/LICENSE').is_file())
 
     def test_requires_exact_published_snapshot(self):
         trust = Path(__file__).parent / 'trust'

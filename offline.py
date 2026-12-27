@@ -326,6 +326,7 @@ def stage(inputs, work, building):
     sources(inputs, root/'app', work/'sources/psutil')
     recipe.prepare(work, inputs/'materials', building)
     call('m1_inputs.py', 'replace', inputs/'materials', root)
+    recipe.install_component_notices(root, only_python=True)
     return root
 
 
