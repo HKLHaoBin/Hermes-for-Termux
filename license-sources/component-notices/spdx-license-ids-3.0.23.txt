@@ -1,0 +1,9 @@
+Package: spdx-license-ids
+Version: 3.0.23
+Declared license: CC0-1.0
+Upstream repository: https://github.com/jslicense/spdx-license-ids
+Upstream package metadata: package.json in the pinned npm 12.2.2 dependency tree.
+
+This retained notice records the package identity and declared license for the
+installed npm dependency. The corresponding package source is the pinned npm
+registry artifact and its upstream repository above.

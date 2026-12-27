@@ -204,6 +204,41 @@ def repair_runtime_icu_notice(root):
     require(current.strip() and current != b'404: Not Found', 'invalid runtime ICU license')
 
 
+COMPONENT_NOTICE_SPECS = (
+    ('tools/npm/lib/node_modules/npm/node_modules/@npmcli/agent/LICENSE',
+     'license-sources/component-notices/npm-agent-5.0.2.txt',
+     '1480fe7d3c947d1b7d4629d778ffcbe512f6725dc49d0d7793bbcbb470650852'),
+    ('tools/npm/lib/node_modules/npm/node_modules/@sigstore/verify/LICENSE',
+     'license-sources/component-notices/sigstore-verify-4.1.0.txt',
+     'd2a6c25feda9612ca2778549ed96858cf8b9baaaa71c2abbace4a2f642ecb65c'),
+    ('tools/npm/lib/node_modules/npm/node_modules/proxy-agent-negotiate/LICENSE',
+     'license-sources/component-notices/proxy-agent-negotiate-1.1.0.txt',
+     'dd0261d85185c1860da1314584c0183cb849b10ae8fbd135da7d128f5cf943f2'),
+    ('tools/npm/lib/node_modules/npm/node_modules/spdx-exceptions/LICENSE',
+     'license-sources/component-notices/spdx-exceptions-2.5.0.txt',
+     'd405994c917bd90fc249fe5694966d6872f818718dacadd970ec7791aeac3dca'),
+    ('tools/npm/lib/node_modules/npm/node_modules/spdx-license-ids/LICENSE',
+     'license-sources/component-notices/spdx-license-ids-3.0.23.txt',
+     '6d5183480e473057e5ee93a7f7659b0cc0dfc42acfa545cbcbeda225a9bf45cc'),
+    ('venv/lib/python3.14/site-packages/fetch_use-0.4.0.dist-info/LICENSE',
+     'license-sources/component-notices/fetch-use-0.4.0.txt',
+     'cbc0b572099c848cc9f36c5794088b50d3dd3169d2abcdbddac7700e881272bf'),
+)
+
+
+def install_component_notices(root):
+    """Add retained package-identity notices where upstream artifacts omit one."""
+    for relative, source_name, digest in COMPONENT_NOTICE_SPECS:
+        source = HERE / source_name
+        require(source.is_file() and sha(source.read_bytes()) == digest,
+                'unexpected component notice source: ' + source_name)
+        destination = root / relative
+        require(not destination.exists() and not destination.is_symlink(),
+                'component notice already exists: ' + relative)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+
+
 def keep_unchanged(root):
     from email.parser import BytesParser
     source = root / SITE
@@ -262,6 +297,7 @@ def prepare(work, store, building):
     unpack(read_blob(store, entry['SHA256'], entry['Size']), root, source)
     repair_runtime_icu_notice(root)
     keep_unchanged(root)
+    install_component_notices(root)
     lock = tomllib.loads((source / 'uv.lock').read_text())
     for sub in ('wheels', 'sources', 'buildtools'):
         (work / sub).mkdir(exist_ok=True)

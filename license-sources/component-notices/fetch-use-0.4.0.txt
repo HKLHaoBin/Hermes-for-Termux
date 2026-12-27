@@ -1,0 +1,9 @@
+Package: fetch-use
+Version: 0.4.0
+Declared license: MIT
+Upstream repository: https://github.com/browser-use/fetch-use
+Upstream package metadata: METADATA in the pinned Python wheel.
+
+This retained notice records the package identity and declared license for the
+installed Python distribution. The corresponding package source is the pinned
+Python artifact and its upstream repository above.

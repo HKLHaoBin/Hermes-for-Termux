@@ -176,7 +176,13 @@ def check_store(store, lock):
 SCRIPTS = ('offline.py', 'recipe.py', 'm1_pm.py', 'verify_inputs.py', 'verify.sh', 'native.sh', 'pins.json',
            'm1_inputs.py', 'materials.lock.json', 'python-diff.json', 'm1_node.py', 'node.lock.json',
            'node_probe.cjs', 'm1_python.py', 'python_probe.py', 'hermes-ft', 'probe.py', 'm1_audit.py',
-           'license-sources/icu-78.3/LICENSE')
+           'license-sources/icu-78.3/LICENSE',
+           'license-sources/component-notices/npm-agent-5.0.2.txt',
+           'license-sources/component-notices/sigstore-verify-4.1.0.txt',
+           'license-sources/component-notices/proxy-agent-negotiate-1.1.0.txt',
+           'license-sources/component-notices/spdx-exceptions-2.5.0.txt',
+           'license-sources/component-notices/spdx-license-ids-3.0.23.txt',
+           'license-sources/component-notices/fetch-use-0.4.0.txt')
 
 
 def identity(head):

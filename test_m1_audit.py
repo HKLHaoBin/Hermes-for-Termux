@@ -538,6 +538,35 @@ class AuditTests(unittest.TestCase):
                           if r['code'] == 'notice-missing' and r['path'] in components},
                          {py, second, npm + '/node_modules/example'})
 
+    def test_component_notice_set_removes_only_the_six_missing_notice_blockers(self):
+        self.candidate()
+        npm = 'tools/npm/lib/node_modules/npm/node_modules/'
+        packages = {
+            npm + '@npmcli/agent': ('@npmcli/agent', '5.0.2'),
+            npm + '@sigstore/verify': ('@sigstore/verify', '4.1.0'),
+            npm + 'proxy-agent-negotiate': ('proxy-agent-negotiate', '1.1.0'),
+            npm + 'spdx-exceptions': ('spdx-exceptions', '2.5.0'),
+            npm + 'spdx-license-ids': ('spdx-license-ids', '3.0.23'),
+        }
+        for path, (name, version) in packages.items():
+            self.put(path + '/package.json', json.dumps({'name': name, 'version': version}).encode())
+        py = f'{SITE}/fetch_use-0.4.0.dist-info'
+        self.put(py + '/METADATA', b'Name: fetch-use\nVersion: 0.4.0\n')
+        before = self.audit(expected=1, mode='release')
+        expected = {path for path in packages} | {py}
+        before_missing = {x['path'] for x in before['release_blockers']
+                          if x['code'] == 'notice-missing'}
+        self.assertTrue(expected <= before_missing)
+        for path in packages:
+            self.put(path + '/LICENSE', b'package provenance notice\n')
+        self.put(py + '/LICENSE', b'package provenance notice\n')
+        after = self.audit(expected=1, mode='release')
+        after_missing = {x['path'] for x in after['release_blockers']
+                         if x['code'] == 'notice-missing'}
+        self.assertTrue(expected.isdisjoint(after_missing))
+        self.assertFalse(after['rights']['reviewed'])
+        self.assertFalse(after['release_ready'])
+
     def test_symlinked_python_dist_info_is_discovered(self):
         self.candidate()
         actual = 'package-store/fetch_use-0.4.0.dist-info'

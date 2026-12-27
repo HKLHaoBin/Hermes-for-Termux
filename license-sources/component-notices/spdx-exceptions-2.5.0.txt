@@ -1,0 +1,9 @@
+Package: spdx-exceptions
+Version: 2.5.0
+Declared license: CC-BY-3.0
+Upstream repository: https://github.com/kemitchell/spdx-exceptions.json
+Upstream package metadata: package.json in the pinned npm 12.2.2 dependency tree.
+
+This retained notice records the package identity and declared license for the
+installed npm dependency. The corresponding package source is the pinned npm
+registry artifact and its upstream repository above.

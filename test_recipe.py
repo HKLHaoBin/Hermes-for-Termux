@@ -165,6 +165,51 @@ class RecipeTests(unittest.TestCase):
                              'e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af')
             self.assertNotEqual(path.read_bytes(), b'404: Not Found')
 
+    def test_component_notices_are_installed_from_hashed_sources(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'payload'
+            expected = {
+                'tools/npm/lib/node_modules/npm/node_modules/@npmcli/agent/LICENSE':
+                    ('license-sources/component-notices/npm-agent-5.0.2.txt',
+                     '1480fe7d3c947d1b7d4629d778ffcbe512f6725dc49d0d7793bbcbb470650852'),
+                'tools/npm/lib/node_modules/npm/node_modules/@sigstore/verify/LICENSE':
+                    ('license-sources/component-notices/sigstore-verify-4.1.0.txt',
+                     'd2a6c25feda9612ca2778549ed96858cf8b9baaaa71c2abbace4a2f642ecb65c'),
+                'tools/npm/lib/node_modules/npm/node_modules/proxy-agent-negotiate/LICENSE':
+                    ('license-sources/component-notices/proxy-agent-negotiate-1.1.0.txt',
+                     'dd0261d85185c1860da1314584c0183cb849b10ae8fbd135da7d128f5cf943f2'),
+                'tools/npm/lib/node_modules/npm/node_modules/spdx-exceptions/LICENSE':
+                    ('license-sources/component-notices/spdx-exceptions-2.5.0.txt',
+                     'd405994c917bd90fc249fe5694966d6872f818718dacadd970ec7791aeac3dca'),
+                'tools/npm/lib/node_modules/npm/node_modules/spdx-license-ids/LICENSE':
+                    ('license-sources/component-notices/spdx-license-ids-3.0.23.txt',
+                     '6d5183480e473057e5ee93a7f7659b0cc0dfc42acfa545cbcbeda225a9bf45cc'),
+                'venv/lib/python3.14/site-packages/fetch_use-0.4.0.dist-info/LICENSE':
+                    ('license-sources/component-notices/fetch-use-0.4.0.txt',
+                     'cbc0b572099c848cc9f36c5794088b50d3dd3169d2abcdbddac7700e881272bf'),
+            }
+            self.assertEqual({path: (source, digest) for path, source, digest in
+                              recipe.COMPONENT_NOTICE_SPECS}, expected)
+            recipe.install_component_notices(root)
+            for relative, (source_name, digest) in expected.items():
+                destination = root / relative
+                source = recipe.HERE / source_name
+                self.assertTrue(destination.is_file())
+                self.assertFalse(destination.is_symlink())
+                self.assertEqual(destination.read_bytes(), source.read_bytes())
+                self.assertEqual(recipe.sha(destination.read_bytes()), digest)
+            with self.assertRaisesRegex(ValueError, 'component notice already exists'):
+                recipe.install_component_notices(root)
+            fake = Path(tmp) / 'fake-source'
+            for source_name, _ in expected.values():
+                path = fake / source_name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'tampered\n')
+            with patch.object(recipe, 'HERE', fake):
+                with self.assertRaisesRegex(ValueError, 'unexpected component notice source'):
+                    recipe.install_component_notices(Path(tmp) / 'tampered-payload')
+
     def test_requires_exact_published_snapshot(self):
         trust = Path(__file__).parent / 'trust'
         with self.assertRaises(ValueError):
