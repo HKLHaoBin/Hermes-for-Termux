@@ -496,13 +496,16 @@ def notice_text(tree, path):
         except UnicodeError:
             pass
         else:
-            if not any(not (ch.isprintable() or ch in '\t\r\n') for ch in decoded):
+            # Form-feed is used as a page-break character in canonical
+            # license texts (including the GNU GPL/LGPL copies).  It is
+            # printable text layout, unlike vertical tab or other controls.
+            if not any(not (ch.isprintable() or ch in '\t\r\n\f') for ch in decoded):
                 text = decoded.strip()
     if text is None:
         code = 'notice-invalid'
     elif not text:
         code = 'notice-empty'
-    elif any(not (ch.isprintable() or ch in '\t\r\n') for ch in text):
+    elif any(not (ch.isprintable() or ch in '\t\r\n\f') for ch in text):
         code = 'notice-invalid'
     elif not any(ch.isprintable() and not ch.isspace() for ch in text):
         code = 'notice-invalid'

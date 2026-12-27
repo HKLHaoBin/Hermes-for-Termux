@@ -703,14 +703,17 @@ class AuditTests(unittest.TestCase):
         self.candidate()
         py = f'{SITE}/control-1.dist-info'
         self.put(py + '/METADATA', b'Name: control\nVersion: 1\n')
-        invalid = [py + '/LICENSE', py + '/NOTICE']
-        self.put(invalid[0], b'\x0bleading vertical tab notice\n')
-        self.put(invalid[1], b'valid notice text\x0c')
+        invalid = py + '/LICENSE'
+        valid = py + '/NOTICE'
+        self.put(invalid, b'\x0bleading vertical tab notice\n')
+        # GNU GPL/LGPL texts use form-feed page breaks; those are valid
+        # layout whitespace and must not be confused with binary controls.
+        self.put(valid, b'valid notice text\x0c')
         report = self.audit(expected=0)
-        self.assertEqual(report['rights']['components'][py]['notices'], [])
+        self.assertEqual(report['rights']['components'][py]['notices'], [valid])
         blockers = {(item['code'], item['path']) for item in report['release_blockers']}
-        for path in invalid:
-            self.assertIn(('notice-invalid', path), blockers)
+        self.assertIn(('notice-invalid', invalid), blockers)
+        self.assertNotIn(('notice-invalid', valid), blockers)
 
     def use_recipe_materials(self):
         raw = (HERE / 'materials.lock.json').read_bytes()
