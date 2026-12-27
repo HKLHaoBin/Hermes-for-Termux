@@ -304,9 +304,6 @@ def prepare(work, store, building):
     unpack(read_blob(store, entry['SHA256'], entry['Size']), root, source)
     repair_runtime_icu_notice(root)
     keep_unchanged(root)
-    # Python dist-info RECORD ownership is checked by m1_inputs.py immediately
-    # after prepare(); install its retained notice only after that replacement.
-    install_component_notices(root, include_python=False)
     lock = tomllib.loads((source / 'uv.lock').read_text())
     for sub in ('wheels', 'sources', 'buildtools'):
         (work / sub).mkdir(exist_ok=True)

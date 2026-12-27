@@ -326,7 +326,6 @@ def stage(inputs, work, building):
     sources(inputs, root/'app', work/'sources/psutil')
     recipe.prepare(work, inputs/'materials', building)
     call('m1_inputs.py', 'replace', inputs/'materials', root)
-    recipe.install_component_notices(root, only_python=True)
     return root
 
 
@@ -385,6 +384,10 @@ def freeze(inputs, native, web, kit):
         # Node owns the signed index checks. Discard the entire validation tree.
         root = stage(parts/'inputs', work, False)
         call('m1_node.py', 'install', parts/'inputs/node', root)
+        # Add retained notices only after all signed replacement/preflight steps;
+        # these paths are intentionally outside donor RECORD ownership and the
+        # Node tool inventory.
+        recipe.install_component_notices(root)
         m1_pm.check_binaries(root)
         sealed = seal(parts, meta)
         fresh(kit)
@@ -440,6 +443,9 @@ def assemble(kit, fingerprint, dest):
         shutil.copyfile(kit/'web/webapp.json', root/'webapp.json')
         shutil.copytree(kit/'web/dist-webapp', root/'dist-webapp')
         call('m1_node.py', 'install', kit/'inputs/node', root)
+        # Keep the final assembled tree identical to the frozen validation tree:
+        # notices must be added after Node's tool inventory in both paths.
+        recipe.install_component_notices(root)
         original = image_proof(root, wheels)
         call('m1_python.py', 'install', root)
         relocated = image_proof(root, wheels)

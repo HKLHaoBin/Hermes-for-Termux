@@ -1,5 +1,6 @@
 """Recipe contracts only. No downloads, Docker, Android, or credential access."""
 import base64
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -242,6 +243,56 @@ class NativeHandoff(unittest.TestCase):
 
 
 class Workflow(unittest.TestCase):
+    def test_component_notices_are_finalized_after_node_in_freeze_and_assemble(self):
+        tree = ast.parse((ROOT/'offline.py').read_text(encoding='utf-8'))
+        functions = {node.name: node for node in tree.body
+                     if isinstance(node, ast.FunctionDef)}
+
+        def direct_call(statement):
+            return statement.value if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call) else None
+
+        def is_node_install(call):
+            return (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == 'call'
+                    and len(call.args) >= 1 and isinstance(call.args[0], ast.Constant)
+                    and call.args[0].value == 'm1_node.py')
+
+        def is_all_notice_install(call):
+            return (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and isinstance(call.func.value, ast.Name) and call.func.value.id == 'recipe'
+                    and call.func.attr == 'install_component_notices'
+                    and len(call.args) == 1 and isinstance(call.args[0], ast.Name)
+                    and call.args[0].id == 'root' and not call.keywords)
+
+        def statement_paths(statements, prefix=()):
+            fields = ('body', 'orelse', 'finalbody')
+            for index, statement in enumerate(statements):
+                path = prefix + (index,)
+                yield path, statement
+                for field_index, field in enumerate(fields):
+                    child = getattr(statement, field, None)
+                    if isinstance(child, list) and child and all(isinstance(item, ast.stmt) for item in child):
+                        yield from statement_paths(child, path + (field_index,))
+
+        for name in ('freeze', 'assemble'):
+            with self.subTest(function=name):
+                statements = list(statement_paths(functions[name].body))
+                notices = [(path, stmt) for path, stmt in statements
+                           if is_all_notice_install(direct_call(stmt))]
+                nodes = [(path, stmt) for path, stmt in statements
+                         if is_node_install(direct_call(stmt))]
+                self.assertEqual(len(notices), 1)
+                self.assertEqual(len(nodes), 1)
+                self.assertGreater(notices[0][0], nodes[0][0])
+
+        def has_notice_call(function):
+            return any(is_all_notice_install(node) for node in ast.walk(function))
+
+        self.assertFalse(has_notice_call(functions['stage']))
+        recipe_tree = ast.parse((ROOT/'recipe.py').read_text(encoding='utf-8'))
+        recipe_functions = {node.name: node for node in recipe_tree.body
+                            if isinstance(node, ast.FunctionDef)}
+        self.assertFalse(has_notice_call(recipe_functions['prepare']))
+
     def test_public_workflow_keeps_webapp_and_bionic_inputs_local(self):
         path = ROOT/'.github/workflows/m1.yml'
         self.assertTrue(path.is_file(), 'no M1 build for the independent runtime branch')
