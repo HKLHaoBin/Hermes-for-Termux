@@ -182,6 +182,28 @@ def check_tools(document, packages):
         require(tool['artifacts'] == [art['sha256']], 'tool mismatch: '+name)
 
 
+def repair_runtime_icu_notice(root):
+    """Replace Termux's invalid ICU 78.3 placeholder with the pinned license."""
+    path = root / 'runtime-libs/share/doc/libicu/LICENSE'
+    require(path.is_file() and not path.is_symlink(), 'missing runtime ICU license')
+    current = path.read_bytes()
+    if current == b'404: Not Found':
+        materials = json.loads((HERE/'materials.lock.json').read_bytes())['materials']
+        rows = [row for row in materials if row.get('name') == 'libicu']
+        require(len(rows) == 1 and rows[0].get('version') == '78.3'
+                and rows[0].get('sha256') ==
+                'f536403f65a08fe0df6e7304184e902d54def77d5c3bd5edfd9109d57601d276',
+                'unexpected runtime ICU lock')
+        source = HERE/'license-sources/icu-78.3/LICENSE'
+        replacement = source.read_bytes()
+        require(sha(replacement) ==
+                'e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af',
+                'unexpected ICU 78.3 license source')
+        path.write_bytes(replacement)
+        current = replacement
+    require(current.strip() and current != b'404: Not Found', 'invalid runtime ICU license')
+
+
 def keep_unchanged(root):
     from email.parser import BytesParser
     source = root / SITE
@@ -238,6 +260,7 @@ def prepare(work, store, building):
     source = root/'app'
     entry = authenticate(work)
     unpack(read_blob(store, entry['SHA256'], entry['Size']), root, source)
+    repair_runtime_icu_notice(root)
     keep_unchanged(root)
     lock = tomllib.loads((source / 'uv.lock').read_text())
     for sub in ('wheels', 'sources', 'buildtools'):

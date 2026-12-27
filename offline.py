@@ -175,7 +175,8 @@ def check_store(store, lock):
 
 SCRIPTS = ('offline.py', 'recipe.py', 'm1_pm.py', 'verify_inputs.py', 'verify.sh', 'native.sh', 'pins.json',
            'm1_inputs.py', 'materials.lock.json', 'python-diff.json', 'm1_node.py', 'node.lock.json',
-           'node_probe.cjs', 'm1_python.py', 'python_probe.py', 'hermes-ft', 'probe.py', 'm1_audit.py')
+           'node_probe.cjs', 'm1_python.py', 'python_probe.py', 'hermes-ft', 'probe.py', 'm1_audit.py',
+           'license-sources/icu-78.3/LICENSE')
 
 
 def identity(head):

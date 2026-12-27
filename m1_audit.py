@@ -821,6 +821,7 @@ def revision(report):
                  'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs', 'verify.sh', 'verify_inputs.py',
                  'trust/InRelease', 'trust/Packages', 'trust/key.asc', 'trust/node/InRelease',
                  'trust/node/Packages.bz2', 'trust/node/termux-autobuilds.gpg',
+                 'license-sources/icu-78.3/LICENSE',
                  '.github/workflows/m1.yml', 'ci/fetch.sh', 'ci/native.py', 'ci/web.py',
                  'ci/cold.sh', 'ci/jail.sh', 'ci/checks.py', 'ci/deb-checks.py',
                  'packaging/deb/build-deb.sh', 'packaging/deb/control.template',

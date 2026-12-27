@@ -153,6 +153,18 @@ class RecipeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recipe.check_tools(wrapped, lock)
 
+    def test_runtime_icu_placeholder_repaired_from_pinned_source(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root/'runtime-libs/share/doc/libicu/LICENSE'
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'404: Not Found')
+            recipe.repair_runtime_icu_notice(root)
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                             'e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af')
+            self.assertNotEqual(path.read_bytes(), b'404: Not Found')
+
     def test_requires_exact_published_snapshot(self):
         trust = Path(__file__).parent / 'trust'
         with self.assertRaises(ValueError):
