@@ -33,6 +33,15 @@ def mapped_bionic(libs, system_libc):
     return matches[0] if len(matches) == 1 and matches[0] in allowed else None
 
 
+def foreign_runtime_library(path, root):
+    """Reject prefix libraries outside this payload and all Node mappings."""
+    candidate = Path(path)
+    prefix_lib = Path('/data/data/com.termux/files/usr/lib')
+    return ((candidate.is_relative_to(prefix_lib) and
+             not candidate.is_relative_to(root)) or
+            candidate.is_relative_to(root/'tools/node'))
+
+
 def main():
     check(sys.platform == 'android' and platform.machine() == 'aarch64', 'not Bionic ARM64')
     check(sys.version_info[:3] == (3, 14, 6), sys.version)
@@ -111,8 +120,7 @@ def main():
     libs = sorted({parts[5] for line in Path('/proc/self/maps').read_text().splitlines()
                    if len(parts := line.split(None, 5)) == 6 and parts[5].startswith('/') and '.so' in parts[5]})
     check(set(extensions) <= set(libs), 'native extensions not mapped')
-    check(not any(p.startswith('/data/data/com.termux/files/usr/lib/') or
-                  Path(p).is_relative_to(root/'tools/node') for p in libs), 'foreign runtime library')
+    check(not any(foreign_runtime_library(p, root) for p in libs), 'foreign runtime library')
     for mod in ('pydantic_core._pydantic_core', 'anydoc._anydoc', '_pillow_heif', 'psutil._psutil'):
         check(files[mod]['path'].endswith('.so') and files[mod]['path'] in libs, mod+' not mapped')
     python_lib = root/'tools/python/data/data/com.termux/files/usr/lib'

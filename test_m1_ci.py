@@ -12,6 +12,7 @@ import unittest
 import zipfile
 
 import offline
+from probe import foreign_runtime_library
 import recipe
 import verify_inputs as verify
 
@@ -425,6 +426,14 @@ python3() { [[ $* == '-B ci/checks.py offline' ]]; }
 
 
 class ContainerEvidence(unittest.TestCase):
+    def test_runtime_probe_allows_payload_prefix_but_rejects_external_prefix(self):
+        root = Path('/data/data/com.termux/files/usr/lib/hermes-for-termux')
+        self.assertFalse(foreign_runtime_library(str(root/'runtime-libs/lib/libwebp.so'), root))
+        self.assertFalse(foreign_runtime_library(str(root/'venv/lib/python3.14/site-packages/ext.so'), root))
+        self.assertTrue(foreign_runtime_library('/data/data/com.termux/files/usr/lib/libtermux.so', root))
+        self.assertTrue(foreign_runtime_library(str(root/'tools/node/data/data/com.termux/files/usr/lib/libicuuc.so.79'), root))
+        self.assertFalse(foreign_runtime_library('/system/lib64/libc.so', root))
+
     def test_runtime_probe_skips_only_tkinter_extension(self):
         # PIL._imagingtk loads Tcl/Tk at import time via PIL._tkinter_finder,
         # which unguardedly imports tkinter; the payload ships no tkinter.
