@@ -811,6 +811,152 @@ class AuditTests(unittest.TestCase):
                            'name': 'libheif', 'version': heif['version'], 'sha256': heif['sha256']}},
                       release['release_blockers'])
 
+    def test_libheif_bundled_wheel_notice_is_scoped_when_sdist_links_external_provider(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        heif, = (r for r in lock['materials'] if r['name'] == 'libheif')
+        provider = 'runtime-libs/lib/libheif.so.1'
+        pillow = f'{SITE}/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        parent = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        self.put(pillow, elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        self.put(provider, elf(soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(parent + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        path = parent + '/licenses/LICENSES_bundled.txt'
+        self.put(path, b'wheel-only libheif/tree/v1.23.7/COPYING\n')
+        other = parent + '/licenses/NOTICE'
+        self.put(other, b'external build notice libheif/tree/v1.23.7/COPYING\n')
+        self.put(f'{SITE}/_pillow_heif.helper', elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        report = self.audit(mode='release')
+        self.assertIn({'code': 'notice-version-mismatch', 'path': other, 'dependency': 'libheif',
+                       'notice_versions': ['1.23.7'], 'material_hint': {
+                           'name': 'libheif', 'version': heif['version'], 'sha256': heif['sha256']}},
+                      report['release_blockers'])
+        self.assertNotIn(path, [r['path'] for r in report['release_blockers']
+                                if r['code'].startswith('notice-version-')])
+        self.assertEqual(report['rights']['heif_scopes'], [{
+            'path': path, 'dependency': 'libheif', 'notice_versions': ['1.23.7'],
+            'material_hint': {'name': 'libheif', 'version': heif['version'], 'sha256': heif['sha256']},
+            'scope': 'bundled-wheel-only', 'linked_extension': pillow,
+            'linked_provider': provider,
+        }])
+        self.put(f'{SITE}/_pillow_heif.extra.so', elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        mixed = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-mismatch' and r['path'] == path
+                            for r in mixed['release_blockers']))
+        stale = f'{SITE}/pillow_heif-0.0.1.dist-info'
+        self.put(stale + '/METADATA', b'Name: pillow-heif\nVersion: 0.0.1\n')
+        competing = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-mismatch' and r['path'] == path
+                            for r in competing['release_blockers']))
+
+    def test_libheif_scope_resolves_arbitrary_dist_info_alias_target(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        heif, = (r for r in lock['materials'] if r['name'] == 'libheif')
+        actual = 'package-store/pillow_heif-1.9.0.dist-info'
+        alias = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        pillow = 'package-store/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        provider = 'runtime-libs/lib/libheif.so.1'
+        self.put(pillow, elf('libheif.so.1', runpath='$ORIGIN/../runtime-libs/lib'))
+        self.put(provider, elf(soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(actual + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        notice = actual + '/LICENSES_bundled.txt'
+        self.put(notice, b'wheel-only libheif/tree/v1.23.7/COPYING\n')
+        link = self.root / alias
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        module_alias = self.root / f'{SITE}/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        module_alias.parent.mkdir(parents=True, exist_ok=True)
+        module_alias.symlink_to(os.path.relpath(self.root / pillow, module_alias.parent))
+        report = self.audit(mode='release')
+        self.assertEqual(report['rights']['heif_scopes'][0]['linked_extension'], pillow)
+        self.assertEqual(report['rights']['heif_scopes'][0]['linked_provider'], provider)
+        self.assertFalse(any(r['code'].startswith('notice-version-') for r in report['release_blockers']))
+        stale = 'package-store/pillow_heif-0.0.1.dist-info'
+        self.put(stale + '/METADATA', b'Name: pillow-heif\nVersion: 0.0.1\n')
+        competing = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-mismatch' and r['path'] == notice
+                            for r in competing['release_blockers']))
+
+    def test_libheif_scope_allows_alias_and_canonical_component_in_one_root(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        provider = 'runtime-libs/lib/libheif.so.1'
+        actual = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        alias = f'{SITE}/pillow_heif-0.0.1.dist-info'
+        pillow = f'{SITE}/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        self.put(pillow, elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        self.put(provider, elf(soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(actual + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        notice = actual + '/licenses/LICENSES_bundled.txt'
+        self.put(notice, b'wheel-only libheif/tree/v1.23.7/COPYING\n')
+        link = self.root / alias
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        report = self.audit(mode='release')
+        self.assertFalse(any(r['code'] == 'notice-version-mismatch' and r['path'] == notice
+                             for r in report['release_blockers']))
+
+    def test_libheif_scope_validates_each_logical_alias_of_one_target(self):
+        self.candidate()
+        self.use_recipe_materials()
+        provider = 'runtime-libs/lib/libheif.so.1'
+        actual = 'package-store/pillow_heif-1.9.0.dist-info'
+        alias_a = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        alias_b = f'{SITE}/alternate/pillow_heif-1.9.0.dist-info'
+        pillow = 'package-store/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        self.put(pillow, elf('libheif.so.1', runpath='$ORIGIN/../runtime-libs/lib'))
+        self.put(provider, elf(soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(actual + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        notice = actual + '/LICENSES_bundled.txt'
+        self.put(notice, b'wheel-only libheif/tree/v1.23.7/COPYING\n')
+        for alias in (alias_a, alias_b):
+            link = self.root / alias
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.relpath(self.root / actual, link.parent), target_is_directory=True)
+        self.put(f'{SITE}/alternate/_pillow_heif.extra.so',
+                 elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        report = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-mismatch' and r['path'] == notice
+                            for r in report['release_blockers']))
+
+    def test_libheif_scope_keeps_unverified_for_matching_or_unparsed_notice(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        heif, = (r for r in lock['materials'] if r['name'] == 'libheif')
+        provider = 'runtime-libs/lib/libheif.so.1'
+        pillow = f'{SITE}/_pillow_heif.cpython-314-aarch64-linux-android.so'
+        parent = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        self.put(pillow, elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        self.put(provider, elf(soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(parent + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        notice = parent + '/licenses/LICENSES_bundled.txt'
+        self.put(notice, b'bundled libheif notice without a release version\n')
+        unparsed = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-unverified' and r['path'] == notice
+                            for r in unparsed['release_blockers']))
+        self.put(notice, b'bundled libheif/tree/v1.23.6/COPYING\n')
+        matching = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-unverified' and r['path'] == notice
+                            for r in matching['release_blockers']))
+
+    def test_libheif_scope_rejects_uppercase_module_decoy(self):
+        self.candidate()
+        lock = self.use_recipe_materials()
+        heif, = (r for r in lock['materials'] if r['name'] == 'libheif')
+        provider = 'runtime-libs/lib/libheif.so.1'
+        parent = f'{SITE}/pillow_heif-1.9.0.dist-info'
+        self.put(f'{SITE}/_PILLOW_HEIF.cpython-314-aarch64-linux-android.SO',
+                 elf('libheif.so.1', runpath='$ORIGIN/../../../../runtime-libs/lib'))
+        self.put(provider, elf(soname='libheif.so.1', runpath='$ORIGIN'))
+        self.put(parent + '/METADATA', b'Name: pillow-heif\nVersion: 1.9.0\n')
+        notice = parent + '/licenses/LICENSES_bundled.txt'
+        self.put(notice, b'wheel-only libheif/tree/v1.23.7/COPYING\n')
+        report = self.audit(mode='release')
+        self.assertTrue(any(r['code'] == 'notice-version-mismatch' and r['path'] == notice
+                            for r in report['release_blockers']))
+        self.assertFalse(report['rights']['heif_scopes'])
+
     def test_codec_source_is_per_consumer_request_and_actual_static_provider(self):
         self.candidate()
         lock = self.use_recipe_materials()

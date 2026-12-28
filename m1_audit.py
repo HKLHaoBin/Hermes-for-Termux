@@ -547,16 +547,85 @@ def material_hint(materials, package):
     return None
 
 
-def heif_notice(tree, path, text, materials):
+def pillow_heif_external_provider(tree, component):
+    """Return one unambiguous external provider for this pillow-heif component."""
+    logical_root = component.rpartition('/')[0]
+    roots = {logical_root}
+    component_roots = {logical_root}
+    resolved_components = []
+    alias = tree.links.get(component)
+    if alias:
+        target = alias.get('resolved')
+        if isinstance(target, str) and target:
+            roots.add(target.rpartition('/')[0])
+            component_roots.add(target.rpartition('/')[0])
+            resolved_components.append(target)
+    component_pattern = re.compile(r'pillow[-_.]heif-[^/]+\.dist-info$', re.I | re.ASCII)
+    def component_identity(path):
+        try:
+            return tree.resolve(path) if path in tree.links else path
+        except ValueError:
+            return None
+
+    for root in roots:
+        direct = {path for path in (*tree.dirs.keys(), *tree.links.keys())
+                  if path.rpartition('/')[0] == root}
+        if root == logical_root:
+            components = {path for path in direct
+                          if component_pattern.fullmatch(path.rpartition('/')[2])}
+            identities = {component_identity(path) for path in components}
+            if None in identities or identities != {component_identity(component)}:
+                return None
+        else:
+            components = {path for path in direct
+                          if component_pattern.fullmatch(path.rpartition('/')[2])}
+            identities = {component_identity(path) for path in components}
+            selected = {component_identity(path) for path in resolved_components
+                        if path.rpartition('/')[0] == root}
+            if None in identities or not identities <= selected:
+                return None
+    module_pattern = re.compile(r'_pillow_heif\.[^/]+\.so$', re.ASCII)
+    candidates = {}
+    for path, row in tree.elf.items():
+        if path.rpartition('/')[0] not in component_roots or not module_pattern.fullmatch(path.rpartition('/')[2]):
+            continue
+        candidates.setdefault(path, (path, row))
+    for path, alias in tree.links.items():
+        if path.rpartition('/')[0] not in component_roots or not module_pattern.fullmatch(path.rpartition('/')[2]):
+            continue
+        target_path = alias.get('resolved')
+        target = tree.elf.get(target_path)
+        if target:
+            candidates.setdefault(target_path, (path, target))
+    if len(candidates) != 1:
+        return None
+    extension, row = next(iter(sorted(candidates.values(), key=lambda item: item[0])))
+    provider = row['providers'].get('libheif.so.1', '')
+    if not provider.startswith('runtime-libs/'):
+        return None
+    target = tree.elf.get(provider)
+    if not target or target.get('soname') != 'libheif.so.1':
+        return None
+    return {'extension': extension, 'provider': provider}
+
+
+def heif_notice(tree, path, text, materials, component, bundled_notice):
     # The bundled-wheel notice refers to libheif via Git tree URLs. Do not
     # mistake another component's release, a SONAME or the wheel version for it.
     versions = sorted(set(re.findall(
         r'\blibheif(?:/tree/|[ \t:=]+|\s+version[ \t:=]+)v?'
         r'([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(?=[\s/),;]|$)', text, re.I | re.ASCII)))
     hint = material_hint(materials, 'libheif')
-    mismatch = hint and any(v != hint['version'] for v in versions)
+    linkage = pillow_heif_external_provider(tree, component) if bundled_notice else None
+    mismatch = bool(hint and versions and any(v != hint['version'] for v in versions))
+    if linkage and mismatch:
+        return {'path': path, 'dependency': 'libheif', 'notice_versions': versions,
+                'material_hint': hint, 'scope': 'bundled-wheel-only',
+                'linked_extension': linkage['extension'],
+                'linked_provider': linkage['provider']}
     code = 'notice-version-mismatch' if mismatch else 'notice-version-unverified'
     tree.blockers.append(issue(code, path, dependency='libheif', notice_versions=versions, material_hint=hint))
+    return None
 
 
 LICENSE_REVIEW_DISPOSITIONS = {'include-with-notices', 'include-clean', 'exclude-replace'}
@@ -642,6 +711,7 @@ def rights(tree, materials):
     rights_start = len(tree.blockers)
     review_entries, review_codec, review_reasons, review_date = load_license_review()
     notices = {}
+    heif_scopes = []
     notice_texts = {}
     heif_paths = set()
     for path in sorted(set(tree.files) | set(tree.links)):
@@ -655,8 +725,13 @@ def rights(tree, materials):
             if (path.startswith('venv/') and re.search(r'/pillow[-_.]heif-[^/]+\.dist-info(?:/licenses)?$',
                                                         parent, re.I | re.ASCII)
                     and (base.lower() == 'licenses_bundled.txt' or 'libheif' in text.lower())):
-                heif_notice(tree, path, text, materials)
-                heif_paths.add(path)
+                component = re.search(r'^(.*?/pillow[-_.]heif-[^/]+\.dist-info)(?:/|$)', path,
+                                      re.I | re.ASCII)
+                scope = heif_notice(tree, path, text, materials, component.group(1) if component else parent,
+                                    base.lower() == 'licenses_bundled.txt')
+                if scope:
+                    heif_scopes.append(scope)
+                heif_paths.add((component.group(1) if component else parent, path))
     components = {}
     npm_pattern = re.compile(r'/node_modules/(?:@[^/]+/)?[^.@/][^/]*$')
     candidates = set(tree.dirs)
@@ -713,13 +788,17 @@ def rights(tree, materials):
         if (kind == 'python'
                 and re.search(r'/pillow[-_.]heif-[^/]+\.dist-info$', parent, re.I | re.ASCII)):
             for notice_path in found:
-                if notice_path in heif_paths:
+                if (parent, notice_path) in heif_paths:
                     continue
                 text = notice_texts.get(notice_path)
                 if text and (notice_path.rpartition('/')[2].lower() == 'licenses_bundled.txt'
                              or 'libheif' in text.lower()):
-                    heif_notice(tree, notice_path, text, materials)
-                    heif_paths.add(notice_path)
+                    scope = heif_notice(tree, notice_path, text, materials,
+                                        parent,
+                                        notice_path.rpartition('/')[2].lower() == 'licenses_bundled.txt')
+                    if scope:
+                        heif_scopes.append(scope)
+                    heif_paths.add((parent, notice_path))
     for path in ['app/LICENSE', f'tools/ffmpeg/{U}/share/doc/ffmpeg/copyright',
                  f'tools/node/{U}/share/doc/nodejs/copyright']:
         if path not in notices.get(path.rpartition('/')[0], []):
@@ -806,7 +885,7 @@ def rights(tree, materials):
     if not reviewed and components_ok and manifest_ok and codec_ok and non_review_blockers:
         tree.blockers.append(issue('license-review', '.',
                                    reason='license-review-blocked-by-other-rights-facts'))
-    return {'notices': notices, 'components': components,
+    return {'notices': notices, 'components': components, 'heif_scopes': heif_scopes,
             'reviewed': reviewed,
             'review_manifest': POLICY.get('license_review_manifest', 'policy/license-review.json'),
             'review_reasons': list(review_reasons)
