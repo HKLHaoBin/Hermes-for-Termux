@@ -822,7 +822,9 @@ def revision(report):
                  'trust/InRelease', 'trust/Packages', 'trust/key.asc', 'trust/node/InRelease',
                  'trust/node/Packages.bz2', 'trust/node/termux-autobuilds.gpg',
                  '.github/workflows/m1.yml', 'ci/fetch.sh', 'ci/native.py', 'ci/web.py',
-                 'ci/cold.sh', 'ci/jail.sh', 'ci/checks.py'):
+                 'ci/cold.sh', 'ci/jail.sh', 'ci/checks.py', 'ci/deb-checks.py',
+                 'packaging/deb/build-deb.sh', 'packaging/deb/control.template',
+                 'packaging/deb/THIRD-PARTY-NOTICES.txt'):
         if (HERE / name).is_file():
             recipe[name] = hashlib.sha256((HERE / name).read_bytes()).hexdigest()
     inputs = {'recipe': recipe, 'files': report['files'], 'links': report['links'],

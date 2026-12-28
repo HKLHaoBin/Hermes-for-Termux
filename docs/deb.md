@@ -28,6 +28,21 @@ dpkg -i hermes-for-termux_1.0.8-1_aarch64.deb
   control 中不声明 `Provides/Conflicts/Breaks: hermes`，也不会接管官方包；
 - 数据目录不同：本包用户数据在 `~/.hermes-ft`，与官方包数据互不覆盖。
 
+## Webapp 静态资源的第三方通知
+
+安装后可在 `$PREFIX/share/doc/hermes-for-termux/THIRD-PARTY-NOTICES.txt`
+查看通知。它是运行时目录之外的独立文件，不改写 Webapp 资源。
+
+通知仅覆盖三个 npm 包（`katex@0.19.1`、`@vscode/codicons@0.0.45`、
+`emojibase-data@16.0.3`）的部分静态资源。文件包含 6 份许可全文、
+12 份字体声明和 64 条资源归属记录（63 个独立文件及 1 个 CSS 内嵌的
+data URI）。构包和回解检查核对的是通知文件本身，不是对每次构建的
+资源重新做来源比对。
+
+这不是整个 Webapp 或运行时的许可清单。复合 JS/CSS、其他素材、
+上游源码与 npm 包的对应关系及 Unicode/CLDR 数据范围仍须另行核查。
+随包附带通知不代表再分发已获批准，`release_ready` 仍为 `false`。
+
 ## 数据保全（卸载 / purge 不删数据）
 
 - 用户数据（会话、`state.db`、配置等）统一存放在 `~/.hermes-ft`，
