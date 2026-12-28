@@ -280,6 +280,16 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(before['files'], after['files'])
         self.assertNotEqual(before['revision'], after['revision'])
 
+    def test_data_only_icu_without_api_is_known_non_blocking(self):
+        self.candidate()
+        path = 'runtime-libs/lib/libicudata.so'
+        self.put(path, elf(api=None))
+        release = self.audit(expected=1, mode='release')
+        self.assertNotIn(('unverified-api', path),
+                         {(item['code'], item['path']) for item in release['release_blockers']})
+        self.assertNotIn(('missing-api', path),
+                         {(item['code'], item['path']) for item in release['errors']})
+
     def test_page_alignment_and_relro_restrict_experiment_not_release(self):
         self.candidate()
         webp = 'runtime-libs/lib/libwebp.so'

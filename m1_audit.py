@@ -417,7 +417,7 @@ def validate_runtime(tree):
             data_only = re.fullmatch(r'libicudata\.so(?:\.\d+)*', name.split('/')[-1])
             if not data_only or row['needed'] or row['interpreter']:
                 tree.errors.append(issue('missing-api', name))
-            tree.blockers.append(issue('unverified-api', name))
+                tree.blockers.append(issue('unverified-api', name))
         if row['rpath'] or len(row['search']) != len(row['runpath']):
             tree.errors.append(issue('unsafe-runpath', name))
             row['runpath'] = row['rpath'] = ['<rejected>']
