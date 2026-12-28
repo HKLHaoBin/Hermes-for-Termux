@@ -925,19 +925,21 @@ def revision(report):
 def audit(root, mode):
     tree = Tree(root)
     errors, blockers = tree.errors, tree.blockers
+    page_limitations = []
     for name, row in tree.elf.items():
         if row['type'] == 1:
             continue
         if row['min_load_align'] < 16384 or row['incongruent_16k']:
-            blockers.append(issue('load-16k', name))
+            page_limitations.append(issue('load-16k', name))
         if row['relro'] in ('absent', 'writable-tail', 'writable-head'):
-            blockers.append(issue('relro-16k', name))
-    page_scope = '4K-only' if blockers else '16K-static-only'
+            page_limitations.append(issue('relro-16k', name))
+    page_scope = '4K-only' if page_limitations else '16K-static-only'
     providers(tree)
     materials = validate_runtime(tree)
     rights_report = rights(tree, materials)
     ready = not errors and not blockers and rights_report['reviewed']
-    report = {'mode': mode, 'page_scope': page_scope, 'errors': errors, 'release_blockers': blockers,
+    report = {'mode': mode, 'page_scope': page_scope, 'page_limitations': page_limitations,
+              'errors': errors, 'release_blockers': blockers,
               'files': tree.files, 'links': tree.links, 'directories': tree.dirs, 'elf': tree.elf,
               'rights': rights_report, 'release_ready': ready,
               'ok': ready if mode == 'release' else not errors}

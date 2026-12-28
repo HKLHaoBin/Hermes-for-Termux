@@ -290,7 +290,7 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn(('missing-api', path),
                          {(item['code'], item['path']) for item in release['errors']})
 
-    def test_page_alignment_and_relro_restrict_experiment_not_release(self):
+    def test_4k_only_page_limits_are_reported_not_release_blockers(self):
         self.candidate()
         webp = 'runtime-libs/lib/libwebp.so'
         self.put(webp, elf('libm.so', align=4096))
@@ -302,7 +302,10 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(doc['elf'][webp]['min_load_align'], 4096)
         self.assertFalse(doc['elf'][webp]['incongruent_16k'])
         gated = self.audit(mode='release')
-        self.assertIn(('load-16k', webp), {(r['code'], r['path']) for r in gated['release_blockers']})
+        limitations = {(r['code'], r['path']) for r in gated['page_limitations']}
+        self.assertIn(('load-16k', webp), limitations)
+        self.assertIn(('relro-16k', RG), limitations)
+        self.assertNotIn(('load-16k', webp), {(r['code'], r['path']) for r in gated['release_blockers']})
         self.put(webp, elf('libm.so', align=2048))
         self.assertIn('load-4k', {r['code'] for r in self.audit()['errors']})
 
@@ -319,7 +322,7 @@ class AuditTests(unittest.TestCase):
         report = self.audit()
         self.assertIn({'code': 'missing-executable-entry', 'path': RG}, report['errors'])
 
-    def test_writable_load_starting_at_relro_end_blocks_16k_release(self):
+    def test_writable_load_starting_at_relro_end_is_a_16k_page_limit(self):
         self.candidate()
         self.put(RG, elf(api=None, static=True, align=4096, split_writable_load=True))
         report = self.audit(expected=0)
@@ -327,18 +330,20 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(row['relro_end'], 0x41000)
         self.assertEqual(row['relro'], 'writable-tail')
         release = self.audit(mode='release')
-        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
-        self.assertIn(('relro-16k', RG), blockers)
+        limitations = {(item['code'], item['path']) for item in release['page_limitations']}
+        self.assertIn(('relro-16k', RG), limitations)
+        self.assertNotIn(('relro-16k', RG), {(item['code'], item['path']) for item in release['release_blockers']})
 
-    def test_writable_load_later_in_relro_page_blocks_16k_release(self):
+    def test_writable_load_later_in_relro_page_is_a_16k_page_limit(self):
         self.candidate()
         self.put(RG, elf(api=None, static=True, align=4096, split_writable_load=True,
                         writable_load_offset=8192))
         report = self.audit(expected=0)
         self.assertEqual(report['elf'][RG]['relro'], 'writable-tail')
         release = self.audit(mode='release')
-        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
-        self.assertIn(('relro-16k', RG), blockers)
+        limitations = {(item['code'], item['path']) for item in release['page_limitations']}
+        self.assertIn(('relro-16k', RG), limitations)
+        self.assertNotIn(('relro-16k', RG), {(item['code'], item['path']) for item in release['release_blockers']})
 
     def test_entry_point_must_be_aligned_and_file_backed_in_pf_x_load(self):
         self.candidate()
@@ -359,32 +364,34 @@ class AuditTests(unittest.TestCase):
         self.assertIn({'code': 'elf-format', 'path': path}, report['errors'])
         self.assertNotIn(path, report['elf'])
 
-    def test_writable_bytes_before_relro_in_16k_page_block_release(self):
+    def test_writable_bytes_before_relro_in_16k_page_is_a_limit(self):
         self.candidate()
         path = 'runtime-libs/lib/libhead.so'
         self.put(path, elf(load_memory=0x3000, relro_offset=0x1000, relro_memory=0x2000))
         report = self.audit(expected=0)
         self.assertEqual(report['elf'][path]['relro'], 'writable-head')
         release = self.audit(mode='release')
-        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
-        self.assertIn(('relro-16k', path), blockers)
+        limitations = {(item['code'], item['path']) for item in release['page_limitations']}
+        self.assertIn(('relro-16k', path), limitations)
+        self.assertNotIn(('relro-16k', path), {(item['code'], item['path']) for item in release['release_blockers']})
 
-    def test_incompatible_load_permissions_sharing_16k_page_block_release(self):
+    def test_incompatible_load_permissions_sharing_16k_page_is_a_limit(self):
         self.candidate()
         self.put(RG, elf(api=None, static=True, align=16384, split_writable_load=True,
                         writable_load_offset=4096, writable_load_alignment=16384))
         report = self.audit(expected=0)
         self.assertTrue(report['elf'][RG]['incongruent_16k'])
         release = self.audit(mode='release')
-        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
-        self.assertIn(('load-16k', RG), blockers)
+        limitations = {(item['code'], item['path']) for item in release['page_limitations']}
+        self.assertIn(('load-16k', RG), limitations)
+        self.assertNotIn(('load-16k', RG), {(item['code'], item['path']) for item in release['release_blockers']})
         compatible = 'runtime-libs/lib/libcompatible.so'
         self.put(compatible, elf(split_writable_load=True, writable_load_alignment=16384))
         report = self.audit(expected=0)
         self.assertFalse(report['elf'][compatible]['incongruent_16k'])
         release = self.audit(mode='release')
-        blockers = {(item['code'], item['path']) for item in release['release_blockers']}
-        self.assertNotIn(('load-16k', compatible), blockers)
+        limitations = {(item['code'], item['path']) for item in release['page_limitations']}
+        self.assertNotIn(('load-16k', compatible), limitations)
 
     def test_unconsumed_node_library_link_cannot_escape_node_subtree(self):
         self.candidate()
