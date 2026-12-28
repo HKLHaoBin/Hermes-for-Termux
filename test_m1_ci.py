@@ -174,6 +174,8 @@ class NativeHandoff(unittest.TestCase):
                 shutil.copyfile(native/'build.json', root/'build.json')
                 for k in ('build', 'webapp'):
                     proof[k+'_sha256'] = recipe.sha((root/(k+'.json')).read_bytes())
+                (root/'provenance.json').write_bytes(b'fixture provenance\n')
+                proof['provenance_sha256'] = recipe.sha((root/'provenance.json').read_bytes())
 
             for name in sorted(verify.native_names()):
                 member, path, relocated = install(name, original)
@@ -708,6 +710,8 @@ class ContainerEvidence(unittest.TestCase):
                 wheel_fixture(work/'build/native'/name)
             record(work/'build', HEAD, inputs, 'aarch64-linux-android', '3.14.6', {'clang':'test'}, {'h':'test'})
             seal = seal_handoff(work)
+            (work/'first/runtime').mkdir(parents=True)
+            (work/'first/runtime/provenance.json').write_bytes(b'fixture provenance\n')
             (out/'hermes-ft-aarch64.tar.gz').write_bytes(b'fixture')
             (out/'hermes-for-termux_1.0.8-1_aarch64.deb').write_bytes(b'deb-fixture')
             for name in ('compare', 'roundtrip'):

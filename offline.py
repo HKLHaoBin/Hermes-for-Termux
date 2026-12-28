@@ -16,6 +16,7 @@ import tempfile
 import m1_inputs
 import m1_node
 import m1_pm
+import provenance
 import recipe
 import verify_inputs as verify
 from recipe import HERE, P, SITE, require, sha
@@ -176,6 +177,7 @@ def check_store(store, lock):
 SCRIPTS = ('offline.py', 'recipe.py', 'm1_pm.py', 'verify_inputs.py', 'verify.sh', 'native.sh', 'pins.json',
            'm1_inputs.py', 'materials.lock.json', 'python-diff.json', 'm1_node.py', 'node.lock.json',
            'node_probe.cjs', 'm1_python.py', 'python_probe.py', 'hermes-ft', 'probe.py', 'm1_audit.py',
+           'provenance.py',
            'license-sources/icu-78.3/LICENSE',
            'license-sources/component-notices/npm-agent-5.0.2.txt',
            'license-sources/component-notices/sigstore-verify-4.1.0.txt',
@@ -225,6 +227,19 @@ def checkout_id():
 
 def call(script, *args):
     subprocess.run([sys.executable, '-B', HERE/script, *args], cwd=HERE, check=True)
+
+
+def call_json(script, *args):
+    result = subprocess.run([sys.executable, '-B', HERE/script, *args], cwd=HERE,
+                            check=True, capture_output=True, text=True)
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    require(lines, 'missing JSON result: '+script)
+    try:
+        value = json.loads(lines[-1])
+    except json.JSONDecodeError as exc:
+        raise ValueError('invalid JSON result: '+script) from exc
+    require(isinstance(value, dict), 'JSON result must be an object: '+script)
+    return value
 
 
 def collect(materials, node, inputs):
@@ -447,7 +462,7 @@ def assemble(kit, fingerprint, dest):
         # notices must be added after Node's tool inventory in both paths.
         recipe.install_component_notices(root)
         original = image_proof(root, wheels)
-        call('m1_python.py', 'install', root)
+        relocation = call_json('m1_python.py', 'install', root)
         relocated = image_proof(root, wheels)
         require(all(relocated[p]['text_sha256'] == row['text_sha256'] for p, row in original.items()),
                 'changed extension code')
@@ -458,10 +473,21 @@ def assemble(kit, fingerprint, dest):
         for name in ('pins.json', 'node.lock.json', 'materials.lock.json', 'python-diff.json',
                      'node_probe.cjs', 'hermes-ft', 'probe.py', 'python_probe.py'):
             require(digest(root/name) == meta['code'][name], 'missing or changed runtime file: '+name)
+        locked = json.loads((root/'materials.lock.json').read_bytes())
+        require(isinstance(locked, dict) and isinstance(locked.get('materials'), list),
+                'invalid materials lock')
+        provenance_data = provenance.build_provenance(
+            locked['materials'], kit/'inputs/materials', candidate=meta,
+            inputs_sha256=inputs, kit_sha256=fingerprint,
+            transformations=relocation)
+        with (root/'provenance.json').open('xb') as out:
+            out.write(encode(provenance_data))
+        provenance_sha256 = digest(root/'provenance.json')
         proof = {'recipe': meta, 'kit_sha256': fingerprint, 'inputs_sha256': inputs, 'pm': pm,
                  'installed': verify.installed_versions(root), 'relocated_images': relocated,
                  'wheels': wheels, 'build_sha256': digest(root/'build.json'),
-                 'webapp_sha256': digest(root/'webapp.json')}
+                 'webapp_sha256': digest(root/'webapp.json'),
+                 'provenance_sha256': provenance_sha256}
         with (root/'assembly.json').open('xb') as out:
             out.write(encode(proof))
         tree = inventory(root, links=True)

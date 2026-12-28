@@ -74,7 +74,8 @@ def staged(work, head):
     require(proof['recipe'] == meta and proof['inputs_sha256'] == hashes['inputs']
             and proof['kit_sha256'] == hashes['kit']
             and proof['build_sha256'] == hashes['native'] == digest(root/'build.json')
-            and proof['webapp_sha256'] == hashes['webapp'] == digest(root/'webapp.json'), 'foreign assembly')
+            and proof['webapp_sha256'] == hashes['webapp'] == digest(root/'webapp.json')
+            and proof['provenance_sha256'] == digest(root/'provenance.json'), 'foreign assembly')
     for name, wheel_hash in wheels.items():
         package = name.split('-', 1)[0].replace('_', '-')
         member = NATIVE[package][1]
@@ -184,7 +185,8 @@ def receipt(work, out, head, run, attempt):
              'archive': out/'hermes-ft-aarch64.tar.gz',
              'deb': out/'hermes-for-termux_1.0.8-1_aarch64.deb', 'audit': out/'audit.json',
              'imports': out/'imports.json',
-             'node_offline': out/'node-offline.json', 'node_online': out/'node-online.json'}
+             'node_offline': out/'node-offline.json', 'node_online': out/'node-online.json',
+             'provenance': work/'first/runtime/provenance.json'}
     return {'schema': 1, 'scope': 'arm64-bionic-container-only', 'head': head, 'run': run, 'attempt': attempt,
             'upstream': P['upstream'], 'psutil': P['psutil'], 'tree_sha256': tree['tree_sha256'],
             'revision': audit['revision'], 'page_scope': audit['page_scope'], 'release_ready': audit['release_ready'],

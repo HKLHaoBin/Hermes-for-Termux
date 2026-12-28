@@ -900,6 +900,7 @@ def revision(report):
     for name in ('pins.json', 'node.lock.json', 'materials.lock.json', 'python-diff.json',
                  'policy/runtime.json', 'policy/license-review.json', 'm1_audit.py', 'recipe.py', 'offline.py', 'native.sh',
                  'm1_python.py', 'm1_node.py', 'm1_inputs.py', 'm1_diff.py', 'm1_pm.py',
+                 'provenance.py',
                  'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs', 'verify.sh', 'verify_inputs.py',
                  'trust/InRelease', 'trust/Packages', 'trust/key.asc', 'trust/node/InRelease',
                  'trust/node/Packages.bz2', 'trust/node/termux-autobuilds.gpg',
