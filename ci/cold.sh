@@ -6,7 +6,7 @@ umask 022
 [[ ${GITHUB_ACTIONS:-} == true && $EUID != 0 && $(uname -m) == aarch64 ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" && $GITHUB_SHA =~ ^[a-f0-9]{40}$ ]]
 mkdir out
-python3 -B offline.py freeze .work/inputs .work/build/native .work/web .work/kit
+python3 -B offline.py freeze .work/inputs .work/build/native .work/web .work/build/codec .work/kit
 sha256sum .work/kit/manifest.json >out/kit.sha256
 seal=$(cut -d' ' -f1 out/kit.sha256)
 [[ $seal =~ ^[0-9a-f]{64}$ ]]
@@ -16,7 +16,7 @@ git init -q .work/recipe
 git -C .work/recipe fetch -q --no-tags --depth=1 "$PWD" "$GITHUB_SHA"
 git -C .work/recipe checkout -q --detach "$GITHUB_SHA"
 # Reclaim builder space before making independent copies on the hosted runner.
-rm -rf -- .work/build/{target,build-home,sources,runtime,buildtools,wheels}
+rm -rf -- .work/build/{target,build-home,sources,runtime,buildtools,wheels,codec-cache,codec-home,codec-output,termux-packages,codec-environment.json}
 
 cold() {
     local parent="$PWD/.work/$1" name=$2 jail

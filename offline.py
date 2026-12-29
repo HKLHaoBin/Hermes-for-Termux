@@ -18,6 +18,7 @@ import m1_node
 import m1_pm
 import provenance
 import recipe
+import codec_build
 import verify_inputs as verify
 from recipe import HERE, P, SITE, require, sha
 
@@ -189,7 +190,8 @@ def check_store(store, lock):
             'empty, damaged or unlocked store: '+store.name)
 
 
-SCRIPTS = ('offline.py', 'recipe.py', 'm1_pm.py', 'verify_inputs.py', 'verify.sh', 'native.sh', 'pins.json',
+SCRIPTS = ('offline.py', 'recipe.py', 'm1_pm.py', 'verify_inputs.py', 'verify.sh', 'native.sh', 'codec.sh',
+           'codec_build.py', 'pins.json',
            'm1_inputs.py', 'materials.lock.json', 'python-diff.json', 'm1_node.py', 'node.lock.json',
            'node_probe.cjs', 'm1_python.py', 'python_probe.py', 'hermes-ft', 'probe.py', 'm1_audit.py',
            'provenance.py', 'source-provenance.py',
@@ -404,13 +406,17 @@ def layout(inputs):
             'unexpected input layout')
 
 
-def stage(inputs, work, building):
+def stage(inputs, work, building, codec=None, head=None, inputs_sha256=None):
     root = work/'runtime'
     root.mkdir()
     (work/'sources').mkdir()
     sources(inputs, root/'app', work/'sources/psutil')
     recipe.prepare(work, inputs/'materials', building)
     call('m1_inputs.py', 'replace', inputs/'materials', root)
+    if not building:
+        require(codec is not None and head is not None and inputs_sha256 is not None,
+                'codec part required for frozen assembly')
+        codec_build.overlay_bundle(root, codec, expected_head=head, expected_inputs=inputs_sha256)
     return root
 
 
@@ -443,31 +449,39 @@ def fresh(target, *sources):
 
 
 def validate_parts(parts, meta):
-    inputs, native, web = parts/'inputs', parts/'native', parts/'web'
+    inputs, native, web, codec = (parts/'inputs', parts/'native', parts/'web', parts/'codec')
     layout(inputs)
     fingerprint = check_inputs(inputs, meta)
     require((inputs/'node'/m1_pm.NODE['sha256']).is_file(), 'missing locked Bionic Node')
     verify.check_native(native, meta['head'], fingerprint)
     require({p.name for p in web.iterdir()} == {'dist-webapp', 'webapp.json'}, 'Webapp layout')
     verify.check_web(web, meta['head'])
+    require({p.name for p in codec.iterdir()} == {'codec-build.json', 'codec-bundle.tar'},
+            'Codec layout')
+    codec_receipt = json.loads((codec/'codec-build.json').read_bytes())
+    policy = codec_build.load_builder_policy()
+    codec_build.check_receipt_identity(codec_receipt, meta['head'], fingerprint,
+                                       policy['commit'], policy['tree'])
+    require(codec_receipt.get('bundle_sha256') == digest(codec/'codec-bundle.tar'),
+            'Codec bundle hash')
     return fingerprint
 
 
-def freeze(inputs, native, web, kit):
+def freeze(inputs, native, web, codec, kit):
     layout(inputs)
-    fresh(kit, inputs, native, web)
+    fresh(kit, inputs, native, web, codec)
     meta = checkout_id()
     with tempfile.TemporaryDirectory(dir=kit.parent) as tmp:
         work = Path(tmp)
         parts = work/'kit'
         parts.mkdir()
-        for name, source in [('inputs', inputs), ('native', native), ('web', web)]:
+        for name, source in [('inputs', inputs), ('native', native), ('web', web), ('codec', codec)]:
             expected = inventory(source)
             shutil.copytree(source, parts/name, symlinks=True)
             require(inventory(parts/name) == expected, 'changed during freeze: '+name)
         fingerprint = validate_parts(parts, meta)
         # Node owns the signed index checks. Discard the entire validation tree.
-        root = stage(parts/'inputs', work, False)
+        root = stage(parts/'inputs', work, False, parts/'codec', meta['head'], fingerprint)
         call('m1_node.py', 'install', parts/'inputs/node', root)
         # Add retained notices only after all signed replacement/preflight steps;
         # these paths are intentionally outside donor RECORD ownership and the
@@ -516,13 +530,13 @@ def image_proof(root, wheels):
 def assemble(kit, fingerprint, dest):
     fresh(dest, kit)
     read_seal(kit, fingerprint)
-    require({p.name for p in kit.iterdir()} == {'inputs', 'native', 'web', 'manifest.json'}, 'kit layout')
+    require({p.name for p in kit.iterdir()} == {'inputs', 'native', 'web', 'codec', 'manifest.json'}, 'kit layout')
     meta = checkout_id()
     check_seal(kit, fingerprint, meta)
     inputs = validate_parts(kit, meta)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         work = Path(tmp)
-        root = stage(kit/'inputs', work, False)
+        root = stage(kit/'inputs', work, False, kit/'codec', meta['head'], inputs)
         wheels = install_wheels(root, work/'wheels', kit/'native')
         shutil.copyfile(kit/'native/build.json', root/'build.json')
         shutil.copyfile(kit/'web/webapp.json', root/'webapp.json')
@@ -551,7 +565,8 @@ def assemble(kit, fingerprint, dest):
         provenance_data = provenance.build_provenance(
             locked['materials'], kit/'inputs/materials', candidate=meta,
             inputs_sha256=inputs, kit_sha256=fingerprint,
-            transformations=relocation, payload_members=payload_members)
+            transformations=relocation, payload_members=payload_members,
+            codec_build=json.loads((kit/'codec/codec-build.json').read_bytes()))
         with (root/'provenance.json').open('xb') as out:
             out.write(encode(provenance_data))
         provenance_sha256 = digest(root/'provenance.json')
@@ -559,6 +574,8 @@ def assemble(kit, fingerprint, dest):
                  'installed': verify.installed_versions(root), 'relocated_images': relocated,
                  'wheels': wheels, 'build_sha256': digest(root/'build.json'),
                  'webapp_sha256': digest(root/'webapp.json'),
+                 'codec_build_sha256': digest(kit/'codec/codec-build.json'),
+                 'codec_bundle_sha256': digest(kit/'codec/codec-bundle.tar'),
                  'provenance_sha256': provenance_sha256}
         with (root/'assembly.json').open('xb') as out:
             out.write(encode(proof))
@@ -574,7 +591,7 @@ def main():
     commands = parser.add_subparsers(required=True)
     for action, fields in ((fetch, 'inputs'), (collect, 'materials node inputs'),
                            (prepare, 'inputs work'), (webapp, 'inputs out'),
-                           (freeze, 'inputs native web kit'), (assemble, 'kit fingerprint dest')):
+                           (freeze, 'inputs native web codec kit'), (assemble, 'kit fingerprint dest')):
         cmd = commands.add_parser(action.__name__)
         for name in fields.split():
             cmd.add_argument(name, type=str if name == 'fingerprint' else lambda arg: Path(arg).absolute())

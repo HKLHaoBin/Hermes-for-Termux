@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import runpy
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE = runpy.run_path(str(Path(__file__).with_name('codec_build.py')))
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class CodecBuildTests(unittest.TestCase):
+    def test_candidate_receipt_is_bound_and_rejects_replay(self):
+        receipt = {
+            'schema': 1,
+            'candidate': {'head': 'a' * 40, 'inputs': 'b' * 64},
+            'builder': {'commit': 'c' * 40, 'tree': 'd' * 40},
+            'packages': [{'name': 'fixture', 'version': '1', 'filename': 'fixture.deb',
+                          'sha256': 'e' * 64, 'size': 1}],
+            'payload_members': [{'package': 'fixture', 'target': 'runtime-libs/lib/libfixture.so',
+                                 'kind': 'file', 'sha256': 'f' * 64, 'size': 1}],
+            'bundle_sha256': '1' * 64,
+        }
+        MODULE['check_receipt_identity'](receipt, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
+        with self.assertRaises(ValueError):
+            MODULE['check_receipt_identity'](receipt, 'e' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
+        with self.assertRaises(ValueError):
+            MODULE['check_receipt_identity'](receipt, 'a' * 40, 'f' * 64, 'c' * 40, 'd' * 40)
+
+    def test_stage_sources_rejects_package_set_or_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source'
+            builder = root / 'builder'
+            (source / 'archives').mkdir(parents=True)
+            (source / 'recipes' / 'fixture').mkdir(parents=True)
+            (builder / 'packages' / 'fixture').mkdir(parents=True)
+            archive = b'archive'
+            recipe = b'TERMUX_PKG_NAME=fixture\n'
+            (source / 'archives' / 'fixture.tar.xz').write_bytes(archive)
+            (source / 'recipes' / 'fixture' / 'build.sh').write_bytes(recipe)
+            (source / 'manifest.json').write_text(json.dumps({
+                'schema': 1, 'lock_sha256': '1' * 64, 'errors': [],
+                'archives': [{'package': 'fixture', 'version': '1',
+                              'path': 'archives/fixture.tar.xz',
+                              'url': 'https://example.invalid/fixture.tar.xz',
+                              'size': len(archive), 'sha256': digest(archive),
+                              'expected_sha256': digest(archive)}],
+                'recipes': [{'package': 'fixture', 'commit': '2' * 40, 'files': [{
+                    'path': 'recipes/fixture/build.sh',
+                    'remote_path': 'packages/fixture/build.sh',
+                    'size': len(recipe), 'sha256': digest(recipe)}]}],
+            }), encoding='utf-8')
+            with self.assertRaises(ValueError):
+                MODULE['stage_sources'](source, builder, root / 'cache', {'other'},
+                                        builder_commit='3' * 40, builder_tree='4' * 40,
+                                        verify_source=False, verify_builder=False)
+            (source / 'archives' / 'fixture.tar.xz').write_bytes(b'tampered')
+            with self.assertRaises(ValueError):
+                MODULE['stage_sources'](source, builder, root / 'cache2', {'fixture'},
+                                        builder_commit='3' * 40, builder_tree='4' * 40,
+                                        verify_source=False, verify_builder=False)
+
+    def test_overlay_replaces_only_existing_payload_members_and_binds_mapping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            extracted = root / 'extracted'
+            usr = extracted / 'data/data/com.termux/files/usr/lib'
+            usr.mkdir(parents=True)
+            target = root / 'runtime-libs/lib'
+            target.mkdir(parents=True)
+            (usr / 'libfixture.so').write_bytes(b'new')
+            (usr / 'not-in-payload.so').write_bytes(b'ignored')
+            (target / 'libfixture.so').write_bytes(b'old')
+            mapped = MODULE['overlay_existing'](root, extracted, 'fixture')
+            self.assertEqual((target / 'libfixture.so').read_bytes(), b'new')
+            self.assertEqual([row['target'] for row in mapped], ['runtime-libs/lib/libfixture.so'])
+            with self.assertRaises(ValueError):
+                MODULE['overlay_existing'](root, root / 'missing', 'fixture')
+
+    def test_bundle_rejects_unsafe_or_unlisted_members(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'unsafe.tar'
+            with tarfile.open(path, 'w') as archive:
+                item = tarfile.TarInfo('../escape.deb')
+                item.size = 1
+                archive.addfile(item, __import__('io').BytesIO(b'x'))
+            with tarfile.open(path, 'r') as archive:
+                with self.assertRaises(ValueError):
+                    MODULE['safe_tar_members'](archive, {'fixture.deb': {}})
+
+
+if __name__ == '__main__':
+    unittest.main()

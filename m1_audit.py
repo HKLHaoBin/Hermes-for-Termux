@@ -12,6 +12,8 @@ import struct
 import sys
 import tempfile
 
+import codec_build
+
 
 HERE = Path(__file__).resolve().parent
 POLICY = json.loads((HERE / 'policy/runtime.json').read_bytes())
@@ -704,12 +706,60 @@ def codec_disposition(codec_entries, needed, package):
     return None
 
 
+def load_codec_provenance(root):
+    """Validate the candidate-bound codec receipt against final payload bytes."""
+    try:
+        data = json.loads((root / 'provenance.json').read_bytes(), object_pairs_hook=unique_fields)
+        receipt = data['codec_build']
+        policy = codec_build.load_builder_policy()
+        candidate = receipt['candidate']
+        codec_build.check_receipt_identity(receipt, candidate['head'], candidate['inputs'],
+                                           policy['commit'], policy['tree'])
+        source = receipt.get('source', {})
+        if not (isinstance(source.get('manifest_sha256'), str)
+                and re.fullmatch(r'[0-9a-f]{64}', source['manifest_sha256'])
+                and isinstance(source.get('archives'), list)
+                and isinstance(source.get('recipes'), list)):
+            raise ValueError('codec source evidence')
+        targets = {}
+        for row in receipt.get('payload_members', []):
+            target = row.get('target')
+            if not isinstance(target, str) or target in targets:
+                raise ValueError('codec payload target')
+            path = root / target
+            if row.get('kind') == 'file':
+                if target not in root_files(root) or hashlib.sha256(path.read_bytes()).hexdigest() != row.get('sha256'):
+                    raise ValueError('codec payload file')
+            elif row.get('kind') == 'link':
+                if target not in root_links(root) or os.readlink(path) != row.get('link'):
+                    raise ValueError('codec payload link')
+            else:
+                raise ValueError('codec payload kind')
+            targets[target] = row
+        packages = {row.get('name') for row in receipt.get('packages', [])}
+        if set(codec_build.load_builder_policy()['packages']) != packages:
+            raise ValueError('codec package closure')
+        return {'receipt': receipt, 'targets': targets, 'packages': packages}
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def root_files(root):
+    return {path.relative_to(root).as_posix() for path in root.rglob('*')
+            if path.is_file() and not path.is_symlink()}
+
+
+def root_links(root):
+    return {path.relative_to(root).as_posix() for path in root.rglob('*') if path.is_symlink()}
+
+
 def rights(tree, materials):
     # Discovery is not clearance: never accept a candidate's own approval flag.
     # Reviewed is derived only from the checked-in license-review manifest
     # verified against this tree; anything missing or blocking stays False.
     rights_start = len(tree.blockers)
     review_entries, review_codec, review_reasons, review_date = load_license_review()
+    codec_provenance = load_codec_provenance(tree.root)
     notices = {}
     heif_scopes = []
     notice_texts = {}
@@ -816,19 +866,26 @@ def rights(tree, materials):
                 dispositioned = bool(disposition and not disposition.get('blocking')
                                      and disposition.get('disposition') != 'exclude-replace')
                 source_state = 'unverified'
+                provider = row['providers'].get(lib)
+                codec_verified = bool(codec_provenance and provider in codec_provenance['targets']
+                                      and package in codec_provenance['packages'])
+                if codec_verified:
+                    source_state = 'verified-candidate-build'
+                    dispositioned = True
                 if dispositioned:
-                    source_state = 'dispositioned:' + disposition['disposition']
+                    if not codec_verified:
+                        source_state = 'dispositioned:' + disposition['disposition']
                 else:
                     codec_unresolved.append(lib)
                 if disposition is None or disposition.get('blocking') or not dispositioned:
-                    tree.blockers.append(issue('codec-source', name, needed=lib, provider=row['providers'].get(lib),
+                    tree.blockers.append(issue('codec-source', name, needed=lib, provider=provider,
                                                corresponding_source=source_state, material_hint=hint,
                                                disposition=(None if disposition is None else disposition.get('disposition')),
-                                               review_blocking=True))
+                                               review_blocking=not codec_verified))
                 else:
                     # Dispositioned codec edges need no blocker only when the
                     # manifest entry is complete; keep per-edge fidelity.
-                    tree.blockers.append(issue('codec-source', name, needed=lib, provider=row['providers'].get(lib),
+                    tree.blockers.append(issue('codec-source', name, needed=lib, provider=provider,
                                                corresponding_source=source_state, material_hint=hint,
                                                disposition=disposition['disposition'], review_blocking=False))
     for reason in review_reasons:
@@ -844,6 +901,10 @@ def rights(tree, materials):
                                        reason='license-review-incomplete:' + subject))
         elif entry.get('blocking'):
             for blocker in entry.get('blockers', []):
+                if (subject == 'tools/ffmpeg' and codec_provenance
+                        and blocker in {'ffmpeg-gpl-version3-corresponding-source-not-retained',
+                                        'libavcodec-codec-edges-unresolved'}):
+                    continue
                 tree.blockers.append(issue('source-review', subject, reason='license-review-blocking:' + blocker))
         elif entry.get('disposition') == 'exclude-replace':
             tree.blockers.append(issue('source-review', subject,
@@ -886,6 +947,7 @@ def rights(tree, materials):
         tree.blockers.append(issue('license-review', '.',
                                    reason='license-review-blocked-by-other-rights-facts'))
     return {'notices': notices, 'components': components, 'heif_scopes': heif_scopes,
+            'codec_build_verified': bool(codec_provenance),
             'reviewed': reviewed,
             'review_manifest': POLICY.get('license_review_manifest', 'policy/license-review.json'),
             'review_reasons': list(review_reasons)
@@ -898,9 +960,10 @@ def revision(report):
     recipe = {}
     # Fixed recipe paths only; never incorporate arbitrary checkout or .work files.
     for name in ('pins.json', 'node.lock.json', 'materials.lock.json', 'python-diff.json',
-                 'policy/runtime.json', 'policy/license-review.json', 'm1_audit.py', 'recipe.py', 'offline.py', 'native.sh',
+                 'policy/runtime.json', 'policy/license-review.json', 'policy/termux-codec-build.json',
+                 'm1_audit.py', 'recipe.py', 'offline.py', 'native.sh', 'codec.sh', 'codec_build.py',
                  'm1_python.py', 'm1_node.py', 'm1_inputs.py', 'm1_diff.py', 'm1_pm.py',
-                 'provenance.py',
+                 'provenance.py', 'source-provenance.py',
                  'hermes-ft', 'probe.py', 'python_probe.py', 'node_probe.cjs', 'verify.sh', 'verify_inputs.py',
                  'trust/InRelease', 'trust/Packages', 'trust/key.asc', 'trust/node/InRelease',
                  'trust/node/Packages.bz2', 'trust/node/termux-autobuilds.gpg',
@@ -911,7 +974,7 @@ def revision(report):
                  'license-sources/component-notices/spdx-exceptions-2.5.0.txt',
                  'license-sources/component-notices/spdx-license-ids-3.0.23.txt',
                  'license-sources/component-notices/fetch-use-0.4.0.txt',
-                 '.github/workflows/m1.yml', 'ci/fetch.sh', 'ci/native.py', 'ci/web.py',
+                 '.github/workflows/m1.yml', '.github/workflows/sealed.yml', 'ci/fetch.sh', 'ci/native.py', 'ci/web.py',
                  'ci/cold.sh', 'ci/jail.sh', 'ci/checks.py', 'ci/deb-checks.py',
                  'packaging/deb/build-deb.sh', 'packaging/deb/control.template',
                  'packaging/deb/THIRD-PARTY-NOTICES.txt'):

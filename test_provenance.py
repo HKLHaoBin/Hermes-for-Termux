@@ -55,6 +55,7 @@ class ProvenanceTests(unittest.TestCase):
                 transformations={'relocated': {'runtime-libs/lib/libx.so': {
                     'before': 'd' * 64, 'after': 'e' * 64,
                 }}},
+                codec_build={'schema': 1, 'candidate': {'head': 'a' * 40, 'inputs': 'b' * 64}},
             )
             self.assertEqual(result['schema'], 1)
             self.assertEqual(result['candidate']['head'], 'a' * 40)

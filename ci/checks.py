@@ -11,6 +11,7 @@ if __name__ == '__main__':
 
 import m1_accept
 from offline import check_seal, identity, read_seal
+import codec_build
 from recipe import P, SITE, require, sha
 from verify_inputs import NATIVE, check_native, check_web, native_names, wheel_files
 
@@ -57,9 +58,14 @@ def sealed_handoff(work, out, meta):
     native = work/'build/native'
     inputs = bound(work/'inputs/manifest.json', 'inputs/manifest.json', 'native input manifest mismatch')
     web = bound(work/'web/webapp.json', 'web/webapp.json', 'Webapp differs from KIT')
+    codec_receipt = bound(work/'build/codec/codec-build.json', 'codec/codec-build.json',
+                          'codec differs from KIT')
+    codec_bundle = bound(work/'build/codec/codec-bundle.tar', 'codec/codec-bundle.tar',
+                         'codec differs from KIT')
     build = bound(native/'build.json', 'native/build.json', 'native differs from KIT')
     wheels = {name: bound(native/name, 'native/'+name, 'native differs from KIT') for name in native_names()}
-    return {'kit': seal, 'inputs': inputs, 'native': build, 'webapp': web}, wheels
+    return {'kit': seal, 'inputs': inputs, 'native': build, 'webapp': web,
+            'codec_build': codec_receipt, 'codec_bundle': codec_bundle}, wheels
 
 
 def staged(work, head):
@@ -68,6 +74,10 @@ def staged(work, head):
     hashes, wheels = sealed_handoff(work, work.parent/'out', meta)
     check_web(root, head)
     check_native(work/'build/native', head, hashes['inputs'])
+    codec = json.loads((work/'build/codec/codec-build.json').read_bytes())
+    policy = codec_build.load_builder_policy()
+    codec_build.check_receipt_identity(codec, head, hashes['inputs'], policy['commit'], policy['tree'])
+    require(codec.get('bundle_sha256') == hashes['codec_bundle'], 'codec bundle not sealed')
     from m1_python import replay_extension
     from verify_inputs import elf_text
     proof = report(root/'assembly.json')
@@ -75,6 +85,8 @@ def staged(work, head):
             and proof['kit_sha256'] == hashes['kit']
             and proof['build_sha256'] == hashes['native'] == digest(root/'build.json')
             and proof['webapp_sha256'] == hashes['webapp'] == digest(root/'webapp.json')
+            and proof['codec_build_sha256'] == hashes['codec_build']
+            and proof['codec_bundle_sha256'] == hashes['codec_bundle']
             and proof['provenance_sha256'] == digest(root/'provenance.json'), 'foreign assembly')
     for name, wheel_hash in wheels.items():
         package = name.split('-', 1)[0].replace('_', '-')
@@ -186,7 +198,9 @@ def receipt(work, out, head, run, attempt):
              'deb': out/'hermes-for-termux_1.0.8-1_aarch64.deb', 'audit': out/'audit.json',
              'imports': out/'imports.json',
              'node_offline': out/'node-offline.json', 'node_online': out/'node-online.json',
-             'provenance': work/'first/runtime/provenance.json'}
+             'provenance': work/'first/runtime/provenance.json',
+             'codec_build': work/'build/codec/codec-build.json',
+             'codec_bundle': work/'build/codec/codec-bundle.tar'}
     return {'schema': 1, 'scope': 'arm64-bionic-container-only', 'head': head, 'run': run, 'attempt': attempt,
             'upstream': P['upstream'], 'psutil': P['psutil'], 'tree_sha256': tree['tree_sha256'],
             'revision': audit['revision'], 'page_scope': audit['page_scope'], 'release_ready': audit['release_ready'],

@@ -112,7 +112,10 @@ def map_payload(root: Path, package_members: Iterable[dict[str, Any]]) -> list[d
                             and member.get('sha256') == actual_digest
                             and member.get('size') == actual_size)
         result.append(row)
-    return sorted(result, key=lambda row: (row['final'], row['package'], row['member']))
+    result = sorted(result, key=lambda row: (row['final'], row['package'], row['member']))
+    if any(not row['match'] for row in result):
+        raise ValueError('payload member mismatch')
+    return result
 
 
 def deb_members(rows: Iterable[dict[str, Any]], store: Path) -> list[dict[str, Any]]:
@@ -172,6 +175,7 @@ def build_provenance(
     kit_sha256: str,
     transformations: dict[str, Any] | None = None,
     payload_members: Iterable[dict[str, Any]] | None = None,
+    codec_build: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a JSON-serialisable receipt fragment with fail-closed input binding."""
     if not isinstance(candidate, dict) or not candidate:
@@ -180,6 +184,11 @@ def build_provenance(
     _require_digest(kit_sha256, 'kit sha256')
     if not isinstance(transformations, dict):
         raise ValueError('transformations must be an object')
+    if not isinstance(codec_build, dict) or codec_build.get('schema') != 1:
+        raise ValueError('codec build receipt required')
+    if codec_build.get('candidate') != {
+        'head': candidate.get('head'), 'inputs': inputs_sha256}:
+        raise ValueError('codec build candidate mismatch')
     return {
         'schema': 1,
         'candidate': json.loads(json.dumps(candidate, sort_keys=True)),
@@ -188,4 +197,5 @@ def build_provenance(
         'materials': material_records(rows, store),
         'payload_members': json.loads(json.dumps(list(payload_members or []), sort_keys=True)),
         'transformations': json.loads(json.dumps(transformations, sort_keys=True)),
+        'codec_build': json.loads(json.dumps(codec_build, sort_keys=True)),
     }

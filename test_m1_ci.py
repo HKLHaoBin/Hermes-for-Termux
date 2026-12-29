@@ -13,6 +13,7 @@ import unittest
 import zipfile
 
 import offline
+import codec_build
 from probe import foreign_runtime_library
 import recipe
 import verify_inputs as verify
@@ -42,11 +43,28 @@ def wheel_fixture(path, image=None):
         z.writestr(info+'RECORD', ''.join(rows)+info+'RECORD,,\n')
 
 
+def codec_fixture(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    bundle = b'fixture codec bundle\n'
+    (directory/'codec-bundle.tar').write_bytes(bundle)
+    policy = codec_build.load_builder_policy()
+    receipt = {
+        'schema': 1,
+        'candidate': {'head': HEAD, 'inputs': INPUTS},
+        'builder': {'commit': policy['commit'], 'tree': policy['tree']},
+        'packages': [{'name': 'fixture', 'version': '1', 'filename': 'fixture.deb',
+                      'sha256': recipe.sha(bundle), 'size': len(bundle)}],
+        'payload_members': [], 'bundle_sha256': recipe.sha(bundle),
+    }
+    (directory/'codec-build.json').write_bytes(offline.encode(receipt))
+
+
 def prepare_handoff(work):
     (work/'inputs').mkdir(parents=True)
     (work/'inputs/git.json').write_bytes(b'{}')
     inputs = offline.seal(work/'inputs', offline.identity(HEAD))
     (work/'build/native').mkdir(parents=True)
+    codec_fixture(work/'build/codec')
     (work/'build/origin.json').write_bytes(offline.encode({'head': HEAD, 'inputs': inputs}))
     dist = work/'web/dist-webapp'
     dist.mkdir(parents=True)
@@ -62,7 +80,8 @@ def prepare_handoff(work):
 def seal_handoff(work):
     """Freeze the fixture separately from the mutable build and retain cold.sh's checksum."""
     kit = work/'kit'
-    for name, src in [('inputs', work/'inputs'), ('native', work/'build/native'), ('web', work/'web')]:
+    for name, src in [('inputs', work/'inputs'), ('native', work/'build/native'),
+                      ('web', work/'web'), ('codec', work/'build/codec')]:
         shutil.copytree(src, kit/name)
     seal = offline.seal(kit, offline.identity(HEAD))
     out = work.parent/'out'
@@ -390,7 +409,7 @@ class Workflow(unittest.TestCase):
         self.assertIn('m1_diff.py .work/inputs/materials .work/before.json', (ROOT/'ci/fetch.sh').read_text())
         self.assertLess(yml.rindex('ci/web.py'), yml.index('bash ci/cold.sh'))
         cold = (ROOT/'ci/cold.sh').read_text(encoding='utf-8')
-        stages = ['offline.py freeze .work/inputs .work/build/native .work/web .work/kit',
+        stages = ['offline.py freeze .work/inputs .work/build/native .work/web .work/build/codec .work/kit',
                   'sha256sum .work/kit/manifest.json', 'cold first runtime', "cold second 'cold runtime'",
                   'offline.py compare', 'm1_audit.py check',
                   'm1_diff.py .work/inputs/materials out/installed.json --root "$first"']

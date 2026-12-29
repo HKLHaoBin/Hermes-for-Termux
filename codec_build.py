@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Build and verify the sealed Termux codec artifact.
+
+Source evidence is staged only after source-provenance.py verifies its manifest.
+This module never executes source or package maintainer scripts.  It invokes the
+pinned Termux build framework in the networked builder, records the generated
+Debian bytes, and overlays only members already present in the prepared runtime.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import runpy
+import shutil
+import stat
+import subprocess
+import tarfile
+import tempfile
+from urllib.parse import urlparse
+
+HERE = Path(__file__).resolve().parent
+HEX = re.compile(r'^[0-9a-f]+$')
+PREFIX = 'data/data/com.termux/files/usr/'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def digest_file(path: Path) -> str:
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def encode(value) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n').encode()
+
+
+def read_json(path: Path):
+    return json.loads(path.read_bytes())
+
+
+def safe_relative(value: str) -> PurePosixPath:
+    require(isinstance(value, str) and value, 'relative path required')
+    path = PurePosixPath(value)
+    require(not path.is_absolute() and path.as_posix() == value and '..' not in path.parts
+            and '\\' not in value and ':' not in value, 'unsafe relative path')
+    return path
+
+
+def copy_plain(source: Path, target: Path, executable=False):
+    info = source.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not source.is_symlink(),
+            'source evidence file is not plain')
+    data = source.read_bytes()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() or target.is_symlink():
+        require(not target.is_symlink() and target.read_bytes() == data, 'destination differs')
+    else:
+        target.write_bytes(data)
+    target.chmod(0o755 if executable else 0o644)
+    require(target.read_bytes() == data, 'copy readback mismatch')
+
+
+def load_builder_policy():
+    policy = read_json(HERE / 'policy' / 'termux-codec-build.json')
+    require(type(policy) is dict and policy.get('schema') == 1, 'invalid codec builder policy')
+    for key in ('commit', 'tree'):
+        value = policy.get(key)
+        require(isinstance(value, str) and len(value) == 40 and HEX.fullmatch(value),
+                'invalid builder ' + key)
+    require(isinstance(policy.get('repository'), str)
+            and policy['repository'].startswith('https://'), 'invalid builder repository')
+    require(policy.get('arch') == 'aarch64' and policy.get('library') == 'bionic'
+            and policy.get('format') == 'debian', 'invalid builder target')
+    packages = policy.get('packages')
+    require(isinstance(packages, list) and packages and len(set(packages)) == len(packages)
+            and all(isinstance(name, str) and re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', name)
+                    for name in packages), 'invalid builder package set')
+    require(type(policy.get('jobs')) is int and policy['jobs'] > 0, 'invalid builder jobs')
+    return policy
+
+
+def source_verifier():
+    path = HERE / 'source-provenance.py'
+    require(path.is_file() and not path.is_symlink(), 'source verifier missing')
+    return runpy.run_path(str(path))
+
+
+def verify_source_tree(source_root: Path):
+    source_verifier()['verify_output'](source_root)
+
+
+def git_identity(builder: Path):
+    head = subprocess.check_output(['git', '-C', str(builder), 'rev-parse', 'HEAD'], text=True).strip()
+    tree = subprocess.check_output(['git', '-C', str(builder), 'rev-parse', 'HEAD^{tree}'], text=True).strip()
+    return head, tree
+
+
+def stage_sources(source_root: Path, builder: Path, cache: Path, packages: set[str], *,
+                  builder_commit: str, builder_tree: str, verify_source=True, verify_builder=True):
+    require(source_root.is_dir() and not source_root.is_symlink(), 'source evidence directory')
+    if verify_source:
+        verify_source_tree(source_root)
+    manifest = read_json(source_root / 'manifest.json')
+    require(manifest.get('schema') == 1 and manifest.get('errors') == [], 'invalid source manifest')
+    archives, recipes = manifest.get('archives'), manifest.get('recipes')
+    require(isinstance(archives, list) and isinstance(recipes, list), 'invalid source collections')
+    require({row.get('package') for row in archives} == packages
+            and {row.get('package') for row in recipes} == packages
+            and len(archives) == len(packages) and len(recipes) == len(packages),
+            'source package set mismatch')
+    if verify_builder:
+        require(builder.is_dir() and not builder.is_symlink(), 'builder checkout missing')
+        require(git_identity(builder) == (builder_commit, builder_tree), 'builder identity mismatch')
+    cache.mkdir(parents=True, exist_ok=True)
+    archive_rows = []
+    for row in sorted(archives, key=lambda item: item['package']):
+        rel = safe_relative(row.get('path'))
+        source = source_root / Path(*rel.parts)
+        require(source.is_file() and not source.is_symlink(), 'source archive missing')
+        data = source.read_bytes()
+        actual = digest_bytes(data)
+        require(type(row.get('size')) is int and len(data) == row['size']
+                and row.get('sha256') == actual and row.get('expected_sha256') == actual,
+                'source archive hash mismatch')
+        basename = PurePosixPath(urlparse(row.get('url', '')).path).name
+        require(basename not in ('', '.', '..') and '/' not in basename, 'invalid source URL basename')
+        destination = cache / basename
+        copy_plain(source, destination)
+        archive_rows.append({'package': row['package'], 'path': rel.as_posix(),
+                             'cache': basename, 'sha256': actual, 'size': len(data)})
+    recipe_rows = []
+    for row in sorted(recipes, key=lambda item: item['package']):
+        package = row.get('package')
+        commit = row.get('commit')
+        require(isinstance(commit, str) and len(commit) == 40 and HEX.fullmatch(commit),
+                'invalid recipe commit')
+        files = []
+        for item in row.get('files', []):
+            source_rel = safe_relative(item.get('path'))
+            remote_rel = safe_relative(item.get('remote_path'))
+            require(source_rel.parts[:2] == ('recipes', package)
+                    and remote_rel.parts[:2] == ('packages', package), 'recipe namespace mismatch')
+            source = source_root / Path(*source_rel.parts)
+            require(source.is_file() and not source.is_symlink(), 'recipe file missing')
+            data = source.read_bytes()
+            actual = digest_bytes(data)
+            require(type(item.get('size')) is int and len(data) == item['size']
+                    and item.get('sha256') == actual, 'recipe file hash mismatch')
+            copy_plain(source, builder / Path(*remote_rel.parts), executable=remote_rel.name == 'build.sh')
+            files.append({'path': source_rel.as_posix(), 'remote_path': remote_rel.as_posix(),
+                          'sha256': actual, 'size': len(data)})
+        require(files, 'empty recipe')
+        recipe_rows.append({'package': package, 'commit': commit, 'files': files})
+    return {'manifest_sha256': digest_file(source_root / 'manifest.json'),
+            'lock_sha256': manifest.get('lock_sha256'), 'archives': archive_rows,
+            'recipes': recipe_rows, 'packages': sorted(packages)}
+
+
+def deb_metadata(path: Path):
+    raw = subprocess.check_output(['dpkg-deb', '-f', str(path), 'Package', 'Version', 'Architecture'], text=True)
+    fields = dict(line.split(': ', 1) for line in raw.splitlines() if ': ' in line)
+    require(set(fields) == {'Package', 'Version', 'Architecture'}, 'invalid deb metadata')
+    return fields
+
+
+def deb_members(path: Path):
+    process = subprocess.Popen(['dpkg-deb', '--fsys-tarfile', str(path)], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE)
+    require(process.stdout is not None and process.stderr is not None, 'dpkg-deb pipe')
+    result = []
+    try:
+        with tarfile.open(fileobj=process.stdout, mode='r|') as archive:
+            for item in archive:
+                name = item.name.removeprefix('./')
+                if not name.startswith(PREFIX):
+                    continue
+                safe_relative(name)
+                if item.isfile():
+                    stream = archive.extractfile(item)
+                    require(stream is not None, 'unreadable deb member')
+                    data = stream.read()
+                    result.append({'member': name, 'kind': 'file', 'sha256': digest_bytes(data),
+                                   'size': len(data)})
+                elif item.issym():
+                    require(item.linkname and not item.linkname.startswith('/'), 'unsafe deb link')
+                    result.append({'member': name, 'kind': 'link', 'target': item.linkname})
+                elif not item.isdir():
+                    raise ValueError('unsupported deb member')
+    finally:
+        process.stdout.close()
+    stderr = process.stderr.read().decode('utf-8', 'replace')
+    require(process.wait() == 0, 'dpkg-deb failed: ' + stderr.strip())
+    return sorted(result, key=lambda row: row['member'])
+
+
+def locked_material_members(materials: Path, package: str):
+    lock = read_json(HERE / 'materials.lock.json')
+    rows = [row for row in lock.get('materials', [])
+            if row.get('name') == package and row.get('kind') == 'deb']
+    require(len(rows) == 1, 'locked deb missing or duplicated: ' + package)
+    blob = materials / rows[0]['sha256']
+    require(blob.is_file() and digest_file(blob) == rows[0]['sha256'], 'locked deb hash')
+    return deb_members(blob), rows[0]
+
+
+def build_packages(builder: Path, output: Path, packages: list[str], policy: dict):
+    output.mkdir(parents=True, exist_ok=True)
+    command = [str(builder / 'build-package.sh'), '-F', '-j' + str(policy['jobs']), '-a', policy['arch'],
+               '-o', str(output), '--format', policy['format'], '--library', policy['library'], *packages]
+    env = os.environ.copy()
+    env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
+    env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
+    subprocess.run(command, cwd=builder, env=env, check=True)
+    found = {}
+    for path in sorted(output.glob('*.deb')):
+        meta = deb_metadata(path)
+        if meta['Package'] in packages:
+            require(meta['Package'] not in found, 'duplicate generated package')
+            found[meta['Package']] = (path, meta)
+    require(set(found) == set(packages), 'missing generated package')
+    return found
+
+
+def canonical_receipt(value):
+    result = dict(value)
+    result['schema'] = 1
+    result['packages'] = sorted(result.get('packages', []), key=lambda row: row['name'])
+    result['payload_members'] = sorted(result.get('payload_members', []),
+                                       key=lambda row: (row['package'], row['target']))
+    return result
+
+
+def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
+    require(receipt.get('schema') == 1 and receipt.get('candidate') == {'head': head, 'inputs': inputs},
+            'codec candidate identity')
+    builder = receipt.get('builder')
+    require(isinstance(builder, dict) and builder.get('commit') == builder_commit
+            and builder.get('tree') == builder_tree, 'codec builder identity')
+    packages = receipt.get('packages')
+    require(isinstance(packages, list) and packages and len({row.get('name') for row in packages}) == len(packages),
+            'codec package receipt')
+    require(isinstance(receipt.get('payload_members'), list), 'codec payload mapping')
+
+
+def build(source_root: Path, builder: Path, cache: Path, materials: Path, output: Path,
+          bundle: Path, receipt_path: Path, environment: Path, head: str, inputs: str):
+    policy = load_builder_policy()
+    require(re.fullmatch(r'[0-9a-f]{40}', head) and re.fullmatch(r'[0-9a-f]{64}', inputs),
+            'candidate identity')
+    staged = stage_sources(source_root, builder, cache, set(policy['packages']),
+                           builder_commit=policy['commit'], builder_tree=policy['tree'])
+    generated = build_packages(builder, output, policy['packages'], policy)
+    package_rows = []
+    for package in policy['packages']:
+        path, meta = generated[package]
+        members = deb_members(path)
+        locked, locked_meta = locked_material_members(materials, package)
+        require([(row['member'], row['kind']) for row in members]
+                == [(row['member'], row['kind']) for row in locked],
+                'generated package member set differs: ' + package)
+        package_rows.append({'name': package, 'version': meta['Version'],
+                             'architecture': meta['Architecture'], 'filename': path.name,
+                             'sha256': digest_file(path), 'size': path.stat().st_size,
+                             'members': members,
+                             'locked_deb': {'version': locked_meta['version'],
+                                           'sha256': locked_meta['sha256'], 'size': locked_meta['size']}})
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(bundle, 'w') as archive:
+        for row in package_rows:
+            path = output / row['filename']
+            info = tarfile.TarInfo('debs/' + path.name)
+            info.size, info.mode, info.mtime = path.stat().st_size, 0o644, 0
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            with path.open('rb') as stream:
+                archive.addfile(info, stream)
+    receipt = canonical_receipt({
+        'candidate': {'head': head, 'inputs': inputs},
+        'builder': {'repository': policy['repository'], 'commit': policy['commit'],
+                    'tree': policy['tree'], 'arch': policy['arch'], 'library': policy['library'],
+                    'format': policy['format']},
+        'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
+                   'archives': staged['archives'], 'recipes': staged['recipes']},
+        'environment': read_json(environment),
+        'packages': package_rows, 'payload_members': [], 'bundle_sha256': digest_file(bundle),
+        'command': ['build-package.sh', '-F', '-j' + str(policy['jobs']), '-a', policy['arch'],
+                    '--format', policy['format'], '--library', policy['library'], *policy['packages']],
+    })
+    receipt_path.parent.mkdir(parents=True, exist_ok=True)
+    receipt_path.write_bytes(encode(receipt))
+    return receipt
+
+
+def replace_file(source: Path, target: Path):
+    info = source.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'extracted special file')
+    temporary = target.with_name(target.name + '.codec-tmp')
+    if temporary.exists() or temporary.is_symlink():
+        temporary.unlink()
+    shutil.copyfile(source, temporary)
+    temporary.chmod(stat.S_IMODE(info.st_mode))
+    os.replace(temporary, target)
+
+
+def replace_link(source: Path, target: Path, extracted_root: Path):
+    link = os.readlink(source)
+    require(link and not os.path.isabs(link)
+            and (source.parent / link).resolve().is_relative_to(extracted_root), 'unsafe extracted link')
+    temporary = target.with_name(target.name + '.codec-tmp')
+    if temporary.exists() or temporary.is_symlink():
+        temporary.unlink()
+    temporary.symlink_to(link)
+    os.replace(temporary, target)
+    return link
+
+
+def overlay_existing(root: Path, extracted_root: Path, package: str):
+    usr = extracted_root / 'data/data/com.termux/files/usr'
+    require(usr.is_dir() and not usr.is_symlink(), 'Termux package prefix missing')
+    mapped = []
+    for source in sorted(usr.rglob('*')):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(usr).as_posix()
+        safe_relative(relative)
+        if package == 'ffmpeg':
+            target = root / 'tools/ffmpeg/data/data/com.termux/files/usr' / relative
+        else:
+            target = root / 'runtime-libs' / relative
+        if not (target.exists() or target.is_symlink()):
+            continue
+        info = target.lstat()
+        require(stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode), 'overlay target type')
+        row = {'package': package, 'source': 'usr/' + relative,
+               'target': target.relative_to(root).as_posix()}
+        if source.is_symlink():
+            row['kind'] = 'link'
+            row['link'] = replace_link(source, target, extracted_root)
+        else:
+            replace_file(source, target)
+            row['kind'] = 'file'
+            row['sha256'], row['size'] = digest_file(source), source.stat().st_size
+        mapped.append(row)
+    require(mapped, 'built package has no existing payload member: ' + package)
+    return mapped
+
+
+def safe_tar_members(archive, expected):
+    found = {}
+    for item in archive:
+        require(item.name.startswith('debs/') and item.name not in found and item.isfile()
+                and safe_relative(item.name), 'unsafe codec bundle member')
+        found[item.name] = item
+    require(set(found) == {'debs/' + name for name in expected}, 'codec bundle package set')
+    return found
+
+
+def overlay_bundle(root: Path, codec: Path, *, expected_head=None, expected_inputs=None):
+    policy = load_builder_policy()
+    receipt = read_json(codec / 'codec-build.json')
+    candidate = receipt.get('candidate', {})
+    check_receipt_identity(receipt, expected_head or candidate.get('head'),
+                           expected_inputs or candidate.get('inputs'), policy['commit'], policy['tree'])
+    bundle = codec / 'codec-bundle.tar'
+    require(receipt.get('bundle_sha256') == digest_file(bundle), 'codec bundle hash')
+    packages = {row['filename']: row for row in receipt['packages']}
+    mappings = []
+    with tempfile.TemporaryDirectory(dir=root.parent) as directory:
+        temp = Path(directory)
+        with tarfile.open(bundle, 'r:*') as archive:
+            members = safe_tar_members(archive, packages)
+            for filename, row in sorted(packages.items()):
+                stream = archive.extractfile(members['debs/' + filename])
+                require(stream is not None, 'codec bundle stream')
+                data = stream.read()
+                require(len(data) == row['size'] and digest_bytes(data) == row['sha256'],
+                        'codec package hash')
+                deb = temp / filename
+                deb.write_bytes(data)
+                extracted = temp / (filename + '.root')
+                subprocess.run(['dpkg-deb', '-x', str(deb), str(extracted)], check=True)
+                require(deb_metadata(deb)['Package'] == row['name'], 'codec package identity')
+                require(deb_members(deb) == row['members'], 'codec member digest changed')
+                mappings.extend(overlay_existing(root, extracted, row['name']))
+    mappings.sort(key=lambda row: (row['package'], row['target']))
+    if receipt.get('payload_members'):
+        require(receipt['payload_members'] == mappings, 'codec payload mapping changed')
+    return mappings
+
+
+def overlay_command(root: Path, codec: Path):
+    receipt = read_json(codec / 'codec-build.json')
+    mappings = overlay_bundle(root, codec)
+    codec_receipt = canonical_receipt({**receipt, 'payload_members': mappings})
+    (codec / 'codec-build.json').write_bytes(encode(codec_receipt))
+    return codec_receipt
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(required=True)
+    build_parser = commands.add_parser('build')
+    for name in ('source', 'builder', 'cache', 'materials', 'output', 'bundle', 'receipt', 'environment'):
+        build_parser.add_argument('--' + name, required=True, type=Path)
+    build_parser.add_argument('--head', required=True)
+    build_parser.add_argument('--inputs', required=True)
+    build_parser.set_defaults(action=lambda args: build(
+        args.source, args.builder, args.cache, args.materials, args.output,
+        args.bundle, args.receipt, args.environment, args.head, args.inputs))
+    overlay_parser = commands.add_parser('overlay')
+    overlay_parser.add_argument('--root', required=True, type=Path)
+    overlay_parser.add_argument('--codec', required=True, type=Path)
+    overlay_parser.set_defaults(action=lambda args: overlay_command(args.root, args.codec))
+    args = parser.parse_args()
+    result = args.action(args)
+    if result is not None:
+        print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == '__main__':
+    main()
