@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from provenance import build_provenance, material_records
+from provenance import build_provenance, map_payload, material_records
 
 
 class ProvenanceTests(unittest.TestCase):
@@ -61,6 +61,28 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(result['inputs_sha256'], 'b' * 64)
             self.assertEqual(result['materials'][0]['blob_sha256'], digest)
             self.assertIn('relocated', result['transformations'])
+
+    def test_map_payload_binds_runtime_member_to_locked_package_member(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = root / 'runtime-libs/lib'
+            payload.mkdir(parents=True)
+            raw = b'ELF-like payload'
+            digest = hashlib.sha256(raw).hexdigest()
+            (payload / 'libcodec.so').write_bytes(raw)
+            (payload / 'libcodec.so.1').symlink_to('libcodec.so')
+            records = map_payload(root, [{
+                'package': 'libcodec',
+                'member': 'data/data/com.termux/files/usr/lib/libcodec.so',
+                'kind': 'file', 'sha256': digest, 'size': len(raw),
+            }, {
+                'package': 'libcodec',
+                'member': 'data/data/com.termux/files/usr/lib/libcodec.so.1',
+                'kind': 'link', 'target': 'libcodec.so',
+            }])
+            self.assertEqual([row['final'] for row in records], [
+                'runtime-libs/lib/libcodec.so', 'runtime-libs/lib/libcodec.so.1'])
+            self.assertTrue(all(row['match'] for row in records))
 
 
 if __name__ == '__main__':

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import subprocess
+import tarfile
 import json
 from pathlib import Path
 from typing import Any, Iterable
@@ -72,6 +74,95 @@ def material_records(rows: Iterable[dict[str, Any]], store: Path) -> list[dict[s
     return sorted(records, key=lambda row: (row['kind'], row['name'], row['version']))
 
 
+def _payload_path(package: str, member: str) -> str | None:
+    prefix = 'data/data/com.termux/files/usr/'
+    if not isinstance(package, str) or not isinstance(member, str) or not member.startswith(prefix):
+        return None
+    if package in {'ffmpeg', 'node', 'python'}:
+        return f'tools/{package}/{member}'
+    return 'runtime-libs/' + member[len(prefix):]
+
+
+def map_payload(root: Path, package_members: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compare locked package members with their final assembled payload paths."""
+    root = Path(root)
+    result = []
+    for member in package_members:
+        package = member.get('package')
+        name = member.get('member')
+        final = _payload_path(package, name)
+        if final is None:
+            continue
+        path = root / final
+        row = {
+            'package': package,
+            'member': name,
+            'final': final,
+            'kind': member.get('kind'),
+            'match': False,
+        }
+        if path.is_symlink():
+            actual_target = str(path.readlink())
+            row['final_target'] = actual_target
+            row['match'] = member.get('kind') == 'link' and member.get('target') == actual_target
+        elif path.is_file():
+            actual_digest, actual_size = _digest(path)
+            row.update({'final_sha256': actual_digest, 'final_size': actual_size})
+            row['match'] = (member.get('kind') == 'file'
+                            and member.get('sha256') == actual_digest
+                            and member.get('size') == actual_size)
+        result.append(row)
+    return sorted(result, key=lambda row: (row['final'], row['package'], row['member']))
+
+
+def deb_members(rows: Iterable[dict[str, Any]], store: Path) -> list[dict[str, Any]]:
+    """Read runtime/library members from locked Debian blobs via dpkg-deb."""
+    store = Path(store)
+    result = []
+    for row in rows:
+        if row.get('kind') != 'deb':
+            continue
+        roles = set(row.get('roles', []))
+        if 'library' not in roles and row.get('name') != 'ffmpeg':
+            continue
+        blob = store / row['sha256']
+        if not blob.is_file():
+            raise ValueError(f'material blob missing: {row.get("name")}')
+        process = subprocess.Popen(
+            ['dpkg-deb', '--fsys-tarfile', str(blob)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        assert process.stdout is not None and process.stderr is not None
+        try:
+            with tarfile.open(fileobj=process.stdout, mode='r|') as archive:
+                for member in archive:
+                    name = member.name.removeprefix('./')
+                    if not name.startswith('data/data/com.termux/files/usr/'):
+                        continue
+                    if member.isfile():
+                        stream = archive.extractfile(member)
+                        if stream is None:
+                            raise ValueError(f'unreadable deb member: {name}')
+                        digest = hashlib.sha256()
+                        size = 0
+                        while chunk := stream.read(1024 * 1024):
+                            digest.update(chunk)
+                            size += len(chunk)
+                        result.append({'package': row['name'], 'member': name, 'kind': 'file',
+                                       'sha256': digest.hexdigest(), 'size': size})
+                    elif member.issym():
+                        result.append({'package': row['name'], 'member': name, 'kind': 'link',
+                                       'target': member.linkname})
+                    elif not member.isdir():
+                        raise ValueError(f'unsupported deb member: {name}')
+        finally:
+            process.stdout.close()
+        stderr = process.stderr.read().decode('utf-8', 'replace')
+        rc = process.wait()
+        if rc:
+            raise ValueError(f'dpkg-deb failed for {row["name"]}: {stderr.strip()}')
+    return sorted(result, key=lambda row: (row['package'], row['member']))
+
+
 def build_provenance(
     rows: Iterable[dict[str, Any]],
     store: Path,
@@ -80,6 +171,7 @@ def build_provenance(
     inputs_sha256: str,
     kit_sha256: str,
     transformations: dict[str, Any] | None = None,
+    payload_members: Iterable[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a JSON-serialisable receipt fragment with fail-closed input binding."""
     if not isinstance(candidate, dict) or not candidate:
@@ -94,5 +186,6 @@ def build_provenance(
         'inputs_sha256': inputs_sha256,
         'kit_sha256': kit_sha256,
         'materials': material_records(rows, store),
+        'payload_members': json.loads(json.dumps(list(payload_members or []), sort_keys=True)),
         'transformations': json.loads(json.dumps(transformations, sort_keys=True)),
     }

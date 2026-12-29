@@ -461,6 +461,11 @@ def assemble(kit, fingerprint, dest):
         # Keep the final assembled tree identical to the frozen validation tree:
         # notices must be added after Node's tool inventory in both paths.
         recipe.install_component_notices(root)
+        locked = json.loads((root/'materials.lock.json').read_bytes())
+        require(isinstance(locked, dict) and isinstance(locked.get('materials'), list),
+                'invalid materials lock')
+        package_members = provenance.deb_members(locked['materials'], kit/'inputs/materials')
+        payload_members = provenance.map_payload(root, package_members)
         original = image_proof(root, wheels)
         relocation = call_json('m1_python.py', 'install', root)
         relocated = image_proof(root, wheels)
@@ -473,13 +478,10 @@ def assemble(kit, fingerprint, dest):
         for name in ('pins.json', 'node.lock.json', 'materials.lock.json', 'python-diff.json',
                      'node_probe.cjs', 'hermes-ft', 'probe.py', 'python_probe.py'):
             require(digest(root/name) == meta['code'][name], 'missing or changed runtime file: '+name)
-        locked = json.loads((root/'materials.lock.json').read_bytes())
-        require(isinstance(locked, dict) and isinstance(locked.get('materials'), list),
-                'invalid materials lock')
         provenance_data = provenance.build_provenance(
             locked['materials'], kit/'inputs/materials', candidate=meta,
             inputs_sha256=inputs, kit_sha256=fingerprint,
-            transformations=relocation)
+            transformations=relocation, payload_members=payload_members)
         with (root/'provenance.json').open('xb') as out:
             out.write(encode(provenance_data))
         provenance_sha256 = digest(root/'provenance.json')
