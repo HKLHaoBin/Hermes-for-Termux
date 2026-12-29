@@ -1,0 +1,666 @@
+{
+  "archives": [
+    {
+      "expected_sha256": "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
+      "package": "ffmpeg",
+      "path": "archives/ffmpeg--ffmpeg-8.1.3.tar.xz",
+      "sha256": "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
+      "size": 11732036,
+      "url": "https://www.ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz",
+      "version": "8.1.3"
+    },
+    {
+      "expected_sha256": "8ca0c52746174603500f0adb6f2a215d69c9ca2aab2acb3caa06fb791d8d01bf",
+      "package": "libaom",
+      "path": "archives/libaom--libaom-3.15.1.tar.gz",
+      "sha256": "8ca0c52746174603500f0adb6f2a215d69c9ca2aab2acb3caa06fb791d8d01bf",
+      "size": 6623477,
+      "url": "https://storage.googleapis.com/aom-releases/libaom-3.15.1.tar.gz",
+      "version": "3.15.1"
+    },
+    {
+      "expected_sha256": "2abfb0c89212e6e4733a54e0ae509ec00a5b845a6360946f918806e14aedb011",
+      "package": "libdav1d",
+      "path": "archives/libdav1d--dav1d-1.5.4.tar.bz2",
+      "sha256": "2abfb0c89212e6e4733a54e0ae509ec00a5b845a6360946f918806e14aedb011",
+      "size": 1228274,
+      "url": "https://code.videolan.org/videolan/dav1d/-/archive/1.5.4/dav1d-1.5.4.tar.bz2",
+      "version": "1.5.4"
+    },
+    {
+      "expected_sha256": "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905",
+      "package": "libde265",
+      "path": "archives/libde265--libde265-1.1.3.tar.gz",
+      "sha256": "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905",
+      "size": 324452,
+      "url": "https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz",
+      "version": "1.1.3"
+    },
+    {
+      "expected_sha256": "a2a18f5ad36d133c74bf9106b6445806fa253b09141a46392550394b647b221e",
+      "package": "libdvdnav",
+      "path": "archives/libdvdnav--libdvdnav-7.0.0.tar.xz",
+      "sha256": "a2a18f5ad36d133c74bf9106b6445806fa253b09141a46392550394b647b221e",
+      "size": 85132,
+      "url": "https://downloads.videolan.org/pub/videolan/libdvdnav/7.0.0/libdvdnav-7.0.0.tar.xz",
+      "version": "7.0.0"
+    },
+    {
+      "expected_sha256": "a0d47876548bec806774bbf8dbf20bb19ba139464383156b32eb8e59915b90a9",
+      "package": "libdvdread",
+      "path": "archives/libdvdread--libdvdread-7.1.1.tar.xz",
+      "sha256": "a0d47876548bec806774bbf8dbf20bb19ba139464383156b32eb8e59915b90a9",
+      "size": 102460,
+      "url": "https://downloads.videolan.org/pub/videolan/libdvdread/7.1.1/libdvdread-7.1.1.tar.xz",
+      "version": "7.1.1"
+    },
+    {
+      "expected_sha256": "4484346dc5995319dbc11e3a1c35d0a2ec46511ce370900869337fd2c7033125",
+      "package": "libheif",
+      "path": "archives/libheif--libheif-1.23.6.tar.gz",
+      "sha256": "4484346dc5995319dbc11e3a1c35d0a2ec46511ce370900869337fd2c7033125",
+      "size": 2373898,
+      "url": "https://github.com/strukturag/libheif/releases/download/v1.23.6/libheif-1.23.6.tar.gz",
+      "version": "1.23.6"
+    },
+    {
+      "expected_sha256": "03e9be69a30be4011f559da75328b6d7cea8ad921fabfbd551ce10bf45cdc992",
+      "package": "libjxl",
+      "path": "archives/libjxl--v0.12.0.tar.gz",
+      "sha256": "03e9be69a30be4011f559da75328b6d7cea8ad921fabfbd551ce10bf45cdc992",
+      "size": 1698757,
+      "url": "https://github.com/libjxl/libjxl/archive/refs/tags/v0.12.0.tar.gz",
+      "version": "0.12.0-1"
+    },
+    {
+      "expected_sha256": "3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb",
+      "package": "libmp3lame",
+      "path": "archives/libmp3lame--lame-4.0.tar.gz",
+      "sha256": "3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb",
+      "size": 1496810,
+      "url": "https://downloads.sourceforge.net/project/lame/lame/4.0/lame-4.0.tar.gz",
+      "version": "4.0-1"
+    },
+    {
+      "expected_sha256": "483eb4061088e2b34b358e47540b5d495a96cd468e361050fae615b1809dc4a1",
+      "package": "libopencore-amr",
+      "path": "archives/libopencore-amr--opencore-amr-0.1.6.tar.gz",
+      "sha256": "483eb4061088e2b34b358e47540b5d495a96cd468e361050fae615b1809dc4a1",
+      "size": 939179,
+      "url": "https://downloads.sourceforge.net/project/opencore-amr/opencore-amr/opencore-amr-0.1.6.tar.gz",
+      "version": "0.1.6-1"
+    },
+    {
+      "expected_sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+      "package": "libopus",
+      "path": "archives/libopus--opus-1.6.1.tar.gz",
+      "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+      "size": 10472813,
+      "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+      "version": "1.6.1"
+    },
+    {
+      "expected_sha256": "06d1523955fb6ed9cf9992eace772121067cca7e8926988a1ee16492febbe01e",
+      "package": "librav1e",
+      "path": "archives/librav1e--v0.8.1.tar.gz",
+      "sha256": "06d1523955fb6ed9cf9992eace772121067cca7e8926988a1ee16492febbe01e",
+      "size": 3040879,
+      "url": "https://github.com/xiph/rav1e/archive/refs/tags/v0.8.1.tar.gz",
+      "version": "0.8.1"
+    },
+    {
+      "expected_sha256": "279327339903b544c28a92aeada7d0dcfd0397b59c2f368cc698ac56f515906e",
+      "package": "libtheora",
+      "path": "archives/libtheora--libtheora-1.2.0.tar.gz",
+      "sha256": "279327339903b544c28a92aeada7d0dcfd0397b59c2f368cc698ac56f515906e",
+      "size": 2535283,
+      "url": "https://downloads.xiph.org/releases/theora/libtheora-1.2.0.tar.gz",
+      "version": "1.2.0-1"
+    },
+    {
+      "expected_sha256": "96db34d48a9e3aa13736a48744b56dfb76731ac9bb5193c716de8534c9fd709d",
+      "package": "libvidstab",
+      "path": "archives/libvidstab--v1.1.2.tar.gz",
+      "sha256": "96db34d48a9e3aa13736a48744b56dfb76731ac9bb5193c716de8534c9fd709d",
+      "size": 131556,
+      "url": "https://github.com/georgmartius/vid.stab/archive/refs/tags/v1.1.2.tar.gz",
+      "version": "1.1.2"
+    },
+    {
+      "expected_sha256": "5652b391e0f0e296417b841b02987d3fd33e6c0af342c69542cbb016a71d9d4e",
+      "package": "libvo-amrwbenc",
+      "path": "archives/libvo-amrwbenc--vo-amrwbenc-0.1.3.tar.gz",
+      "sha256": "5652b391e0f0e296417b841b02987d3fd33e6c0af342c69542cbb016a71d9d4e",
+      "size": 608936,
+      "url": "https://downloads.sourceforge.net/project/opencore-amr/vo-amrwbenc/vo-amrwbenc-0.1.3.tar.gz",
+      "version": "0.1.3-2"
+    },
+    {
+      "expected_sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b",
+      "package": "libvorbis",
+      "path": "archives/libvorbis--libvorbis-1.3.7.tar.xz",
+      "sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b",
+      "size": 1203792,
+      "url": "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz",
+      "version": "1.3.7-4"
+    },
+    {
+      "expected_sha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a",
+      "package": "libvpx",
+      "path": "archives/libvpx--v1.17.0.tar.gz",
+      "sha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a",
+      "size": 5670546,
+      "url": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz",
+      "version": "1:1.17.0"
+    },
+    {
+      "expected_sha256": "a8822fbd36e43fa1e5a83a7104d86c5be8692cee1e323d57030b5562ef884a8a",
+      "package": "libwebp",
+      "path": "archives/libwebp--v1.6.0-rc1.tar.gz",
+      "sha256": "a8822fbd36e43fa1e5a83a7104d86c5be8692cee1e323d57030b5562ef884a8a",
+      "size": 3833460,
+      "url": "https://github.com/webmproject/libwebp/archive/v1.6.0-rc1.tar.gz",
+      "version": "1.6.0-rc1-0"
+    },
+    {
+      "expected_sha256": "2a1b197fd1fbc85045794f18c9353648a9ae3cbe194b7b92d523d096f9445464",
+      "package": "libx264",
+      "path": "archives/libx264--x264-4613ac3c15fd75cebc4b9f65b7fb95e70a3acce1.tar.bz2",
+      "sha256": "2a1b197fd1fbc85045794f18c9353648a9ae3cbe194b7b92d523d096f9445464",
+      "size": 841594,
+      "url": "https://code.videolan.org/videolan/x264/-/archive/4613ac3c15fd75cebc4b9f65b7fb95e70a3acce1/x264-4613ac3c15fd75cebc4b9f65b7fb95e70a3acce1.tar.bz2",
+      "version": "1:0.164.3191-1"
+    },
+    {
+      "expected_sha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+      "package": "libx265",
+      "path": "archives/libx265--x265_4.3.tar.gz",
+      "sha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+      "size": 2052112,
+      "url": "https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz",
+      "version": "4.3"
+    },
+    {
+      "expected_sha256": "af050313ee63bc18b35b2e064e5dce05b276aaf6d1aa2b8a82ced1fe2f8028e9",
+      "package": "rubberband",
+      "path": "archives/rubberband--rubberband-4.0.0.tar.bz2",
+      "sha256": "af050313ee63bc18b35b2e064e5dce05b276aaf6d1aa2b8a82ced1fe2f8028e9",
+      "size": 236705,
+      "url": "https://breakfastquay.com/files/releases/rubberband-4.0.0.tar.bz2",
+      "version": "4.0.0-1"
+    },
+    {
+      "expected_sha256": "c7b13c4a84bd3751aa35fcc72be13e6875467e7c2216879251a486e5b1e4e740",
+      "package": "svt-av1",
+      "path": "archives/svt-av1--SVT-AV1-v4.2.0.tar.gz",
+      "sha256": "c7b13c4a84bd3751aa35fcc72be13e6875467e7c2216879251a486e5b1e4e740",
+      "size": 11070537,
+      "url": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.2.0/SVT-AV1-v4.2.0.tar.gz",
+      "version": "4.2.0"
+    },
+    {
+      "expected_sha256": "abbdcbd39555691dd1c9b4d08f0a031376a3b211652c0d8b3b8aa9be1303ce2d",
+      "package": "xvidcore",
+      "path": "archives/xvidcore--xvidcore-1.3.7.tar.gz",
+      "sha256": "abbdcbd39555691dd1c9b4d08f0a031376a3b211652c0d8b3b8aa9be1303ce2d",
+      "size": 820854,
+      "url": "https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.gz",
+      "version": "1.3.7-1"
+    }
+  ],
+  "errors": [],
+  "lock_sha256": "46c9f292e056825b224cc52b09014a44433f906dbc47046c39bb36a4a515290c",
+  "recipes": [
+    {
+      "commit": "a42cc13f3d6f860ce965a26f40a829f2f90be562",
+      "files": [
+        {
+          "path": "recipes/ffmpeg/build.sh",
+          "remote_path": "packages/ffmpeg/build.sh",
+          "sha256": "789dbc0c392c6e6b55589e0a5b7a17d1f0f454f856fd9fbff5cf35632957341a",
+          "size": 5731
+        },
+        {
+          "path": "recipes/ffmpeg/configure.patch",
+          "remote_path": "packages/ffmpeg/configure.patch",
+          "sha256": "ce4544f305b8a6f78c86b76e8258cb938f444ce5d1ed78e03dd7659fb3848565",
+          "size": 430
+        },
+        {
+          "path": "recipes/ffmpeg/libavcodec-allcodecs.c.patch",
+          "remote_path": "packages/ffmpeg/libavcodec-allcodecs.c.patch",
+          "sha256": "663061f7ad56cb01bfe88553ac3e3efc918d71ea98f724cb13036c616528a6e1",
+          "size": 822
+        },
+        {
+          "path": "recipes/ffmpeg/libavutil-file_open.c.patch",
+          "remote_path": "packages/ffmpeg/libavutil-file_open.c.patch",
+          "sha256": "851b3fd04e6702fbcccc25cb132d82896d3b6edd6139dacc7e7d98ef2590b352",
+          "size": 840
+        },
+        {
+          "path": "recipes/ffmpeg/postinst.sh.in",
+          "remote_path": "packages/ffmpeg/postinst.sh.in",
+          "sha256": "fbc017b09c2a12a37c7c8c528ef112ce15f9e40de0b746fdcaae18d10ea40760",
+          "size": 1347
+        }
+      ],
+      "package": "ffmpeg"
+    },
+    {
+      "commit": "4324605f0a5b75cd9dbd4f0702c3141017fd0e2d",
+      "files": [
+        {
+          "path": "recipes/libaom/aom-tools.subpackage.sh",
+          "remote_path": "packages/libaom/aom-tools.subpackage.sh",
+          "sha256": "2dea17e4bb5d791053f35e78e00e51fb9eb0b5cc78d5a3999afa1ebdca40e91b",
+          "size": 129
+        },
+        {
+          "path": "recipes/libaom/arm_cpudetect-always-neon.patch",
+          "remote_path": "packages/libaom/arm_cpudetect-always-neon.patch",
+          "sha256": "242f94c8ee10deedc2293e0c78e1a9ea4ba18c6ecf75d4c31f1fa2ebb7ba5d38",
+          "size": 977
+        },
+        {
+          "path": "recipes/libaom/build.sh",
+          "remote_path": "packages/libaom/build.sh",
+          "sha256": "b8ed52cdfc797db01ba95307e21d528323ea2898af3f0269e3bc7a0dad7766ef",
+          "size": 1055
+        }
+      ],
+      "package": "libaom"
+    },
+    {
+      "commit": "5d14ed51de16ddaa87113d3bf8df07dae2c5fb43",
+      "files": [
+        {
+          "path": "recipes/libdav1d/build.sh",
+          "remote_path": "packages/libdav1d/build.sh",
+          "sha256": "c4c17e4aec24387755b53a070ab45f364a9d0c30cc07e0650ff7cdce9e1513cc",
+          "size": 715
+        }
+      ],
+      "package": "libdav1d"
+    },
+    {
+      "commit": "cc657c1fcaa6c88135bed156af67eb9aca047ec0",
+      "files": [
+        {
+          "path": "recipes/libde265/build.sh",
+          "remote_path": "packages/libde265/build.sh",
+          "sha256": "5e1f44733ecadc54293bdfe4611b00c61d9dd1e1cefc24aa74948ad0b4157f19",
+          "size": 868
+        }
+      ],
+      "package": "libde265"
+    },
+    {
+      "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+      "files": [
+        {
+          "path": "recipes/libdvdnav/build.sh",
+          "remote_path": "packages/libdvdnav/build.sh",
+          "sha256": "d15883ad0e0c54d6aa8b8c9b70316fd1d77d75528ef6e4a0cc4ae7713c8b516b",
+          "size": 878
+        }
+      ],
+      "package": "libdvdnav"
+    },
+    {
+      "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+      "files": [
+        {
+          "path": "recipes/libdvdread/build.sh",
+          "remote_path": "packages/libdvdread/build.sh",
+          "sha256": "2fcced196abced986576ab5e90455834244ef42ab7c70fb557460cf66c1698f1",
+          "size": 844
+        }
+      ],
+      "package": "libdvdread"
+    },
+    {
+      "commit": "cf5c69fc22683c3ee6b1e3d5155a46699bd8ef19",
+      "files": [
+        {
+          "path": "recipes/libheif/build.sh",
+          "remote_path": "packages/libheif/build.sh",
+          "sha256": "0eee7e0ce61c18349d222bfdb245538acc2e2aed3346e6756d6c8de64421b9a3",
+          "size": 1451
+        },
+        {
+          "path": "recipes/libheif/libheif-progs.subpackage.sh",
+          "remote_path": "packages/libheif/libheif-progs.subpackage.sh",
+          "sha256": "8ab838e5e3eca7628201f1fe85c0ee6846af70acc9d699505ee2a69eae7132d1",
+          "size": 248
+        }
+      ],
+      "package": "libheif"
+    },
+    {
+      "commit": "c0f1620ac386dffa0adf7d6682b70cae7c9e4ba8",
+      "files": [
+        {
+          "path": "recipes/libjxl/build.sh",
+          "remote_path": "packages/libjxl/build.sh",
+          "sha256": "2e00f6f08df9bfe948743b29de9d1f7f4472d27a1adc3b1be1b1cb6af5daec9b",
+          "size": 1416
+        },
+        {
+          "path": "recipes/libjxl/cmake_fixes.patch",
+          "remote_path": "packages/libjxl/cmake_fixes.patch",
+          "sha256": "130a8ce72a453b071bc5c1ef46940436139555e7041962bb5766b414985b55dd",
+          "size": 1879
+        },
+        {
+          "path": "recipes/libjxl/fix-pkgconfig-file.patch",
+          "remote_path": "packages/libjxl/fix-pkgconfig-file.patch",
+          "sha256": "6285b6f777d8b9e80bbb69e46eba94afc79387f1b766a2b65cdb0c71f5d947b2",
+          "size": 673
+        },
+        {
+          "path": "recipes/libjxl/libjxl-progs.subpackage.sh",
+          "remote_path": "packages/libjxl/libjxl-progs.subpackage.sh",
+          "sha256": "a3460aee706dad2a4f6ebeeb42b6ed3f33fc768c94bdd65215d0bfe8930ecec2",
+          "size": 227
+        },
+        {
+          "path": "recipes/libjxl/use-libandroid-glob-and-spawn.patch",
+          "remote_path": "packages/libjxl/use-libandroid-glob-and-spawn.patch",
+          "sha256": "b36a42c23f071d09a6910139fcc1ea561e12f83508b8fda6b9a023f4f9be6d68",
+          "size": 1464
+        }
+      ],
+      "package": "libjxl"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libmp3lame/build.sh",
+          "remote_path": "packages/libmp3lame/build.sh",
+          "sha256": "dd7910f4682b6958a4a0bb355e5a1f4ab8fdd3fc48aef801b77ed16a82601b1f",
+          "size": 1428
+        },
+        {
+          "path": "recipes/libmp3lame/frontend-parse.c.patch",
+          "remote_path": "packages/libmp3lame/frontend-parse.c.patch",
+          "sha256": "462814c04fe3c55bc6ceb2c9af14c9620ace9ad6f703aed141805e897f4075b4",
+          "size": 883
+        },
+        {
+          "path": "recipes/libmp3lame/lame.subpackage.sh",
+          "remote_path": "packages/libmp3lame/lame.subpackage.sh",
+          "sha256": "a77b64c214453a1d66b7cadb0c6137f500dc2c16d19a2e78b14665bb750244ac",
+          "size": 170
+        }
+      ],
+      "package": "libmp3lame"
+    },
+    {
+      "commit": "4f795f7ab7c7e0806d47a8891caa280cd8dfbe41",
+      "files": [
+        {
+          "path": "recipes/libopencore-amr/build.sh",
+          "remote_path": "packages/libopencore-amr/build.sh",
+          "sha256": "47bfa248f6b0bc3e4f01d1c40751e0a9cf93642ae78fe380db9d523544aa6b7b",
+          "size": 577
+        }
+      ],
+      "package": "libopencore-amr"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libopus/build.sh",
+          "remote_path": "packages/libopus/build.sh",
+          "sha256": "506864953b68ca89134497aac5b62e761e80ef8a15492bc57292b2ee288a74ab",
+          "size": 510
+        }
+      ],
+      "package": "libopus"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/librav1e/build.sh",
+          "remote_path": "packages/librav1e/build.sh",
+          "sha256": "9daeeb7e9a781f05980465ae282db28bd1ccf38fad9788fc67d5a197e35a7f0c",
+          "size": 1814
+        },
+        {
+          "path": "recipes/librav1e/rav1e.subpackage.sh",
+          "remote_path": "packages/librav1e/rav1e.subpackage.sh",
+          "sha256": "898d5227c64f439770b63d9740c4e6a1a4f253e5cfa16cdca8af48956b3b7e01",
+          "size": 145
+        }
+      ],
+      "package": "librav1e"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libtheora/build.sh",
+          "remote_path": "packages/libtheora/build.sh",
+          "sha256": "c6f283d9aacfd22e7de3b45cfe54e0c9b28753b6c9993f2ca87868da05894e77",
+          "size": 1256
+        }
+      ],
+      "package": "libtheora"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libvidstab/build.sh",
+          "remote_path": "packages/libvidstab/build.sh",
+          "sha256": "aab068b22e5733cabbd5c49985f2a8370e69030c2fa349398b0796a31e3d4c09",
+          "size": 620
+        },
+        {
+          "path": "recipes/libvidstab/transcode-CMakeLists.txt.patch",
+          "remote_path": "packages/libvidstab/transcode-CMakeLists.txt.patch",
+          "sha256": "ce75dc0f91846e53b1948338ba11ecda2b55b171b36edd6302125e43da5ce738",
+          "size": 245
+        }
+      ],
+      "package": "libvidstab"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libvo-amrwbenc/build.sh",
+          "remote_path": "packages/libvo-amrwbenc/build.sh",
+          "sha256": "51ee4b3118b3b4875e5e9de4624a8524ab5da153455722c21dafeb201a869ce5",
+          "size": 486
+        }
+      ],
+      "package": "libvo-amrwbenc"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libvorbis/build.sh",
+          "remote_path": "packages/libvorbis/build.sh",
+          "sha256": "a6f9aaea13e3758639c14554f7ffa632defbd617daddb6f4b1ac4f975ae168b2",
+          "size": 522
+        },
+        {
+          "path": "recipes/libvorbis/configure.patch",
+          "remote_path": "packages/libvorbis/configure.patch",
+          "sha256": "89d6808d9c14e190102b78b732ce5738a60164afd7b251ffba67bafcbdd2d32f",
+          "size": 754
+        },
+        {
+          "path": "recipes/libvorbis/lib-Makefile.in.patch32",
+          "remote_path": "packages/libvorbis/lib-Makefile.in.patch32",
+          "sha256": "5d123ee95f411b52868eaebd8f0551b8c4de751857ab7e9f959f44d52ca85c5d",
+          "size": 832
+        }
+      ],
+      "package": "libvorbis"
+    },
+    {
+      "commit": "487b8057a3f26b45b3ae96fafdaef1552d1632c2",
+      "files": [
+        {
+          "path": "recipes/libvpx/abi-test.c",
+          "remote_path": "packages/libvpx/abi-test.c",
+          "sha256": "b92dae57a864f6d1ed68dc0e838d2d40015439ea46cda8f13308a5a6ba19d8e6",
+          "size": 192
+        },
+        {
+          "path": "recipes/libvpx/build-make-configure.sh.patch",
+          "remote_path": "packages/libvpx/build-make-configure.sh.patch",
+          "sha256": "0af1b3826d44a4393b2a627e4ce5eea37e2ee10b9c54c22acee49826da800b3b",
+          "size": 495
+        },
+        {
+          "path": "recipes/libvpx/build.sh",
+          "remote_path": "packages/libvpx/build.sh",
+          "sha256": "469d3e629b7932c85d54a450167133d512b803dd9c7bac3dc4858f0c510b26e4",
+          "size": 3147
+        },
+        {
+          "path": "recipes/libvpx/configure.patch",
+          "remote_path": "packages/libvpx/configure.patch",
+          "sha256": "f84ac82e46a97aa68126e3e409244090d34110ba67719b5679c9a1058760e5d6",
+          "size": 528
+        }
+      ],
+      "package": "libvpx"
+    },
+    {
+      "commit": "b279d510b0ee2d35ba76c8928e736532edb340a9",
+      "files": [
+        {
+          "path": "recipes/libwebp/build.sh",
+          "remote_path": "packages/libwebp/build.sh",
+          "sha256": "861d2cf5d1c5b07e2d135e7842662cf8aa87a8ea5ae49b17c81d9eb5b087de79",
+          "size": 1364
+        },
+        {
+          "path": "recipes/libwebp/disable-check-cpufeatures.patch",
+          "remote_path": "packages/libwebp/disable-check-cpufeatures.patch",
+          "sha256": "383d293e5f0975ec8c8bfbfcf310ba27bd3e866ac89aefcd18a9f71b82a91781",
+          "size": 704
+        },
+        {
+          "path": "recipes/libwebp/libwebp-1.3.1-pkgconfig-files.patch",
+          "remote_path": "packages/libwebp/libwebp-1.3.1-pkgconfig-files.patch",
+          "sha256": "a8ad4282fc82c1649b2efd244e28a916f776dd96e2bd1a22138d8e7ae68638e2",
+          "size": 1035
+        }
+      ],
+      "package": "libwebp"
+    },
+    {
+      "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+      "files": [
+        {
+          "path": "recipes/libx264/build.sh",
+          "remote_path": "packages/libx264/build.sh",
+          "sha256": "4fec5ce9d4814468def798f5cf5bb3a70d5525971e40969e99953e3211d7404a",
+          "size": 1331
+        },
+        {
+          "path": "recipes/libx264/x264.subpackage.sh",
+          "remote_path": "packages/libx264/x264.subpackage.sh",
+          "sha256": "0d7bc1c09aa05cb3a0eafa7d31ec935e1ec824fbea933683ef26838887c8e841",
+          "size": 154
+        }
+      ],
+      "package": "libx264"
+    },
+    {
+      "commit": "3b91b01db58ae2c06a4e1512b0ab38666d41b40f",
+      "files": [
+        {
+          "path": "recipes/libx265/build.sh",
+          "remote_path": "packages/libx265/build.sh",
+          "sha256": "f3756d9bd27ae5157eed59eb6e11e674543ac06259e14dc134b2883f6376c362",
+          "size": 3775
+        },
+        {
+          "path": "recipes/libx265/source-CMakeLists.txt.patch",
+          "remote_path": "packages/libx265/source-CMakeLists.txt.patch",
+          "sha256": "1986f2a788e7f4787f48ee5a61996807846c0a3fd36da66edbd5fe84952b9bc7",
+          "size": 1629
+        },
+        {
+          "path": "recipes/libx265/source-common-primitives.cpp.patch",
+          "remote_path": "packages/libx265/source-common-primitives.cpp.patch",
+          "sha256": "0deaeed0d496f6e2e38fb691b3f1b75e6589513a5cf89fc3b9c82a7f80b3fc7f",
+          "size": 427
+        },
+        {
+          "path": "recipes/libx265/x265.subpackage.sh",
+          "remote_path": "packages/libx265/x265.subpackage.sh",
+          "sha256": "7b9ac2f867c14f78c213dc64e42fb8604544a2f720de9e3d8e49c2d5742b1d00",
+          "size": 98
+        }
+      ],
+      "package": "libx265"
+    },
+    {
+      "commit": "0a9997e8bc5955c2a3a441fb222836c26b6faa2f",
+      "files": [
+        {
+          "path": "recipes/rubberband/build.sh",
+          "remote_path": "packages/rubberband/build.sh",
+          "sha256": "2b0b8fd70fd1ee5dcc1a3adb4108ad3d86d2125833c022c03f61d29f2c4b98cd",
+          "size": 612
+        },
+        {
+          "path": "recipes/rubberband/rubberband-ladspa.subpackage.sh",
+          "remote_path": "packages/rubberband/rubberband-ladspa.subpackage.sh",
+          "sha256": "d0b0cfba47b3a2b8f2aaad7c1bde82a6eec1e36d26ea1d65089faed6853c8966",
+          "size": 239
+        },
+        {
+          "path": "recipes/rubberband/rubberband-lv2.subpackage.sh",
+          "remote_path": "packages/rubberband/rubberband-lv2.subpackage.sh",
+          "sha256": "a24a99d3c80aea064015e7c4976e8e75cced9d25515b5805fbaac34c232fd126",
+          "size": 212
+        },
+        {
+          "path": "recipes/rubberband/rubberband-vamp.subpackage.sh",
+          "remote_path": "packages/rubberband/rubberband-vamp.subpackage.sh",
+          "sha256": "e79f1de2d020f1d688aabd8822a3121d437bc367de49f4d0d8f4673557260dd7",
+          "size": 226
+        }
+      ],
+      "package": "rubberband"
+    },
+    {
+      "commit": "b076e622ba7c6039dfdf3a790b48a1bd7b258379",
+      "files": [
+        {
+          "path": "recipes/svt-av1/build.sh",
+          "remote_path": "packages/svt-av1/build.sh",
+          "sha256": "be6be4fdfb1df1d014c5ad22eba78d760487d0cdece4f743b1e4452abb648ba7",
+          "size": 1236
+        }
+      ],
+      "package": "svt-av1"
+    },
+    {
+      "commit": "0a9997e8bc5955c2a3a441fb222836c26b6faa2f",
+      "files": [
+        {
+          "path": "recipes/xvidcore/build.sh",
+          "remote_path": "packages/xvidcore/build.sh",
+          "sha256": "a21fbc54e6903f476842c2330e7f0873305868e22f26fb23d58ffc7ec85264a5",
+          "size": 1048
+        }
+      ],
+      "package": "xvidcore"
+    }
+  ],
+  "schema": 1
+}

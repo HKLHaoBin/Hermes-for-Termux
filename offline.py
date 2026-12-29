@@ -31,9 +31,19 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def windows_reparse(path):
+    try:
+        is_junction = getattr(path, 'is_junction', None)
+        return bool(is_junction is not None and is_junction()) \
+            or bool(getattr(path.lstat(), 'st_file_attributes', 0) & 0x400)
+    except OSError:
+        return True
+
+
 def inventory(root, links=False):
     """Never descend through a link. Include the root and empty directories."""
-    require(not root.is_symlink() and root.is_dir(), 'directory required: '+str(root))
+    require(not root.is_symlink() and not windows_reparse(root) and root.is_dir(),
+            'directory required: '+str(root))
     base = root.resolve()
     result = {}
 
@@ -42,6 +52,7 @@ def inventory(root, links=False):
         mode = info.st_mode
         key = path.relative_to(root).as_posix()
         if stat.S_ISDIR(mode):
+            require(not windows_reparse(path), 'reparse directory: '+key)
             content = 'dir'
             for child in sorted(path.iterdir()):
                 visit(child)
@@ -51,6 +62,7 @@ def inventory(root, links=False):
                     'link escape or forbidden: '+key)
             content = 'link:'+target
         else:
+            require(not windows_reparse(path), 'reparse file: '+key)
             require(stat.S_ISREG(mode) and info.st_nlink == 1, 'special or hard link: '+key)
             content = digest(path)
         result[key] = [stat.S_IMODE(mode), content]
@@ -116,12 +128,15 @@ def seal(root, metadata):
     return sha(manifest)
 
 
-def read_seal(root, fingerprint):
+def read_seal(root, fingerprint=None):
     manifest = root/'manifest.json'
-    require(not root.is_symlink() and not manifest.is_symlink() and manifest.is_file()
-            and manifest.stat().st_nlink == 1, 'no seal')
+    info = manifest.lstat() if manifest.exists() else None
+    require(not root.is_symlink() and not windows_reparse(root)
+            and info is not None and not manifest.is_symlink() and not windows_reparse(manifest)
+            and stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'no seal')
     raw = manifest.read_bytes()
-    require(sha(raw) == fingerprint, 'wrong seal')
+    if fingerprint is not None:
+        require(sha(raw) == fingerprint, 'wrong seal')
     return raw
 
 
@@ -177,7 +192,7 @@ def check_store(store, lock):
 SCRIPTS = ('offline.py', 'recipe.py', 'm1_pm.py', 'verify_inputs.py', 'verify.sh', 'native.sh', 'pins.json',
            'm1_inputs.py', 'materials.lock.json', 'python-diff.json', 'm1_node.py', 'node.lock.json',
            'node_probe.cjs', 'm1_python.py', 'python_probe.py', 'hermes-ft', 'probe.py', 'm1_audit.py',
-           'provenance.py',
+           'provenance.py', 'source-provenance.py',
            'license-sources/icu-78.3/LICENSE',
            'license-sources/component-notices/npm-agent-5.0.2.txt',
            'license-sources/component-notices/sigstore-verify-4.1.0.txt',
@@ -242,15 +257,61 @@ def call_json(script, *args):
     return value
 
 
+def reparse_point(path):
+    """Reject links and Windows reparse points before copying evidence."""
+    try:
+        if path.is_symlink():
+            return True
+        is_junction = getattr(path, 'is_junction', None)
+        if is_junction is not None and is_junction():
+            return True
+        return bool(getattr(path.lstat(), 'st_file_attributes', 0) & 0x400)
+    except OSError:
+        return True
+
+
+def copy_plain_tree(source, target):
+    """Copy a source-evidence tree without following links or reparse points."""
+    require(source.is_dir() and not reparse_point(source), 'plain source tree required')
+    target.mkdir()
+    entries = sorted(os.scandir(source), key=lambda entry: entry.name)
+    for entry in entries:
+        src, dst = Path(entry.path), target/entry.name
+        require(not reparse_point(src), 'source tree link or reparse point: '+entry.name)
+        if entry.is_dir(follow_symlinks=False):
+            copy_plain_tree(src, dst)
+        elif entry.is_file(follow_symlinks=False):
+            info = src.lstat()
+            require(info.st_nlink == 1, 'source tree hard link: '+entry.name)
+            fd = os.open(src, os.O_RDONLY | getattr(os, 'O_BINARY', 0))
+            try:
+                opened = os.fstat(fd)
+                require(stat.S_ISREG(opened.st_mode) and opened.st_nlink == 1
+                        and opened.st_dev == info.st_dev and opened.st_ino == info.st_ino,
+                        'source tree changed while opening: '+entry.name)
+                with os.fdopen(fd, 'rb') as source_stream:
+                    fd = None
+                    with dst.open('wb') as target_stream:
+                        shutil.copyfileobj(source_stream, target_stream, 1024 * 1024)
+                os.chmod(dst, stat.S_IMODE(info.st_mode))
+            finally:
+                if fd is not None:
+                    os.close(fd)
+        else:
+            raise ValueError('source tree special entry: '+entry.name)
+
+
 def collect(materials, node, inputs):
     """Build INPUTS from previously acquired blobs. Never fall back to a URL."""
-    fresh(inputs, materials, node, recipe.SOURCE, recipe.WORK/'psutil')
+    source = materials.parent/'source-provenance'
+    fresh(inputs, materials, node, source, recipe.SOURCE, recipe.WORK/'psutil')
     require(all(p.is_dir() and not p.is_symlink() for p in (materials, node)), 'source store required')
     # Reject incomplete stores before building or touching a destination. Never
     # copy a directory wholesale: earlier snapshots can contain unrelated files.
     rows = m1_inputs.inventory()
     require(all(m1_inputs.blob_path(materials, item).is_file() for item in rows), 'missing blob')
-    return acquire_inputs(inputs, (materials, node))
+    require(source.is_dir() and not source.is_symlink(), 'source provenance store required')
+    return acquire_inputs(inputs, (materials, node, source))
 
 
 def fetch(inputs):
@@ -273,7 +334,7 @@ def acquire_inputs(dest, stores):
             call('m1_inputs.py', 'fetch', inputs/'materials')
             call('m1_node.py', 'fetch', inputs/'node')
         else:
-            materials, node = stores
+            materials, node, source = stores
             (inputs/'materials').mkdir()
             (inputs/'node').mkdir()
             for item in m1_inputs.inventory():
@@ -285,6 +346,13 @@ def acquire_inputs(dest, stores):
             for name, item in items.items():
                 raw = m1_node.cached(node, name, item)
                 (inputs/'node'/item['sha256']).write_bytes(raw)
+            call('source-provenance.py', 'verify', source)
+            copy_plain_tree(source, inputs/'source-provenance')
+            call('source-provenance.py', 'verify', inputs/'source-provenance')
+        if stores is None:
+            # Source evidence is acquired only in the networked fetch path;
+            # collect() remains strictly offline and cannot silently download.
+            call('source-provenance.py', inputs/'source-provenance')
         call('m1_inputs.py', 'verify', inputs/'materials')
         check_store(inputs/'materials', HERE/'materials.lock.json')
         check_store(inputs/'node', HERE/'node.lock.json')
@@ -307,7 +375,9 @@ def acquire_inputs(dest, stores):
 
 
 def check_inputs(inputs, meta):
-    fingerprint = digest(inputs/'manifest.json')
+    raw = read_seal(inputs)
+    fingerprint = sha(raw)
+    call('source-provenance.py', 'verify', inputs/'source-provenance')
     check_seal(inputs, fingerprint, meta)
     check_store(inputs/'materials', HERE/'materials.lock.json')
     check_store(inputs/'node', HERE/'node.lock.json')
@@ -330,7 +400,7 @@ def sources(inputs, app, psutil=None):
 
 
 def layout(inputs):
-    require({p.name for p in inputs.iterdir()} == {'manifest.json', 'git.json', 'materials', 'node', 'build'},
+    require({p.name for p in inputs.iterdir()} == {'manifest.json', 'git.json', 'materials', 'node', 'build', 'source-provenance'},
             'unexpected input layout')
 
 

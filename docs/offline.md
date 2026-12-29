@@ -2,10 +2,10 @@
 
 在同一个固定 Git HEAD 的 Linux 配方根运行，使用 Python 3.12+、Git、GPG/gpgv、dpkg-deb、patchelf 和 packaging。需要已合入 inputs、node、python、audit 模块及其锁、策略与探针。目录参数可含空格，输出目录须不存在、父目录可写。不要把供体安装到系统。
 
-两种输入途径均要事先在 `.work/upstream` 和 `.work/psutil` 放置独立干净的固定 Git 检出。上游还须含原始 `refs/tags/v1.0.8` 对象，核对标签对象、剥离提交、树和上游锁文件；本地重新打同名标签无效。示例中的大写名称为路径占位符。`INPUTS` 必须是新目录，仅在校验、归档和封存后出现。
+两种输入途径均要事先在 `.work/upstream` 和 `.work/psutil` 放置独立干净的固定 Git 检出。上游还须含原始 `refs/tags/v1.0.8` 对象，核对标签对象、剥离提交、树和上游锁文件；本地重新打同名标签无效。示例中的大写名称为路径占位符。`INPUTS` 必须是新目录，仅在校验、归档和封存后出现。离线复用还须保留由联网 `fetch` 生成的 `SOURCE_PROVENANCE_STORE`：它位于 `MATERIAL_STORE` 的同级 `source-provenance/`，包含校验后的 `manifest.json`、`archives/` 和 `recipes/`，不得改名、删项或用符号链接替代。
 
 - 联网：执行下面的 `fetch`，只从锁定 URL 获取，校验后直接复用已取得的 Linux ARM64 构建工具，不会再向首选地址重复下载。
-- 本地归档：将下面的 `fetch` 换为 `python3 -B offline.py collect MATERIAL_STORE NODE_STORE INPUTS`。两个源目录分别存放 `m1_inputs.py fetch` 和 `m1_node.py fetch` 的原件。只复制当前锁列出的摘要对象；缺件、内容不符或验签失败都会终止，不回退联网。源与输出分离，需要独占目录。该步骤不是冻结 KIT 或原生编译，不能用 M0 成品或已安装目录替代这两个库。
+- 本地归档：将下面的 `fetch` 换为 `python3 -B offline.py collect MATERIAL_STORE NODE_STORE INPUTS`。两个显式源目录分别存放 `m1_inputs.py fetch` 和 `m1_node.py fetch` 的原件；第三个 `MATERIAL_STORE/../source-provenance/` 目录存放上述 source evidence。只复制当前锁列出的摘要对象和 source evidence；缺件、内容不符或验签失败都会终止，不回退联网。源与输出分离，需要独占目录。该步骤不是冻结 KIT 或原生编译，不能用 M0 成品或已安装目录替代这些库。
 
     python3 -B offline.py fetch INPUTS
     python3 -B offline.py prepare INPUTS WORK
