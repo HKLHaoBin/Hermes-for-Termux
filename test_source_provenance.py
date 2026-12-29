@@ -66,6 +66,11 @@ class SourceProvenanceTests(unittest.TestCase):
             request, None, 302, 'found', {},
             'https://codeload.github.com/libjxl/libjxl/tar.gz/v0.12.0')
         self.assertIn('codeload.github.com', allowed.full_url)
+        xiph = MODULE['Request']('https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz')
+        allowed = handler.redirect_request(
+            xiph, None, 302, 'found', {},
+            'https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz')
+        self.assertIn('ftp.osuosl.org', allowed.full_url)
         with self.assertRaises(ValueError):
             handler.redirect_request(request, None, 302, 'found', {},
                                      'https://evil.example/archive.tar.gz')

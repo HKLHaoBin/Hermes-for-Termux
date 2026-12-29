@@ -51,6 +51,10 @@ class LockedHTTPSRedirectHandler(HTTPRedirectHandler):
         elif source.hostname == 'downloads.sourceforge.net' and target.hostname.endswith('.dl.sourceforge.net'):
             if len(source_parts) < 3 or target_parts[:3] != source_parts[:3]:
                 raise ValueError(f'unpinned SourceForge redirect: {request.full_url} -> {newurl}')
+        elif source.hostname == 'downloads.xiph.org' and target.hostname == 'ftp.osuosl.org':
+            if not source_parts or len(target_parts) < len(source_parts) \
+                    or target_parts[-len(source_parts):] != source_parts:
+                raise ValueError(f'unpinned Xiph redirect: {request.full_url} -> {newurl}')
         elif source.hostname == 'www.ffmpeg.org' and target.hostname == 'ffmpeg.org':
             if target.path != source.path:
                 raise ValueError(f'unpinned FFmpeg redirect: {request.full_url} -> {newurl}')
