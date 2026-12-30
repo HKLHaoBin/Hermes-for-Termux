@@ -58,8 +58,8 @@ jobs:
           inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
           docker pull --platform linux/arm64 "$image"
           printf 'aarch64\n' > .work/build/TERMUX_ARCH
-          sudo rm -rf .work/build/system-bin
-          mkdir -p .work/build/system-bin
+          sudo rm -rf .work/build/system-bin .work/build/built-packages
+          mkdir -p .work/build/system-bin .work/build/built-packages
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
             -v "$PWD/.work/build:/work" \
@@ -70,6 +70,7 @@ jobs:
             -v "$PWD/.work/build:/work" \
             -v "$PWD/.work/build/system-bin:/system/bin:ro" \
             -v "$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH" \
+            -v "$PWD/.work/build/built-packages:/data/data/.built-packages" \
             -v "$PWD/.work/inputs/source-provenance:/work/source-provenance:ro" \
             -v "$PWD/.work/inputs/materials:/work/materials:ro" \
             -v "$PWD/codec.sh:/recipe/codec.sh:ro" \
