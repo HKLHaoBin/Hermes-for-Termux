@@ -58,6 +58,7 @@ def codec_fixture(directory, inputs=INPUTS):
                       'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
                                    'kind': 'file', 'sha256': recipe.sha(bundle), 'size': len(bundle)}]}
                      for name in policy['packages']],
+        'source': {'dependency_overrides': codec_build.dependency_receipt_rows(policy)},
         'payload_members': [], 'bundle_sha256': recipe.sha(bundle),
     }
     (directory/'codec-build.json').write_bytes(offline.encode(receipt))
