@@ -417,7 +417,6 @@ def create_builder_host_tools(root: Path, prefix: str):
     tool_dir = root / 'codec-build-tools'
     tool_dir.mkdir(parents=True, exist_ok=True)
     real_uname = prefix.rstrip('/') + '/bin/uname'
-    real_tar = prefix.rstrip('/') + '/bin/tar'
     (tool_dir / 'uname').write_text(
         '#!/bin/sh\n'
         'if [ "${1-}" = "-o" ]; then\n'
@@ -426,7 +425,17 @@ def create_builder_host_tools(root: Path, prefix: str):
         f'    exec {shlex.quote(real_uname)} "$@"\n'
         'fi\n', encoding='utf-8')
     (tool_dir / 'uname').chmod(0o755)
-    (tool_dir / 'tar').write_text(
+    return tool_dir
+
+
+def install_builder_tar_override(prefix: str):
+    target = Path(prefix) / 'bin/tar'
+    real = Path(prefix) / 'bin/tar.hermes-real'
+    require(target.is_file() and not target.is_symlink(), 'Termux tar is not a regular file')
+    if not real.exists():
+        target.replace(real)
+    require(real.is_file() and not real.is_symlink(), 'Termux tar delegate missing')
+    target.write_text(
         '#!/bin/sh\n'
         'needs_safe=false\n'
         'for arg do\n'
@@ -435,11 +444,11 @@ def create_builder_host_tools(root: Path, prefix: str):
         '    fi\n'
         'done\n'
         'if [ "$needs_safe" = true ]; then\n'
-        f'    exec {shlex.quote(real_tar)} --no-same-owner --no-same-permissions "$@"\n'
+        f'    exec {shlex.quote(str(real))} --no-same-owner --no-same-permissions "$@"\n'
         'fi\n'
-        f'exec {shlex.quote(real_tar)} "$@"\n', encoding='utf-8')
-    (tool_dir / 'tar').chmod(0o755)
-    return tool_dir
+        f'exec {shlex.quote(str(real))} "$@"\n', encoding='utf-8')
+    target.chmod(0o755)
+    return target, real
 
 
 def build_packages(builder: Path, output: Path, packages: list[str], policy: dict):
@@ -453,6 +462,9 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     env.pop('PYTHONHOME', None)
     prefix = env.get('PREFIX', '/data/data/com.termux/files/usr')
     host_tools = create_builder_host_tools(builder.parent, prefix)
+    tar_path = Path(prefix) / 'bin/tar'
+    if tar_path.is_file():
+        install_builder_tar_override(prefix)
     env['PATH'] = str(host_tools) + os.pathsep + env.get('PATH', '')
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
@@ -497,8 +509,8 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
         }
         if 'toolchain' in receipt:
             expected_build_host.update({
-                'tar_override': 'codec-build-tools/tar',
-                'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar',
+                'tar_override': 'termux-prefix/bin/tar',
+                'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
             })
         require(build_host == expected_build_host, 'codec build host')
     packages = receipt.get('packages')
@@ -565,8 +577,8 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
         'build_host': {'uname_o': 'GNU/Linux',
                        'uname_override': 'codec-build-tools/uname',
                        'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
-                       'tar_override': 'codec-build-tools/tar',
-                       'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar'},
+                       'tar_override': 'termux-prefix/bin/tar',
+                       'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real'},
         'toolchain': {'ndk': policy['ndk']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],

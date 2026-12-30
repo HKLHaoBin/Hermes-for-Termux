@@ -30,8 +30,8 @@ class CodecBuildTests(unittest.TestCase):
             'build_host': {'uname_o': 'GNU/Linux',
                            'uname_override': 'codec-build-tools/uname',
                            'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
-                           'tar_override': 'codec-build-tools/tar',
-                           'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar'},
+                           'tar_override': 'termux-prefix/bin/tar',
+                           'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real'},
             'toolchain': {'ndk': policy['ndk']},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1,
@@ -474,14 +474,19 @@ class CodecBuildTests(unittest.TestCase):
     def test_build_packages_wraps_dependency_tar_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            with mock.patch.object(MODULE['subprocess'], 'run') as run:
-                MODULE['build_packages'](
-                    root / 'builder', root / 'output', [],
-                    {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
-            tar = Path(run.call_args.kwargs['env']['PATH'].split(os.pathsep, 1)[0]) / 'tar'
+            prefix = root / 'prefix'
+            (prefix / 'bin').mkdir(parents=True)
+            (prefix / 'bin/tar').write_text('#!/bin/sh\n', encoding='utf-8')
+            with mock.patch.dict(os.environ, {'PREFIX': str(prefix)}, clear=False):
+                with mock.patch.object(MODULE['subprocess'], 'run') as run:
+                    MODULE['build_packages'](
+                        root / 'builder', root / 'output', [],
+                        {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
+            tar = prefix / 'bin/tar'
             script = tar.read_text(encoding='utf-8')
             self.assertIn('--transform=s#^.$#data', script)
             self.assertIn('--no-same-owner --no-same-permissions', script)
+            self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
 
     def test_build_packages_forces_requested_packages_only(self):
         with tempfile.TemporaryDirectory() as directory:
