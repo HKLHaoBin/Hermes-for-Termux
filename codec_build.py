@@ -507,7 +507,7 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                    'dependency_overrides': staged['dependency_overrides']},
         'environment': read_json(environment),
         'packages': package_rows, 'payload_members': [], 'bundle_sha256': digest_file(bundle),
-        'command': ['build-package.sh', '-I', '-j' + str(policy['jobs']),
+        'command': ['build-package.sh', '-I', '-F', '-j' + str(policy['jobs']),
                     '--format', policy['format'], '--library', policy['library'], *policy['packages']],
     })
     receipt_path.parent.mkdir(parents=True, exist_ok=True)

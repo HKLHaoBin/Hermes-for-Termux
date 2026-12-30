@@ -402,6 +402,11 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual(child_env['LD_LIBRARY_PATH'],
                              '/data/data/com.termux/files/usr/lib:/work/runtime/runtime-libs/lib')
 
+    def test_codec_receipt_records_force_rebuild_flag(self):
+        source = Path(__file__).with_name('codec_build.py').read_text(encoding='utf-8')
+        receipt_command = source.split("'command':", 1)[1].split('}),', 1)[0]
+        self.assertIn("'-F'", receipt_command)
+
     def test_build_packages_forces_all_dependency_rebuilds(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
