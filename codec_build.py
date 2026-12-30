@@ -16,6 +16,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import runpy
+import shlex
 import shutil
 import stat
 import subprocess
@@ -400,6 +401,21 @@ def locked_material_members(materials: Path, package: str):
     return deb_members(blob), rows[0]
 
 
+def create_builder_host_tools(root: Path, prefix: str):
+    tool_dir = root / 'codec-build-tools'
+    tool_dir.mkdir(parents=True, exist_ok=True)
+    real_uname = prefix.rstrip('/') + '/bin/uname'
+    (tool_dir / 'uname').write_text(
+        '#!/bin/sh\\n'
+        'if [ "${1-}" = "-o" ]; then\\n'
+        '    printf "%s\\n" GNU/Linux\\n'
+        'else\\n'
+        f'    exec {shlex.quote(real_uname)} "$@"\\n'
+        'fi\\n', encoding='utf-8')
+    (tool_dir / 'uname').chmod(0o755)
+    return tool_dir
+
+
 def build_packages(builder: Path, output: Path, packages: list[str], policy: dict):
     output.mkdir(parents=True, exist_ok=True)
     # The sealed builder mounts an empty /bin tmpfs and provides bash through
@@ -410,6 +426,8 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     env = os.environ.copy()
     env.pop('PYTHONHOME', None)
     prefix = env.get('PREFIX', '/data/data/com.termux/files/usr')
+    host_tools = create_builder_host_tools(builder.parent, prefix)
+    env['PATH'] = str(host_tools) + os.pathsep + env.get('PATH', '')
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
     env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
@@ -444,6 +462,11 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
             and builder.get('tree') == builder_tree
             and builder.get('arch') == 'aarch64' and builder.get('library') == 'bionic'
             and builder.get('format') == 'debian', 'codec builder identity')
+    require(receipt.get('build_host') == {
+        'uname_o': 'GNU/Linux',
+        'uname_override': 'codec-build-tools/uname',
+        'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
+    }, 'codec build host')
     packages = receipt.get('packages')
     policy = load_builder_policy()
     require(isinstance(packages, list) and {row.get('name') for row in packages} == set(policy['packages'])
@@ -502,6 +525,9 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
         'builder': {'repository': policy['repository'], 'commit': policy['commit'],
                     'tree': policy['tree'], 'arch': policy['arch'], 'library': policy['library'],
                     'format': policy['format']},
+        'build_host': {'uname_o': 'GNU/Linux',
+                       'uname_override': 'codec-build-tools/uname',
+                       'delegates_to': '/data/data/com.termux/files/usr/bin/uname'},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],
                    'dependency_overrides': staged['dependency_overrides']},

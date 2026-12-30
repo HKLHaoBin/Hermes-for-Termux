@@ -26,6 +26,9 @@ class CodecBuildTests(unittest.TestCase):
             'candidate': {'head': 'a' * 40, 'inputs': 'b' * 64},
             'builder': {'commit': 'c' * 40, 'tree': 'd' * 40, 'arch': 'aarch64',
                         'library': 'bionic', 'format': 'debian'},
+            'build_host': {'uname_o': 'GNU/Linux',
+                           'uname_override': 'codec-build-tools/uname',
+                           'delegates_to': '/data/data/com.termux/files/usr/bin/uname'},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1,
                           'architecture': 'aarch64',
@@ -276,6 +279,9 @@ class CodecBuildTests(unittest.TestCase):
             'candidate': {'head': 'a' * 40, 'inputs': 'b' * 64},
             'builder': {'commit': 'c' * 40, 'tree': 'd' * 40, 'arch': 'aarch64',
                         'library': 'bionic', 'format': 'debian'},
+            'build_host': {'uname_o': 'GNU/Linux',
+                           'uname_override': 'codec-build-tools/uname',
+                           'delegates_to': '/data/data/com.termux/files/usr/bin/uname'},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1, 'architecture': 'aarch64',
                           'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
@@ -408,6 +414,21 @@ class CodecBuildTests(unittest.TestCase):
         receipt_command = source.split("'command':", 1)[1].split('}),', 1)[0]
         self.assertIn("'-f'", receipt_command)
         self.assertNotIn("'-F'", receipt_command)
+
+    def test_build_packages_masks_android_kernel_for_host_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with mock.patch.object(MODULE['subprocess'], 'run') as run:
+                MODULE['build_packages'](
+                    root / 'builder', root / 'output', [],
+                    {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
+            env = run.call_args.kwargs['env']
+            tool_dir = Path(env['PATH'].split(os.pathsep, 1)[0])
+            uname = tool_dir / 'uname'
+            self.assertTrue(uname.is_file())
+            script = uname.read_text(encoding='utf-8')
+            self.assertIn('GNU/Linux', script)
+            self.assertIn('/data/data/com.termux/files/usr/bin/uname', script)
 
     def test_build_packages_forces_requested_packages_only(self):
         with tempfile.TemporaryDirectory() as directory:
