@@ -28,7 +28,6 @@ export PYTHONHOME="$PYROOT"
 export LDFLAGS="-L$PYROOT/lib -L/work/runtime/runtime-libs/lib" CFLAGS="-I$PYROOT/include/python3.14 -I$PREFIX/include"
 export RUSTFLAGS="-L$PYROOT/lib" CC=clang CXX=clang++
 export LD_LIBRARY_PATH="$PYROOT/lib:$PREFIX/lib:/work/runtime/runtime-libs/lib"
-export PYTHONPATH=/work/buildtools
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
 "$PY" -I -B -c 'import sys,os; sys.exit(not (sys.platform=="android" and os.uname().machine=="aarch64" and sys.version_info[:3]==(3,14,6)))'

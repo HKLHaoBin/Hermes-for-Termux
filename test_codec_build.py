@@ -367,6 +367,7 @@ class CodecBuildTests(unittest.TestCase):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         self.assertIn('export PYTHONHOME="$PYROOT"', script)
         self.assertIn('export PATH="$PYROOT/bin:$PATH"', script)
+        self.assertNotIn('export PYTHONPATH=/work/buildtools', script)
         self.assertIn('export PYTHONNOUSERSITE=1', script)
 
     def test_codec_environment_enables_termux_exec_for_on_device_builder(self):
