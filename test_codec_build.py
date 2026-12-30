@@ -32,6 +32,7 @@ class CodecBuildTests(unittest.TestCase):
                           'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
                                        'kind': 'file', 'sha256': 'f' * 64, 'size': 1}]}
                          for name in policy['packages']],
+            'source': {'dependency_overrides': MODULE['dependency_receipt_rows'](policy)},
             'payload_members': [{'package': policy['packages'][0],
                                  'target': 'runtime-libs/lib/' + policy['packages'][0],
                                  'kind': 'file', 'sha256': 'f' * 64, 'size': 1}],
@@ -77,6 +78,8 @@ class CodecBuildTests(unittest.TestCase):
                                         builder_commit='3' * 40, builder_tree='4' * 40,
                                         verify_source=False, verify_builder=False)
 
+    @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
+                         'requires POSIX no-follow directory opens')
     def test_stage_sources_overlays_differing_builder_recipe(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -162,7 +165,117 @@ class CodecBuildTests(unittest.TestCase):
             self.assertIn('-I', command)
             self.assertNotIn('-F', command)
 
-    def test_overlay_replaces_only_existing_payload_members_and_binds_mapping(self):
+    @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
+                         'requires POSIX no-follow directory opens')
+    def test_dependency_override_stages_recipe_and_verified_source_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            builder = root / 'builder'
+            (builder / 'packages' / 'doxygen').mkdir(parents=True)
+            recipe_root = root / 'recipe'
+            (recipe_root / 'overrides').mkdir(parents=True)
+            cache = root / 'cache'
+            base = b'upstream recipe\n'
+            overlay = b'official release recipe\n'
+            archive = b'official doxygen source\n'
+            (builder / 'packages' / 'doxygen' / 'build.sh').write_bytes(base)
+            (recipe_root / 'overrides' / 'doxygen.build.sh').write_bytes(overlay)
+            policy = {'dependency_overrides': [{
+                'package': 'doxygen',
+                'target': 'packages/doxygen/build.sh',
+                'overlay': 'overrides/doxygen.build.sh',
+                'base_sha256': digest(base),
+                'overlay_sha256': digest(overlay),
+                'source_url': 'https://example.invalid/doxygen.src.tar.gz',
+                'source_sha256': digest(archive),
+                'source_size': len(archive),
+                'cache_name': 'doxygen.src.tar.gz',
+            }]}
+            rows = MODULE['stage_dependency_overrides'](
+                builder, cache, policy, overlay_root=recipe_root,
+                fetch=lambda url, size: archive)
+            self.assertEqual((builder / 'packages/doxygen/build.sh').read_bytes(), overlay)
+            self.assertEqual((cache / 'doxygen.src.tar.gz').read_bytes(), archive)
+            self.assertEqual(rows, policy['dependency_overrides'])
+
+    def test_dependency_override_rejects_changed_upstream_recipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            builder = root / 'builder'
+            (builder / 'packages' / 'doxygen').mkdir(parents=True)
+            recipe_root = root / 'recipe'
+            (recipe_root / 'overrides').mkdir(parents=True)
+            (builder / 'packages/doxygen/build.sh').write_bytes(b'changed upstream\n')
+            (recipe_root / 'overrides/doxygen.build.sh').write_bytes(b'overlay\n')
+            policy = {'dependency_overrides': [{
+                'package': 'doxygen', 'target': 'packages/doxygen/build.sh',
+                'overlay': 'overrides/doxygen.build.sh',
+                'base_sha256': digest(b'expected upstream\n'),
+                'overlay_sha256': digest(b'overlay\n'),
+                'source_url': 'https://example.invalid/doxygen.src.tar.gz',
+                'source_sha256': digest(b'source'), 'source_size': 6,
+                'cache_name': 'doxygen.src.tar.gz',
+            }]}
+            with self.assertRaises(ValueError):
+                MODULE['stage_dependency_overrides'](
+                    builder, root / 'cache', policy, overlay_root=recipe_root,
+                    fetch=lambda url, size: b'source')
+
+    def test_receipt_identity_rejects_missing_dependency_provenance(self):
+        policy = MODULE['load_builder_policy']()
+        receipt = {
+            'schema': 1,
+            'candidate': {'head': 'a' * 40, 'inputs': 'b' * 64},
+            'builder': {'commit': 'c' * 40, 'tree': 'd' * 40, 'arch': 'aarch64',
+                        'library': 'bionic', 'format': 'debian'},
+            'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
+                          'sha256': 'e' * 64, 'size': 1, 'architecture': 'aarch64',
+                          'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
+                                       'kind': 'file', 'sha256': 'f' * 64, 'size': 1}]}
+                         for name in policy['packages']],
+            'payload_members': [],
+        }
+        with self.assertRaises(ValueError):
+            MODULE['check_receipt_identity'](receipt, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
+
+    @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
+                         'requires POSIX no-follow directory opens')
+    def test_write_plain_closes_destination_fd_when_validation_raises(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / 'target'
+            target.write_bytes(b'old')
+            parent_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+            real_open = MODULE['os'].open
+            real_close = MODULE['os'].close
+            opened = []
+
+            def tracked_open(*args, **kwargs):
+                fd = real_open(*args, **kwargs)
+                if args and args[0] == 'target':
+                    opened.append(fd)
+                return fd
+
+            with mock.patch.object(MODULE['os'], 'open', side_effect=tracked_open), \
+                    mock.patch.object(MODULE['os'], 'fstat', side_effect=OSError('probe')) as fstat, \
+                    mock.patch.object(MODULE['os'], 'close', wraps=real_close) as close:
+                with self.assertRaises(OSError):
+                    MODULE['_write_plain_at'](parent_fd, 'target', b'new', 0o644, True)
+            real_close(parent_fd)
+            closed = {call.args[0] for call in close.call_args_list}
+            self.assertTrue(opened)
+            self.assertIn(opened[0], closed)
+
+    def test_windows_fallback_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source'
+            target = root / 'target'
+            source.write_bytes(b'source')
+            with self.assertRaises(ValueError):
+                MODULE['_copy_plain_fallback'](source, target, b'source', 0o644, False)
+            self.assertFalse(target.exists())
+
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             extracted = root / 'extracted'

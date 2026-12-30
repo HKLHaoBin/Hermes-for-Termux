@@ -89,19 +89,25 @@ def _write_plain_at(parent_fd, name: str, data: bytes, mode: int, replace_existi
     read_flags = os.O_RDONLY | nofollow
     write_flags = os.O_RDWR | nofollow
     while True:
+        fd = None
         try:
-            if replace_existing:
-                fd = os.open(name, write_flags, dir_fd=parent_fd)
-                info = os.fstat(fd)
-                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
-                        'destination is not plain')
-                os.ftruncate(fd, 0)
-                created = False
+            try:
+                fd = os.open(name, write_flags if replace_existing else read_flags,
+                             dir_fd=parent_fd)
+            except FileNotFoundError:
+                try:
+                    fd = os.open(name, write_flags | os.O_CREAT | os.O_EXCL, mode,
+                                 dir_fd=parent_fd)
+                except FileExistsError:
+                    continue
+                created = True
             else:
-                fd = os.open(name, read_flags, dir_fd=parent_fd)
-                info = os.fstat(fd)
-                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
-                        'destination is not plain')
+                created = False
+
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+                    'destination is not plain')
+            if not replace_existing and not created:
                 os.lseek(fd, 0, os.SEEK_SET)
                 existing = bytearray()
                 while True:
@@ -111,19 +117,8 @@ def _write_plain_at(parent_fd, name: str, data: bytes, mode: int, replace_existi
                     existing.extend(chunk)
                 require(bytes(existing) == data, 'destination differs')
                 os.fchmod(fd, mode)
-                os.close(fd)
                 return
-        except FileNotFoundError:
-            try:
-                fd = os.open(name, write_flags | os.O_CREAT | os.O_EXCL, mode,
-                             dir_fd=parent_fd)
-            except FileExistsError:
-                continue
-            created = True
-        try:
-            info = os.fstat(fd)
-            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
-                    'destination is not plain')
+
             if not created:
                 os.ftruncate(fd, 0)
             view = memoryview(data)
@@ -138,35 +133,16 @@ def _write_plain_at(parent_fd, name: str, data: bytes, mode: int, replace_existi
                     break
                 readback.extend(chunk)
             require(bytes(readback) == data, 'copy readback mismatch')
-            os.close(fd)
             return
-        except BaseException:
-            os.close(fd)
-            raise
+        finally:
+            if fd is not None:
+                os.close(fd)
 
 
 def _copy_plain_fallback(source: Path, target: Path, data: bytes, mode: int,
                          replace_existing: bool):
-    """Best-effort equivalent for hosts without POSIX openat/O_NOFOLLOW."""
-    current = Path(target.anchor) if target.is_absolute() else Path('.')
-    for part in target.parent.parts[1:] if target.parent.is_absolute() else target.parent.parts:
-        current /= part
-        if current.exists() or current.is_symlink():
-            info = current.lstat()
-            require(stat.S_ISDIR(info.st_mode) and not current.is_symlink(),
-                    'destination parent is not plain')
-        else:
-            current.mkdir()
-    if target.exists() or target.is_symlink():
-        info = target.lstat()
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
-                and not target.is_symlink(), 'destination is not plain')
-        if not replace_existing:
-            require(target.read_bytes() == data, 'destination differs')
-    with target.open('wb') as stream:
-        stream.write(data)
-    target.chmod(mode)
-    require(target.read_bytes() == data, 'copy readback mismatch')
+    """Refuse path-based fallback because it cannot provide no-follow safety."""
+    raise ValueError('safe no-follow staging unavailable on this platform')
 
 
 def copy_plain(source: Path, target: Path, executable=False, replace_existing=False):
@@ -185,6 +161,55 @@ def copy_plain(source: Path, target: Path, executable=False, replace_existing=Fa
         _copy_plain_fallback(source, target, data, mode, replace_existing)
 
 
+def _validated_dependency_overrides(policy, *, overlay_root=HERE):
+    rows = policy.get('dependency_overrides', [])
+    require(isinstance(rows, list), 'invalid dependency overrides')
+    require(all(isinstance(row, dict) for row in rows), 'invalid dependency override row')
+    require(len({row.get('package') for row in rows}) == len(rows),
+            'duplicate dependency override package')
+    validated = []
+    for row in rows:
+        package = row.get('package')
+        require(isinstance(package, str) and re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', package),
+                'invalid dependency override package')
+        target = safe_relative(row.get('target'))
+        require(target.parts[:2] == ('packages', package) and target.name == 'build.sh',
+                'invalid dependency override target')
+        overlay = safe_relative(row.get('overlay'))
+        overlay_path = overlay_root / Path(*overlay.parts)
+        info = overlay_path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not overlay_path.is_symlink(),
+                'dependency override is not plain')
+        require(row.get('overlay_sha256') == digest_file(overlay_path),
+                'dependency override hash mismatch')
+        for key in ('base_sha256', 'overlay_sha256', 'source_sha256'):
+            require(isinstance(row.get(key), str) and re.fullmatch(r'[0-9a-f]{64}', row[key]),
+                    'invalid dependency override ' + key)
+        source_url = row.get('source_url')
+        parsed = urlparse(source_url) if isinstance(source_url, str) else None
+        require(parsed is not None and parsed.scheme == 'https' and parsed.netloc
+                and not parsed.query and not parsed.fragment
+                and PurePosixPath(parsed.path).name == row.get('cache_name'),
+                'invalid dependency override source URL')
+        require(type(row.get('source_size')) is int and row['source_size'] > 0,
+                'invalid dependency override source size')
+        cache_name = row.get('cache_name')
+        require(isinstance(cache_name, str) and cache_name not in ('', '.', '..')
+                and '/' not in cache_name and '\\' not in cache_name and ':' not in cache_name,
+                'invalid dependency override cache name')
+        validated.append({
+            'package': package, 'target': target.as_posix(), 'overlay': overlay.as_posix(),
+            'base_sha256': row['base_sha256'], 'overlay_sha256': row['overlay_sha256'],
+            'source_url': source_url, 'source_sha256': row['source_sha256'],
+            'source_size': row['source_size'], 'cache_name': cache_name,
+        })
+    return validated
+
+
+def dependency_receipt_rows(policy):
+    return _validated_dependency_overrides(policy)
+
+
 def load_builder_policy():
     policy = read_json(HERE / 'policy' / 'termux-codec-build.json')
     require(type(policy) is dict and policy.get('schema') == 1, 'invalid codec builder policy')
@@ -201,7 +226,41 @@ def load_builder_policy():
             and all(isinstance(name, str) and re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', name)
                     for name in packages), 'invalid builder package set')
     require(type(policy.get('jobs')) is int and policy['jobs'] > 0, 'invalid builder jobs')
+    policy['dependency_overrides'] = _validated_dependency_overrides(policy)
     return policy
+
+
+def stage_dependency_overrides(builder: Path, cache: Path, policy: dict, *,
+                               overlay_root: Path = HERE, fetch=None):
+    rows = _validated_dependency_overrides(policy, overlay_root=overlay_root)
+    if fetch is None:
+        fetch = source_verifier()['fetch']
+    cache.mkdir(parents=True, exist_ok=True)
+    staged = []
+    for row in rows:
+        target = builder / Path(*safe_relative(row['target']).parts)
+        info = target.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not target.is_symlink(),
+                'dependency override target is not plain')
+        require(digest_file(target) == row['base_sha256'],
+                'dependency override upstream recipe mismatch')
+        overlay = overlay_root / Path(*safe_relative(row['overlay']).parts)
+        overlay_info = overlay.lstat()
+        require(stat.S_ISREG(overlay_info.st_mode) and overlay_info.st_nlink == 1
+                and not overlay.is_symlink() and digest_file(overlay) == row['overlay_sha256'],
+                'dependency override overlay mismatch')
+        data = fetch(row['source_url'], row['source_size'])
+        require(isinstance(data, bytes) and len(data) == row['source_size']
+                and digest_bytes(data) == row['source_sha256'],
+                'dependency override source mismatch')
+        copy_plain(overlay, target, executable=True, replace_existing=True)
+        parent_fd = _open_plain_parent_posix(cache)
+        try:
+            _write_plain_at(parent_fd, row['cache_name'], data, 0o644, False)
+        finally:
+            os.close(parent_fd)
+        staged.append(dict(row))
+    return staged
 
 
 def source_verifier():
@@ -381,6 +440,9 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
                 and type(row.get('size')) is int and row['size'] > 0
                 and isinstance(row.get('members'), list) and row['members'],
                 'codec package metadata')
+    require(isinstance(receipt.get('source'), dict)
+            and receipt['source'].get('dependency_overrides') == dependency_receipt_rows(policy),
+            'codec dependency provenance')
     require(isinstance(receipt.get('payload_members'), list), 'codec payload mapping')
 
 
@@ -391,6 +453,7 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
             'candidate identity')
     staged = stage_sources(source_root, builder, cache, set(policy['packages']),
                            builder_commit=policy['commit'], builder_tree=policy['tree'])
+    staged['dependency_overrides'] = stage_dependency_overrides(builder, cache, policy)
     generated = build_packages(builder, output, policy['packages'], policy)
     package_rows = []
     for package in policy['packages']:
@@ -422,10 +485,11 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                     'tree': policy['tree'], 'arch': policy['arch'], 'library': policy['library'],
                     'format': policy['format']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
-                   'archives': staged['archives'], 'recipes': staged['recipes']},
+                   'archives': staged['archives'], 'recipes': staged['recipes'],
+                   'dependency_overrides': staged['dependency_overrides']},
         'environment': read_json(environment),
         'packages': package_rows, 'payload_members': [], 'bundle_sha256': digest_file(bundle),
-        'command': ['build-package.sh', '-F', '-j' + str(policy['jobs']), '-a', policy['arch'],
+        'command': ['build-package.sh', '-I', '-j' + str(policy['jobs']),
                     '--format', policy['format'], '--library', policy['library'], *policy['packages']],
     })
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
