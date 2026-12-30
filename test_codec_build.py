@@ -44,6 +44,20 @@ class CodecBuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE['check_receipt_identity'](receipt, 'a' * 40, 'f' * 64, 'c' * 40, 'd' * 40)
 
+    def test_locked_policy_pins_ffmpeg_libjxl_patch_overlay(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'ffmpeg']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['target'],
+                         'packages/ffmpeg/libavcodec-libjxlenc.c.patch')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/ffmpeg-libavcodec-libjxlenc.c.patch')
+        self.assertEqual(rows[0]['base_sha256'],
+                         'b0ea14a51b7efdce60b0b9b89224a01f0753e407104f2bde30dca5165320024d')
+        self.assertEqual(rows[0]['overlay_sha256'],
+                         'd9c2e63005fc68330248c52bfde4125dfedbedb0cb6e66f9469570565134fb7d')
+
     def test_stage_sources_rejects_package_set_or_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
