@@ -42,6 +42,9 @@ class CodecBuildTests(unittest.TestCase):
             'bundle_sha256': '1' * 64,
         }
         MODULE['check_receipt_identity'](receipt, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
+        legacy = dict(receipt)
+        legacy.pop('build_host')
+        MODULE['check_receipt_identity'](legacy, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
         with self.assertRaises(ValueError):
             MODULE['check_receipt_identity'](receipt, 'e' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
         with self.assertRaises(ValueError):

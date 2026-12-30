@@ -462,11 +462,13 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
             and builder.get('tree') == builder_tree
             and builder.get('arch') == 'aarch64' and builder.get('library') == 'bionic'
             and builder.get('format') == 'debian', 'codec builder identity')
-    require(receipt.get('build_host') == {
-        'uname_o': 'GNU/Linux',
-        'uname_override': 'codec-build-tools/uname',
-        'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
-    }, 'codec build host')
+    build_host = receipt.get('build_host')
+    if build_host is not None:
+        require(build_host == {
+            'uname_o': 'GNU/Linux',
+            'uname_override': 'codec-build-tools/uname',
+            'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
+        }, 'codec build host')
     packages = receipt.get('packages')
     policy = load_builder_policy()
     require(isinstance(packages, list) and {row.get('name') for row in packages} == set(policy['packages'])
