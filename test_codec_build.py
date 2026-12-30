@@ -484,7 +484,6 @@ class CodecBuildTests(unittest.TestCase):
                         {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
             tar = prefix / 'bin/tar'
             script = tar.read_text(encoding='utf-8')
-            self.assertIn('--transform=s#^.$#data', script)
             self.assertIn('--no-same-owner --no-same-permissions', script)
             self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
 
