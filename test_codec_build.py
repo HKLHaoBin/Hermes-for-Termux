@@ -29,7 +29,10 @@ class CodecBuildTests(unittest.TestCase):
                         'library': 'bionic', 'format': 'debian'},
             'build_host': {'uname_o': 'GNU/Linux',
                            'uname_override': 'codec-build-tools/uname',
-                           'delegates_to': '/data/data/com.termux/files/usr/bin/uname'},
+                           'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
+                           'tar_override': 'codec-build-tools/tar',
+                           'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar'},
+            'toolchain': {'ndk': policy['ndk']},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1,
                           'architecture': 'aarch64',
@@ -467,6 +470,18 @@ class CodecBuildTests(unittest.TestCase):
             if os.name == 'posix':
                 result = subprocess.run([str(uname), '-o'], capture_output=True, text=True, check=False)
                 self.assertEqual((result.returncode, result.stdout), (0, 'GNU/Linux\n'), result.stderr)
+
+    def test_build_packages_wraps_dependency_tar_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with mock.patch.object(MODULE['subprocess'], 'run') as run:
+                MODULE['build_packages'](
+                    root / 'builder', root / 'output', [],
+                    {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
+            tar = Path(run.call_args.kwargs['env']['PATH'].split(os.pathsep, 1)[0]) / 'tar'
+            script = tar.read_text(encoding='utf-8')
+            self.assertIn('--transform=s#^.$#data', script)
+            self.assertIn('--no-same-owner --no-same-permissions', script)
 
     def test_build_packages_forces_requested_packages_only(self):
         with tempfile.TemporaryDirectory() as directory:

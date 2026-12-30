@@ -417,14 +417,28 @@ def create_builder_host_tools(root: Path, prefix: str):
     tool_dir = root / 'codec-build-tools'
     tool_dir.mkdir(parents=True, exist_ok=True)
     real_uname = prefix.rstrip('/') + '/bin/uname'
+    real_tar = prefix.rstrip('/') + '/bin/tar'
     (tool_dir / 'uname').write_text(
         '#!/bin/sh\n'
         'if [ "${1-}" = "-o" ]; then\n'
-        '    printf "%s\n" GNU/Linux\n'
+        '    printf "%s\\n" GNU/Linux\n'
         'else\n'
         f'    exec {shlex.quote(real_uname)} "$@"\n'
         'fi\n', encoding='utf-8')
     (tool_dir / 'uname').chmod(0o755)
+    (tool_dir / 'tar').write_text(
+        '#!/bin/sh\n'
+        'needs_safe=false\n'
+        'for arg do\n'
+        '    if [ "$arg" = "--transform=s#^.$#data" ]; then\n'
+        '        needs_safe=true\n'
+        '    fi\n'
+        'done\n'
+        'if [ "$needs_safe" = true ]; then\n'
+        f'    exec {shlex.quote(real_tar)} --no-same-owner --no-same-permissions "$@"\n'
+        'fi\n'
+        f'exec {shlex.quote(real_tar)} "$@"\n', encoding='utf-8')
+    (tool_dir / 'tar').chmod(0o755)
     return tool_dir
 
 
@@ -476,11 +490,17 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
             and builder.get('format') == 'debian', 'codec builder identity')
     build_host = receipt.get('build_host')
     if 'build_host' in receipt:
-        require(build_host == {
+        expected_build_host = {
             'uname_o': 'GNU/Linux',
             'uname_override': 'codec-build-tools/uname',
             'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
-        }, 'codec build host')
+        }
+        if 'toolchain' in receipt:
+            expected_build_host.update({
+                'tar_override': 'codec-build-tools/tar',
+                'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar',
+            })
+        require(build_host == expected_build_host, 'codec build host')
     packages = receipt.get('packages')
     policy = load_builder_policy()
     toolchain = receipt.get('toolchain')
@@ -544,7 +564,9 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                     'format': policy['format']},
         'build_host': {'uname_o': 'GNU/Linux',
                        'uname_override': 'codec-build-tools/uname',
-                       'delegates_to': '/data/data/com.termux/files/usr/bin/uname'},
+                       'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
+                       'tar_override': 'codec-build-tools/tar',
+                       'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar'},
         'toolchain': {'ndk': policy['ndk']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],
