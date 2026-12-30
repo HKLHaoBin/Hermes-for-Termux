@@ -330,6 +330,11 @@ class CodecBuildTests(unittest.TestCase):
             self.assertRegex(install, rf'(?m)\b{tool}\b')
             self.assertRegex(inventory, rf'(?m)\b{tool}\b')
 
+    def test_codec_builder_pins_pythonhome_to_staged_runtime(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        self.assertIn('export PYTHONHOME="$PYROOT"', script)
+        self.assertIn('export PYTHONNOUSERSITE=1', script)
+
     def test_codec_environment_enables_termux_exec_for_on_device_builder(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]

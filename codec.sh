@@ -23,11 +23,13 @@ export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFI
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 PYROOT=/work/runtime/tools/python$PREFIX
 PY=$PYROOT/bin/python3.14
+export PYTHONHOME="$PYROOT"
 export LDFLAGS="-L$PYROOT/lib -L/work/runtime/runtime-libs/lib" CFLAGS="-I$PYROOT/include/python3.14 -I$PREFIX/include"
 export RUSTFLAGS="-L$PYROOT/lib" CC=clang CXX=clang++
 export LD_LIBRARY_PATH="$PYROOT/lib:$PREFIX/lib:/work/runtime/runtime-libs/lib"
 export PYTHONPATH=/work/buildtools
-export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONNOUSERSITE=1
 "$PY" -I -B -c 'import sys,os; sys.exit(not (sys.platform=="android" and os.uname().machine=="aarch64" and sys.version_info[:3]==(3,14,6)))'
 read -r BUILDER_REPO BUILDER_COMMIT BUILDER_TREE < <("$PY" -I -B -c \
     'import json; p=json.load(open("/recipe/policy/termux-codec-build.json")); print(p["repository"], p["commit"], p["tree"])')
