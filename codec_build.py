@@ -58,24 +58,131 @@ def safe_relative(value: str) -> PurePosixPath:
     return path
 
 
+def _open_plain_parent_posix(parent: Path):
+    """Open a destination parent without following any directory symlink."""
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    if parent.is_absolute():
+        fd = os.open(parent.anchor, directory_flags)
+        parts = parent.parts[1:]
+    else:
+        fd = os.open('.', directory_flags)
+        parts = parent.parts
+    try:
+        for part in parts:
+            require(part not in ('', '.', '..'), 'unsafe destination parent')
+            try:
+                child = os.open(part, directory_flags, dir_fd=fd)
+            except FileNotFoundError:
+                os.mkdir(part, 0o755, dir_fd=fd)
+                child = os.open(part, directory_flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _write_plain_at(parent_fd, name: str, data: bytes, mode: int, replace_existing: bool):
+    """Copy one plain file through an already-open, no-following parent fd."""
+    nofollow = os.O_NOFOLLOW
+    read_flags = os.O_RDONLY | nofollow
+    write_flags = os.O_RDWR | nofollow
+    while True:
+        try:
+            if replace_existing:
+                fd = os.open(name, write_flags, dir_fd=parent_fd)
+                info = os.fstat(fd)
+                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+                        'destination is not plain')
+                os.ftruncate(fd, 0)
+                created = False
+            else:
+                fd = os.open(name, read_flags, dir_fd=parent_fd)
+                info = os.fstat(fd)
+                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+                        'destination is not plain')
+                os.lseek(fd, 0, os.SEEK_SET)
+                existing = bytearray()
+                while True:
+                    chunk = os.read(fd, 1024 * 1024)
+                    if not chunk:
+                        break
+                    existing.extend(chunk)
+                require(bytes(existing) == data, 'destination differs')
+                os.fchmod(fd, mode)
+                os.close(fd)
+                return
+        except FileNotFoundError:
+            try:
+                fd = os.open(name, write_flags | os.O_CREAT | os.O_EXCL, mode,
+                             dir_fd=parent_fd)
+            except FileExistsError:
+                continue
+            created = True
+        try:
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+                    'destination is not plain')
+            if not created:
+                os.ftruncate(fd, 0)
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fchmod(fd, mode)
+            os.lseek(fd, 0, os.SEEK_SET)
+            readback = bytearray()
+            while True:
+                chunk = os.read(fd, 1024 * 1024)
+                if not chunk:
+                    break
+                readback.extend(chunk)
+            require(bytes(readback) == data, 'copy readback mismatch')
+            os.close(fd)
+            return
+        except BaseException:
+            os.close(fd)
+            raise
+
+
+def _copy_plain_fallback(source: Path, target: Path, data: bytes, mode: int,
+                         replace_existing: bool):
+    """Best-effort equivalent for hosts without POSIX openat/O_NOFOLLOW."""
+    current = Path(target.anchor) if target.is_absolute() else Path('.')
+    for part in target.parent.parts[1:] if target.parent.is_absolute() else target.parent.parts:
+        current /= part
+        if current.exists() or current.is_symlink():
+            info = current.lstat()
+            require(stat.S_ISDIR(info.st_mode) and not current.is_symlink(),
+                    'destination parent is not plain')
+        else:
+            current.mkdir()
+    if target.exists() or target.is_symlink():
+        info = target.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                and not target.is_symlink(), 'destination is not plain')
+        if not replace_existing:
+            require(target.read_bytes() == data, 'destination differs')
+    with target.open('wb') as stream:
+        stream.write(data)
+    target.chmod(mode)
+    require(target.read_bytes() == data, 'copy readback mismatch')
+
+
 def copy_plain(source: Path, target: Path, executable=False, replace_existing=False):
     info = source.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not source.is_symlink(),
             'source evidence file is not plain')
     data = source.read_bytes()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists() or target.is_symlink():
-        target_info = target.lstat()
-        require(stat.S_ISREG(target_info.st_mode) and target_info.st_nlink == 1
-                and not target.is_symlink(), 'destination is not plain')
-        if replace_existing:
-            target.write_bytes(data)
-        else:
-            require(target.read_bytes() == data, 'destination differs')
+    mode = 0o755 if executable else 0o644
+    if os.name == 'posix' and hasattr(os, 'O_NOFOLLOW') and hasattr(os, 'O_DIRECTORY'):
+        parent_fd = _open_plain_parent_posix(target.parent)
+        try:
+            _write_plain_at(parent_fd, target.name, data, mode, replace_existing)
+        finally:
+            os.close(parent_fd)
     else:
-        target.write_bytes(data)
-    target.chmod(0o755 if executable else 0o644)
-    require(target.read_bytes() == data, 'copy readback mismatch')
+        _copy_plain_fallback(source, target, data, mode, replace_existing)
 
 
 def load_builder_policy():
@@ -224,7 +331,10 @@ def locked_material_members(materials: Path, package: str):
 
 def build_packages(builder: Path, output: Path, packages: list[str], policy: dict):
     output.mkdir(parents=True, exist_ok=True)
-    command = [str(builder / 'build-package.sh'), '-F', '-j' + str(policy['jobs']), '-a', policy['arch'],
+    # The sealed builder mounts an empty /bin tmpfs and provides bash through
+    # PATH; invoking the script directly would make its #!/bin/bash shebang
+    # fail with ENOENT even though the script itself is present.
+    command = ['bash', str(builder / 'build-package.sh'), '-F', '-j' + str(policy['jobs']), '-a', policy['arch'],
                '-o', str(output), '--format', policy['format'], '--library', policy['library'], *packages]
     env = os.environ.copy()
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'

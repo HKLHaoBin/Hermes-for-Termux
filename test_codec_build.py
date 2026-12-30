@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import runpy
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 MODULE = runpy.run_path(str(Path(__file__).with_name('codec_build.py')))
@@ -103,6 +105,58 @@ class CodecBuildTests(unittest.TestCase):
                                     builder_commit='3' * 40, builder_tree='4' * 40,
                                     verify_source=False, verify_builder=False)
             self.assertEqual((builder / 'packages' / 'fixture' / 'build.sh').read_bytes(), recipe)
+
+    @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
+                         'requires POSIX no-follow directory opens')
+    def test_stage_sources_rejects_symlinked_recipe_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source'
+            builder = root / 'builder'
+            (source / 'archives').mkdir(parents=True)
+            (source / 'recipes' / 'fixture').mkdir(parents=True)
+            builder.mkdir()
+            outside = root / 'outside'
+            outside.mkdir()
+            (builder / 'packages').symlink_to(outside, target_is_directory=True)
+            archive = b'archive'
+            recipe = b'TERMUX_PKG_NAME=fixture\n'
+            (source / 'archives' / 'fixture.tar.xz').write_bytes(archive)
+            (source / 'recipes' / 'fixture' / 'build.sh').write_bytes(recipe)
+            (source / 'manifest.json').write_text(json.dumps({
+                'schema': 1, 'lock_sha256': '1' * 64, 'errors': [],
+                'archives': [{'package': 'fixture', 'version': '1',
+                              'path': 'archives/fixture.tar.xz',
+                              'url': 'https://example.invalid/fixture.tar.xz',
+                              'size': len(archive), 'sha256': digest(archive),
+                              'expected_sha256': digest(archive)}],
+                'recipes': [{'package': 'fixture', 'commit': '2' * 40, 'files': [{
+                    'path': 'recipes/fixture/build.sh',
+                    'remote_path': 'packages/fixture/build.sh',
+                    'size': len(recipe), 'sha256': digest(recipe)}]}],
+            }), encoding='utf-8')
+            with self.assertRaises((ValueError, OSError)):
+                MODULE['stage_sources'](source, builder, root / 'cache', {'fixture'},
+                                        builder_commit='3' * 40, builder_tree='4' * 40,
+                                        verify_source=False, verify_builder=False)
+            self.assertFalse((outside / 'fixture' / 'build.sh').exists())
+
+    def test_build_packages_invokes_termux_script_with_bash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            builder = root / 'builder'
+            output = root / 'output'
+            builder.mkdir()
+            output.mkdir()
+            package = output / 'fixture_1_aarch64.deb'
+            package.write_bytes(b'placeholder')
+            policy = {'jobs': 2, 'arch': 'aarch64', 'format': 'debian', 'library': 'bionic'}
+            with mock.patch.object(MODULE['subprocess'], 'run') as run, \
+                    mock.patch.dict(MODULE['build_packages'].__globals__, {'deb_metadata': lambda path: {
+                        'Package': 'fixture', 'Version': '1', 'Architecture': 'aarch64'}}):
+                MODULE['build_packages'](builder, output, ['fixture'], policy)
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], ['bash', str(builder / 'build-package.sh')])
 
     def test_overlay_replaces_only_existing_payload_members_and_binds_mapping(self):
         with tempfile.TemporaryDirectory() as directory:
