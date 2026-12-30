@@ -159,6 +159,8 @@ class CodecBuildTests(unittest.TestCase):
             command = run.call_args.args[0]
             self.assertEqual(command[:2], ['bash', str(builder / 'build-package.sh')])
             self.assertNotIn('-a', command)
+            self.assertIn('-I', command)
+            self.assertNotIn('-F', command)
 
     def test_overlay_replaces_only_existing_payload_members_and_binds_mapping(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -334,7 +334,7 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     # The sealed builder mounts an empty /bin tmpfs and provides bash through
     # PATH; invoking the script directly would make its #!/bin/bash shebang
     # fail with ENOENT even though the script itself is present.
-    command = ['bash', str(builder / 'build-package.sh'), '-F', '-j' + str(policy['jobs']),
+    command = ['bash', str(builder / 'build-package.sh'), '-I', '-j' + str(policy['jobs']),
                '-o', str(output), '--format', policy['format'], '--library', policy['library'], *packages]
     env = os.environ.copy()
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
