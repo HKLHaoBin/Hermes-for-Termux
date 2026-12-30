@@ -405,7 +405,7 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     # The sealed builder mounts an empty /bin tmpfs and provides bash through
     # PATH; invoking the script directly would make its #!/bin/bash shebang
     # fail with ENOENT even though the script itself is present.
-    command = ['bash', str(builder / 'build-package.sh'), '-I', '-F', '-j' + str(policy['jobs']),
+    command = ['bash', str(builder / 'build-package.sh'), '-I', '-f', '-j' + str(policy['jobs']),
                '-o', str(output), '--format', policy['format'], '--library', policy['library'], *packages]
     env = os.environ.copy()
     env.pop('PYTHONHOME', None)
@@ -507,7 +507,7 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                    'dependency_overrides': staged['dependency_overrides']},
         'environment': read_json(environment),
         'packages': package_rows, 'payload_members': [], 'bundle_sha256': digest_file(bundle),
-        'command': ['build-package.sh', '-I', '-F', '-j' + str(policy['jobs']),
+        'command': ['build-package.sh', '-I', '-f', '-j' + str(policy['jobs']),
                     '--format', policy['format'], '--library', policy['library'], *policy['packages']],
     })
     receipt_path.parent.mkdir(parents=True, exist_ok=True)

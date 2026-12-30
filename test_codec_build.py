@@ -177,7 +177,8 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual(command[:2], ['bash', str(builder / 'build-package.sh')])
             self.assertNotIn('-a', command)
             self.assertIn('-I', command)
-            self.assertIn('-F', command)
+            self.assertIn('-f', command)
+            self.assertNotIn('-F', command)
 
     @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
                          'requires POSIX no-follow directory opens')
@@ -405,16 +406,18 @@ class CodecBuildTests(unittest.TestCase):
     def test_codec_receipt_records_force_rebuild_flag(self):
         source = Path(__file__).with_name('codec_build.py').read_text(encoding='utf-8')
         receipt_command = source.split("'command':", 1)[1].split('}),', 1)[0]
-        self.assertIn("'-F'", receipt_command)
+        self.assertIn("'-f'", receipt_command)
+        self.assertNotIn("'-F'", receipt_command)
 
-    def test_build_packages_forces_all_dependency_rebuilds(self):
+    def test_build_packages_forces_requested_packages_only(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with mock.patch.object(MODULE['subprocess'], 'run') as run:
                 MODULE['build_packages'](
                     root / 'builder', root / 'output', [],
                     {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
-            self.assertIn('-F', run.call_args.args[0])
+            self.assertIn('-f', run.call_args.args[0])
+            self.assertNotIn('-F', run.call_args.args[0])
 
     def test_codec_environment_installs_bison_and_flex_for_doxygen(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
