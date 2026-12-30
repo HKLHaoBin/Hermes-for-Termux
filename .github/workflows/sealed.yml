@@ -58,8 +58,11 @@ jobs:
           inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
           docker pull --platform linux/arm64 "$image"
           printf 'aarch64\n' > .work/build/TERMUX_ARCH
+          rm -rf .work/build/system-bin
           mkdir -p .work/build/system-bin
-          ln -sfn /data/data/com.termux/files/usr/bin/sh .work/build/system-bin/sh
+          docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
+            -v "$PWD/.work/build:/work" \
+            "$image" bash -c 'cp -a /system/bin/. /work/system-bin/ && rm -f /work/system-bin/app_process'
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
             --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \

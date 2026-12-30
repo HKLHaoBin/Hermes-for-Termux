@@ -393,8 +393,9 @@ class CodecBuildTests(unittest.TestCase):
     def test_sealed_codec_container_hides_android_system_marker(self):
         script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
         self.assertIn('mkdir -p .work/build/system-bin', script)
+        self.assertIn('cp -a /system/bin/. /work/system-bin/', script)
+        self.assertIn('rm -f /work/system-bin/app_process', script)
         self.assertIn('system-bin:/system/bin:ro', script)
-        self.assertIn('/data/data/com.termux/files/usr/bin/sh', script)
 
         script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
