@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import runpy
 import tarfile
 import tempfile
@@ -190,6 +191,13 @@ class CodecBuildTests(unittest.TestCase):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
         self.assertNotIn(' meson ', inventory)
+
+    def test_codec_environment_installs_jq_for_termux_builder(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
+        inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
+        self.assertRegex(install, r'(?m)\bjq\b')
+        self.assertRegex(inventory, r'(?m)\bjq\b')
 
 
 if __name__ == '__main__':
