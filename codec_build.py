@@ -58,14 +58,20 @@ def safe_relative(value: str) -> PurePosixPath:
     return path
 
 
-def copy_plain(source: Path, target: Path, executable=False):
+def copy_plain(source: Path, target: Path, executable=False, replace_existing=False):
     info = source.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not source.is_symlink(),
             'source evidence file is not plain')
     data = source.read_bytes()
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists() or target.is_symlink():
-        require(not target.is_symlink() and target.read_bytes() == data, 'destination differs')
+        target_info = target.lstat()
+        require(stat.S_ISREG(target_info.st_mode) and target_info.st_nlink == 1
+                and not target.is_symlink(), 'destination is not plain')
+        if replace_existing:
+            target.write_bytes(data)
+        else:
+            require(target.read_bytes() == data, 'destination differs')
     else:
         target.write_bytes(data)
     target.chmod(0o755 if executable else 0o644)
@@ -158,7 +164,8 @@ def stage_sources(source_root: Path, builder: Path, cache: Path, packages: set[s
             actual = digest_bytes(data)
             require(type(item.get('size')) is int and len(data) == item['size']
                     and item.get('sha256') == actual, 'recipe file hash mismatch')
-            copy_plain(source, builder / Path(*remote_rel.parts), executable=remote_rel.name == 'build.sh')
+            copy_plain(source, builder / Path(*remote_rel.parts),
+                       executable=remote_rel.name == 'build.sh', replace_existing=True)
             files.append({'path': source_rel.as_posix(), 'remote_path': remote_rel.as_posix(),
                           'sha256': actual, 'size': len(data)})
         require(files, 'empty recipe')

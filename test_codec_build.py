@@ -74,6 +74,36 @@ class CodecBuildTests(unittest.TestCase):
                                         builder_commit='3' * 40, builder_tree='4' * 40,
                                         verify_source=False, verify_builder=False)
 
+    def test_stage_sources_overlays_differing_builder_recipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source'
+            builder = root / 'builder'
+            (source / 'archives').mkdir(parents=True)
+            (source / 'recipes' / 'fixture').mkdir(parents=True)
+            (builder / 'packages' / 'fixture').mkdir(parents=True)
+            archive = b'archive'
+            recipe = b'TERMUX_PKG_NAME=fixture\n'
+            (source / 'archives' / 'fixture.tar.xz').write_bytes(archive)
+            (source / 'recipes' / 'fixture' / 'build.sh').write_bytes(recipe)
+            (builder / 'packages' / 'fixture' / 'build.sh').write_bytes(b'old recipe\n')
+            (source / 'manifest.json').write_text(json.dumps({
+                'schema': 1, 'lock_sha256': '1' * 64, 'errors': [],
+                'archives': [{'package': 'fixture', 'version': '1',
+                              'path': 'archives/fixture.tar.xz',
+                              'url': 'https://example.invalid/fixture.tar.xz',
+                              'size': len(archive), 'sha256': digest(archive),
+                              'expected_sha256': digest(archive)}],
+                'recipes': [{'package': 'fixture', 'commit': '2' * 40, 'files': [{
+                    'path': 'recipes/fixture/build.sh',
+                    'remote_path': 'packages/fixture/build.sh',
+                    'size': len(recipe), 'sha256': digest(recipe)}]}],
+            }), encoding='utf-8')
+            MODULE['stage_sources'](source, builder, root / 'cache', {'fixture'},
+                                    builder_commit='3' * 40, builder_tree='4' * 40,
+                                    verify_source=False, verify_builder=False)
+            self.assertEqual((builder / 'packages' / 'fixture' / 'build.sh').read_bytes(), recipe)
+
     def test_overlay_replaces_only_existing_payload_members_and_binds_mapping(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
