@@ -322,6 +322,14 @@ class CodecBuildTests(unittest.TestCase):
         self.assertRegex(install, r'(?m)\bgnupg\b')
         self.assertRegex(inventory, r'(?m)\bgnupg\b')
 
+    def test_codec_environment_installs_bison_and_flex_for_doxygen(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
+        inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
+        for tool in ('bison', 'flex'):
+            self.assertRegex(install, rf'(?m)\b{tool}\b')
+            self.assertRegex(inventory, rf'(?m)\b{tool}\b')
+
     def test_codec_environment_enables_termux_exec_for_on_device_builder(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]

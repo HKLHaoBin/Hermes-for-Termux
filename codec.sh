@@ -12,7 +12,7 @@ rm -f "$PREFIX/etc/apt/sources.list.d/"*.list
 apt-get -o Acquire::Retries=4 update
 apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \
     libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq termux-exec gnupg \
-    cmake ninja autoconf automake libtool
+    cmake ninja autoconf automake bison flex libtool
 ln -sf "$PREFIX/bin/sh" /bin/sh
 export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so${LD_PRELOAD:+:$LD_PRELOAD}"
 mkdir -p "$PREFIX/tmp"
@@ -38,7 +38,7 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
 {
   printf '{"schema":1,"packages":['
   dpkg-query -W -f='{"name":"${binary:Package}","version":"${Version}"}\n' \
-    libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq termux-exec gnupg cmake ninja autoconf automake libtool \
+    libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq termux-exec gnupg cmake ninja autoconf automake bison flex libtool \
     | sort | paste -sd, -
   printf '],"rust":"'
   rustc -vV | tr '\n' ';' | sed 's/"/\\"/g'
