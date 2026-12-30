@@ -102,6 +102,11 @@ class CodecBuildTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     MODULE['safe_tar_members'](archive, {'fixture.deb': {}})
 
+    def test_codec_environment_inventory_does_not_require_bootstrapped_meson(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
+        self.assertNotIn(' meson ', inventory)
+
 
 if __name__ == '__main__':
     unittest.main()

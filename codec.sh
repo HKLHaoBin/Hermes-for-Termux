@@ -37,7 +37,7 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
 {
   printf '{"schema":1,"packages":['
   dpkg-query -W -f='{"name":"${binary:Package}","version":"${Version}"}\n' \
-    libc++ clang rust make git binutils pkg-config libheif openssl patchelf cmake ninja meson autoconf automake libtool \
+    libc++ clang rust make git binutils pkg-config libheif openssl patchelf cmake ninja autoconf automake libtool \
     | sort | paste -sd, -
   printf '],"rust":"'
   rustc -vV | tr '\n' ';' | sed 's/"/\\"/g'
