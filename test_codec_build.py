@@ -390,10 +390,6 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('sha256sum -c -', script)
         self.assertIn('unzip -q "$NDK_ARCHIVE"', script)
 
-    def test_sealed_codec_container_grants_fowner_for_nonroot_tar_metadata(self):
-        script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
-        self.assertIn('--cap-add=FOWNER', script)
-
     def test_sealed_workflow_initializes_arch_marker_before_bind_mount(self):
         script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
@@ -489,6 +485,8 @@ class CodecBuildTests(unittest.TestCase):
             tar = prefix / 'bin/tar'
             script = tar.read_text(encoding='utf-8')
             self.assertIn('--no-same-owner --no-same-permissions', script)
+            self.assertIn('/work/.termux-tar-stage-$$', script)
+            self.assertIn('cp -R --no-preserve=mode,ownership', script)
             self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
 
     def test_build_packages_forces_requested_packages_only(self):
