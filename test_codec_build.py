@@ -46,6 +46,10 @@ class CodecBuildTests(unittest.TestCase):
         legacy = dict(receipt)
         legacy.pop('build_host')
         MODULE['check_receipt_identity'](legacy, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
+        null_host = dict(receipt)
+        null_host['build_host'] = None
+        with self.assertRaises(ValueError):
+            MODULE['check_receipt_identity'](null_host, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
         with self.assertRaises(ValueError):
             MODULE['check_receipt_identity'](receipt, 'e' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
         with self.assertRaises(ValueError):

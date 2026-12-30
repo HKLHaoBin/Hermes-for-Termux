@@ -475,7 +475,7 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
             and builder.get('arch') == 'aarch64' and builder.get('library') == 'bionic'
             and builder.get('format') == 'debian', 'codec builder identity')
     build_host = receipt.get('build_host')
-    if build_host is not None:
+    if 'build_host' in receipt:
         require(build_host == {
             'uname_o': 'GNU/Linux',
             'uname_override': 'codec-build-tools/uname',
