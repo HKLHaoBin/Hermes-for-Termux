@@ -494,7 +494,7 @@ class CodecBuildTests(unittest.TestCase):
             self.assertIn('--no-same-owner --no-same-permissions', script)
             self.assertIn("--transform='s#^.$#data#'", script)
             self.assertIn('/work/.termux-tar-stage-$$', script)
-            self.assertIn('cp -R --no-preserve=mode,ownership', script)
+            self.assertIn('cp -R -n --no-preserve=mode,ownership', script)
             self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
 
     def test_build_packages_forces_requested_packages_only(self):

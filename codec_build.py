@@ -444,7 +444,7 @@ def install_builder_tar_override(prefix: str):
         '    mkdir "$stage"\n'
         "    trap 'rm -rf \"$stage\"' 0 1 2 3 15\n"
         f"    {shlex.quote(str(real))} xJ --no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -C \"$stage\" || exit $?\n"
-        '    cp -R --no-preserve=mode,ownership "$stage/data/." /data/\n'
+        '    cp -R -n --no-preserve=mode,ownership "$stage/data/." /data/\n'
         '    exit $?\n'
         'fi\n'
         f'exec {shlex.quote(str(real))} "$operation" --no-same-owner --no-same-permissions "$@"\n',
