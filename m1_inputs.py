@@ -122,7 +122,7 @@ def acquire(store, item, get=download, attempts=3, sleep=time.sleep):
 
 
 HERE = Path(__file__).resolve().parent
-LOCK_SHA = 'f25772adb067f8b8b52bce54f9e9424814112722f4e4676c86b5c434d62dca41'
+LOCK_SHA = '933194e70034b4c7c64759afbcd6c541a8bcaab1de13fe92f8a4ec9f85865a05'
 
 
 def fingerprint(obj):

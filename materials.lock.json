@@ -2923,6 +2923,7 @@
       "size": 21614,
       "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
       "urls": [
+        "https://cdn.jsdelivr.net/gh/NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d/pm/termux_runtime_libs.json",
         "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/pm/termux_runtime_libs.json"
       ],
       "license": "see upstream LICENSE; dependency licenses separate"
@@ -2955,6 +2956,7 @@
       "size": 45966,
       "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
       "urls": [
+        "https://cdn.jsdelivr.net/gh/NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d/pyproject.toml",
         "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/pyproject.toml"
       ],
       "license": "see upstream LICENSE; dependency licenses separate"
@@ -2971,6 +2973,7 @@
       "size": 1247080,
       "source": "NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d",
       "urls": [
+        "https://cdn.jsdelivr.net/gh/NousResearch/hermes-agent@a6a705983d77be85fa50121eb5f7768f4f6c321d/uv.lock",
         "https://raw.githubusercontent.com/NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d/uv.lock"
       ],
       "license": "see upstream LICENSE; dependency licenses separate"
