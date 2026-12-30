@@ -427,6 +427,14 @@ class CodecBuildTests(unittest.TestCase):
             self.assertRegex(install, rf'(?m)\b{tool}\b')
             self.assertRegex(inventory, rf'(?m)\b{tool}\b')
 
+    def test_codec_environment_installs_cargo_c_and_file(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
+        inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
+        for package in ('cargo-c', 'file'):
+            self.assertRegex(install, rf'(?m)\b{package}\b')
+            self.assertRegex(inventory, rf'(?m)\b{package}\b')
+
     def test_codec_builder_pins_pythonhome_to_staged_runtime(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         self.assertIn('export PATH="$PYROOT/bin:$PATH"', script)
