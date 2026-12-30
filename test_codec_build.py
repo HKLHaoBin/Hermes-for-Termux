@@ -355,6 +355,32 @@ class CodecBuildTests(unittest.TestCase):
         self.assertRegex(install, r'(?m)\bgnupg\b')
         self.assertRegex(inventory, r'(?m)\bgnupg\b')
 
+    def test_host_tool_env_scrubs_staged_loader_variables(self):
+        with mock.patch.dict(os.environ, {
+                'PYTHONHOME': '/work/runtime/tools/python/data/data/com.termux/files/usr',
+                'LD_LIBRARY_PATH': '/work/runtime/tools/python/lib:/data/data/com.termux/files/usr/lib',
+        }, clear=False):
+            env = MODULE['_host_tool_env']()
+        self.assertNotIn('PYTHONHOME', env)
+        self.assertNotIn('LD_LIBRARY_PATH', env)
+
+    def test_build_packages_scrubs_staged_python_loader_from_children(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with mock.patch.dict(os.environ, {
+                    'PREFIX': '/data/data/com.termux/files/usr',
+                    'PYTHONHOME': '/work/runtime/tools/python/data/data/com.termux/files/usr',
+                    'LD_LIBRARY_PATH': '/work/runtime/tools/python/lib:/data/data/com.termux/files/usr/lib',
+            }, clear=False):
+                with mock.patch.object(MODULE['subprocess'], 'run') as run:
+                    MODULE['build_packages'](
+                        root / 'builder', root / 'output', [],
+                        {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
+            child_env = run.call_args.kwargs['env']
+            self.assertNotIn('PYTHONHOME', child_env)
+            self.assertEqual(child_env['LD_LIBRARY_PATH'],
+                             '/data/data/com.termux/files/usr/lib:/work/runtime/runtime-libs/lib')
+
     def test_codec_environment_installs_bison_and_flex_for_doxygen(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
@@ -365,8 +391,11 @@ class CodecBuildTests(unittest.TestCase):
 
     def test_codec_builder_pins_pythonhome_to_staged_runtime(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
-        self.assertIn('export PYTHONHOME="$PYROOT"', script)
         self.assertIn('export PATH="$PYROOT/bin:$PATH"', script)
+        self.assertIn('run_pinned_python() {', script)
+        self.assertIn('env PYTHONHOME="$PYROOT"', script)
+        self.assertNotIn('export PYTHONHOME=', script)
+        self.assertNotIn('export LD_LIBRARY_PATH=', script)
         self.assertNotIn('export PYTHONPATH=/work/buildtools', script)
         self.assertIn('export PYTHONNOUSERSITE=1', script)
 

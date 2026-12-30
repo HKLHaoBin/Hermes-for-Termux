@@ -24,14 +24,17 @@ export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 PYROOT=/work/runtime/tools/python$PREFIX
 PY=$PYROOT/bin/python3.14
 export PATH="$PYROOT/bin:$PATH"
-export PYTHONHOME="$PYROOT"
+run_pinned_python() {
+    env PYTHONHOME="$PYROOT" \
+        LD_LIBRARY_PATH="$PYROOT/lib:$PREFIX/lib:/work/runtime/runtime-libs/lib" \
+        "$PY" "$@"
+}
 export LDFLAGS="-L$PYROOT/lib -L/work/runtime/runtime-libs/lib" CFLAGS="-I$PYROOT/include/python3.14 -I$PREFIX/include"
 export RUSTFLAGS="-L$PYROOT/lib" CC=clang CXX=clang++
-export LD_LIBRARY_PATH="$PYROOT/lib:$PREFIX/lib:/work/runtime/runtime-libs/lib"
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-"$PY" -I -B -c 'import sys,os; sys.exit(not (sys.platform=="android" and os.uname().machine=="aarch64" and sys.version_info[:3]==(3,14,6)))'
-read -r BUILDER_REPO BUILDER_COMMIT BUILDER_TREE < <("$PY" -I -B -c \
+run_pinned_python -I -B -c 'import sys,os; sys.exit(not (sys.platform=="android" and os.uname().machine=="aarch64" and sys.version_info[:3]==(3,14,6)))'
+read -r BUILDER_REPO BUILDER_COMMIT BUILDER_TREE < <(run_pinned_python -I -B -c \
     'import json; p=json.load(open("/recipe/policy/termux-codec-build.json")); print(p["repository"], p["commit"], p["tree"])')
 git clone --depth=1 "$BUILDER_REPO" /work/termux-packages
 git -C /work/termux-packages fetch --depth=1 origin "$BUILDER_COMMIT"
@@ -48,7 +51,7 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
   clang --version | head -n 1 | sed 's/"/\\"/g'
   printf '"}\n'
 } > /work/codec-environment.json
-"$PY" -I -B /recipe/codec_build.py build \
+run_pinned_python -I -B /recipe/codec_build.py build \
     --source /work/source-provenance \
     --builder /work/termux-packages \
     --cache /work/termux-packages/_cache \
@@ -58,4 +61,4 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
     --receipt /work/codec/codec-build.json \
     --environment /work/codec-environment.json \
     --head "$1" --inputs "$2"
-"$PY" -I -B /recipe/codec_build.py overlay --root /work/runtime --codec /work/codec
+run_pinned_python -I -B /recipe/codec_build.py overlay --root /work/runtime --codec /work/codec

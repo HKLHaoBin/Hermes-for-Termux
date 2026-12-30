@@ -273,9 +273,19 @@ def verify_source_tree(source_root: Path):
     source_verifier()['verify_output'](source_root)
 
 
+def _host_tool_env():
+    env = os.environ.copy()
+    env.pop('PYTHONHOME', None)
+    env.pop('LD_LIBRARY_PATH', None)
+    return env
+
+
 def git_identity(builder: Path):
-    head = subprocess.check_output(['git', '-C', str(builder), 'rev-parse', 'HEAD'], text=True).strip()
-    tree = subprocess.check_output(['git', '-C', str(builder), 'rev-parse', 'HEAD^{tree}'], text=True).strip()
+    env = _host_tool_env()
+    head = subprocess.check_output(['git', '-C', str(builder), 'rev-parse', 'HEAD'],
+                                   text=True, env=env).strip()
+    tree = subprocess.check_output(['git', '-C', str(builder), 'rev-parse', 'HEAD^{tree}'],
+                                   text=True, env=env).strip()
     return head, tree
 
 
@@ -342,7 +352,9 @@ def stage_sources(source_root: Path, builder: Path, cache: Path, packages: set[s
 
 
 def deb_metadata(path: Path):
-    raw = subprocess.check_output(['dpkg-deb', '-f', str(path), 'Package', 'Version', 'Architecture'], text=True)
+    raw = subprocess.check_output(
+        ['dpkg-deb', '-f', str(path), 'Package', 'Version', 'Architecture'],
+        text=True, env=_host_tool_env())
     fields = dict(line.split(': ', 1) for line in raw.splitlines() if ': ' in line)
     require(set(fields) == {'Package', 'Version', 'Architecture'}, 'invalid deb metadata')
     return fields
@@ -350,7 +362,7 @@ def deb_metadata(path: Path):
 
 def deb_members(path: Path):
     process = subprocess.Popen(['dpkg-deb', '--fsys-tarfile', str(path)], stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE)
+                               stderr=subprocess.PIPE, env=_host_tool_env())
     require(process.stdout is not None and process.stderr is not None, 'dpkg-deb pipe')
     result = []
     try:
@@ -396,6 +408,9 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     command = ['bash', str(builder / 'build-package.sh'), '-I', '-j' + str(policy['jobs']),
                '-o', str(output), '--format', policy['format'], '--library', policy['library'], *packages]
     env = os.environ.copy()
+    env.pop('PYTHONHOME', None)
+    prefix = env.get('PREFIX', '/data/data/com.termux/files/usr')
+    env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
     env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
     subprocess.run(command, cwd=builder, env=env, check=True)
@@ -584,7 +599,8 @@ def overlay_bundle(root: Path, codec: Path, *, expected_head=None, expected_inpu
                 deb = temp / filename
                 deb.write_bytes(data)
                 extracted = temp / (filename + '.root')
-                subprocess.run(['dpkg-deb', '-x', str(deb), str(extracted)], check=True)
+                subprocess.run(['dpkg-deb', '-x', str(deb), str(extracted)],
+                               check=True, env=_host_tool_env())
                 metadata = deb_metadata(deb)
                 require(metadata == {'Package': row['name'], 'Version': row['version'],
                                      'Architecture': row['architecture']}, 'codec package identity')
