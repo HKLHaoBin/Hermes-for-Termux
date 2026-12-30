@@ -706,9 +706,11 @@ def codec_disposition(codec_entries, needed, package):
 def load_codec_provenance(root):
     """Validate the candidate-bound codec receipt against final payload bytes."""
     try:
-        import codec_build
         data = json.loads((root / 'provenance.json').read_bytes(), object_pairs_hook=unique_fields)
-        receipt = data['codec_build']
+        receipt = data.get('codec_build')
+        if not isinstance(receipt, dict):
+            return None
+        import codec_build
         policy = codec_build.load_builder_policy()
         candidate = receipt['candidate']
         codec_build.check_receipt_identity(receipt, candidate['head'], candidate['inputs'],
