@@ -370,6 +370,13 @@ class CodecBuildTests(unittest.TestCase):
         self.assertNotIn('export PYTHONPATH=/work/buildtools', script)
         self.assertIn('export PYTHONNOUSERSITE=1', script)
 
+    def test_codec_environment_installs_python_pip_for_termux_postinst(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
+        inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
+        self.assertIn('python-pip', install)
+        self.assertIn('python-pip', inventory)
+
     def test_codec_environment_enables_termux_exec_for_on_device_builder(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
