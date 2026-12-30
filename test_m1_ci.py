@@ -54,7 +54,7 @@ def codec_fixture(directory, inputs=INPUTS):
         'builder': {'commit': policy['commit'], 'tree': policy['tree'], 'arch': 'aarch64',
                     'library': 'bionic', 'format': 'debian'},
         'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
-                      'sha256': recipe.sha(bundle), 'size': len(bundle),
+                      'sha256': recipe.sha(bundle), 'size': len(bundle), 'architecture': 'aarch64',
                       'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
                                    'kind': 'file', 'sha256': recipe.sha(bundle), 'size': len(bundle)}]}
                      for name in policy['packages']],
