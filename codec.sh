@@ -12,7 +12,7 @@ rm -f "$PREFIX/etc/apt/sources.list.d/"*.list
 apt-get -o Acquire::Retries=4 update
 apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \
     libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file \
-    cmake ninja autoconf automake bison flex libtool
+    cmake ninja autoconf automake bison flex libtool unzip curl
 ln -sf "$PREFIX/bin/sh" /bin/sh
 export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so${LD_PRELOAD:+:$LD_PRELOAD}"
 mkdir -p "$PREFIX/tmp"
@@ -21,6 +21,32 @@ export CARGO_BUILD_JOBS=1 MAKEFLAGS=-j1 ANDROID_API_LEVEL=24 CARGO_NET_RETRY=5
 export TERMUX_PKG_MAKE_PROCESSES=2
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_OPT_LEVEL=1
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+read -r NDK_URL NDK_SHA256 NDK_SIZE NDK_ARCHIVE NDK_DIR < <(
+    jq -er -r '.ndk | [.url, .sha256, (.size|tostring), .archive, .directory] | @tsv' \
+        /recipe/policy/termux-codec-build.json
+)
+NDK_ARCHIVE=/work/codec-cache/$NDK_ARCHIVE
+NDK_CACHE_OK=false
+if [[ -f "$NDK_ARCHIVE" && ! -L "$NDK_ARCHIVE" \
+        && "$(wc -c < "$NDK_ARCHIVE" | tr -d '[:space:]')" = "$NDK_SIZE" ]] \
+        && printf '%s  %s\n' "$NDK_SHA256" "$NDK_ARCHIVE" | sha256sum -c - >/dev/null 2>&1; then
+    NDK_CACHE_OK=true
+fi
+if [[ "$NDK_CACHE_OK" != true ]]; then
+    rm -f "$NDK_ARCHIVE"
+    curl --fail --location --proto '=https' --tlsv1.2 --retry 4 \
+        --output "$NDK_ARCHIVE" "$NDK_URL"
+fi
+test "$(wc -c < "$NDK_ARCHIVE" | tr -d '[:space:]')" = "$NDK_SIZE"
+printf '%s  %s\n' "$NDK_SHA256" "$NDK_ARCHIVE" | sha256sum -c -
+mkdir -p "$HOME/lib"
+if [[ -L "$HOME/lib/$NDK_DIR" ]]; then
+    rm -f "$HOME/lib/$NDK_DIR"
+fi
+rm -rf "$HOME/lib/$NDK_DIR"
+unzip -q "$NDK_ARCHIVE" -d "$HOME/lib"
+test -d "$HOME/lib/$NDK_DIR"
+test -f "$HOME/lib/$NDK_DIR/source.properties"
 PYROOT=/work/runtime/tools/python$PREFIX
 PY=$PYROOT/bin/python3.14
 export PATH="$PYROOT/bin:$PATH"
@@ -43,7 +69,7 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
 {
   printf '{"schema":1,"packages":['
   dpkg-query -W -f='{"name":"${binary:Package}","version":"${Version}"}\n' \
-    libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file cmake ninja autoconf automake bison flex libtool \
+    libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file cmake ninja autoconf automake bison flex libtool unzip curl \
     | sort | paste -sd, -
   printf '],"rust":"'
   rustc -vV | tr '\n' ';' | sed 's/"/\\"/g'

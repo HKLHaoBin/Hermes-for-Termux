@@ -361,6 +361,22 @@ class CodecBuildTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     MODULE['safe_tar_members'](archive, {'fixture.deb': {}})
 
+    def test_codec_policy_locks_android_ndk_material(self):
+        ndk = MODULE['load_builder_policy']()['ndk']
+        self.assertEqual(ndk, {
+            'url': 'https://dl.google.com/android/repository/android-ndk-r30-linux.zip',
+            'sha256': '753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2',
+            'size': 738633529,
+            'archive': 'android-ndk-r30-linux.zip',
+            'directory': 'android-ndk-r30',
+        })
+
+    def test_codec_environment_stages_locked_android_ndk(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        self.assertIn(".ndk | [.url, .sha256, (.size|tostring), .archive, .directory]", script)
+        self.assertIn('sha256sum -c -', script)
+        self.assertIn('unzip -q "$NDK_ARCHIVE"', script)
+
     def test_codec_environment_inventory_does_not_require_bootstrapped_meson(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]

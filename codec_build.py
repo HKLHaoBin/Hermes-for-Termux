@@ -227,6 +227,18 @@ def load_builder_policy():
             and all(isinstance(name, str) and re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', name)
                     for name in packages), 'invalid builder package set')
     require(type(policy.get('jobs')) is int and policy['jobs'] > 0, 'invalid builder jobs')
+    ndk = policy.get('ndk')
+    require(isinstance(ndk, dict)
+            and isinstance(ndk.get('url'), str)
+            and ndk['url'].startswith('https://dl.google.com/android/repository/')
+            and re.fullmatch(r'[0-9a-f]{64}', ndk.get('sha256', ''))
+            and type(ndk.get('size')) is int and ndk['size'] > 0
+            and isinstance(ndk.get('archive'), str)
+            and re.fullmatch(r'android-ndk-r[0-9]+-linux\.zip', ndk['archive'])
+            and isinstance(ndk.get('directory'), str)
+            and re.fullmatch(r'android-ndk-r[0-9]+', ndk['directory'])
+            and ndk['archive'].removesuffix('-linux.zip') == ndk['directory'],
+            'invalid Android NDK material')
     policy['dependency_overrides'] = _validated_dependency_overrides(policy)
     return policy
 
@@ -471,6 +483,9 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
         }, 'codec build host')
     packages = receipt.get('packages')
     policy = load_builder_policy()
+    toolchain = receipt.get('toolchain')
+    if toolchain is not None:
+        require(toolchain == {'ndk': policy['ndk']}, 'codec toolchain identity')
     require(isinstance(packages, list) and {row.get('name') for row in packages} == set(policy['packages'])
             and len(packages) == len(policy['packages']), 'codec package receipt')
     for row in packages:
@@ -530,6 +545,7 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
         'build_host': {'uname_o': 'GNU/Linux',
                        'uname_override': 'codec-build-tools/uname',
                        'delegates_to': '/data/data/com.termux/files/usr/bin/uname'},
+        'toolchain': {'ndk': policy['ndk']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],
                    'dependency_overrides': staged['dependency_overrides']},
