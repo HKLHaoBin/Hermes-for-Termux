@@ -43,6 +43,17 @@
       "source_sha256": "cc251f5cb22e567494d4438d4974fed676b89233bcbd1bcedc75fd5aff2a7f21",
       "source_size": 10257929,
       "cache_name": "doxygen-1.19.0.src.tar.gz"
+    },
+    {
+      "package": "libx265",
+      "target": "packages/libx265/backport-aac5f91.patch",
+      "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
+      "base_sha256": "109eff27bc6c0340b45e470ce5d81047df5a9df594c7e11de44ab6305d927909",
+      "overlay_sha256": "55c9be9d54c26835be77efd09a92700ee1533b9e57db8ce9325913c77447b7b0",
+      "source_url": "https://github.com/MulticoreWareinc/x265/releases/download/4.3/x265_4.3.tar.gz",
+      "source_sha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+      "source_size": 2052112,
+      "cache_name": "x265_4.3.tar.gz"
     }
   ]
 }

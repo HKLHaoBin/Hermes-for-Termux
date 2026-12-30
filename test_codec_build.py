@@ -198,6 +198,39 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual((cache / 'doxygen.src.tar.gz').read_bytes(), archive)
             self.assertEqual(rows, policy['dependency_overrides'])
 
+    @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
+                         'requires POSIX no-follow directory opens')
+    def test_dependency_override_stages_non_recipe_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            builder = root / 'builder'
+            (builder / 'packages' / 'libx265').mkdir(parents=True)
+            recipe_root = root / 'recipe'
+            (recipe_root / 'overrides').mkdir(parents=True)
+            cache = root / 'cache'
+            base = b'upstream patch\n'
+            overlay = b'valid replacement patch\n'
+            archive = b'official x265 source\n'
+            (builder / 'packages/libx265/backport-aac5f91.patch').write_bytes(base)
+            (recipe_root / 'overrides/libx265.patch').write_bytes(overlay)
+            policy = {'dependency_overrides': [{
+                'package': 'libx265',
+                'target': 'packages/libx265/backport-aac5f91.patch',
+                'overlay': 'overrides/libx265.patch',
+                'base_sha256': digest(base),
+                'overlay_sha256': digest(overlay),
+                'source_url': 'https://example.invalid/x265.tar.gz',
+                'source_sha256': digest(archive),
+                'source_size': len(archive),
+                'cache_name': 'x265.tar.gz',
+            }]}
+            rows = MODULE['stage_dependency_overrides'](
+                builder, cache, policy, overlay_root=recipe_root,
+                fetch=lambda url, size: archive)
+            self.assertEqual((builder / 'packages/libx265/backport-aac5f91.patch').read_bytes(), overlay)
+            self.assertEqual((cache / 'x265.tar.gz').read_bytes(), archive)
+            self.assertEqual(rows, policy['dependency_overrides'])
+
     def test_dependency_override_rejects_changed_upstream_recipe(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,0 +1,6 @@
+diff --git a/source/x265.h b/source/x265.h
+--- a/source/x265.h
++++ b/source/x265.h
+@@ -2,1 +2,1 @@
+- * Copyright (C) 2013-2020 MulticoreWare, Inc
++ * Copyright (C) 2013-2020 MulticoreWare, Inc

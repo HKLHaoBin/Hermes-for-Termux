@@ -165,15 +165,15 @@ def _validated_dependency_overrides(policy, *, overlay_root=HERE):
     rows = policy.get('dependency_overrides', [])
     require(isinstance(rows, list), 'invalid dependency overrides')
     require(all(isinstance(row, dict) for row in rows), 'invalid dependency override row')
-    require(len({row.get('package') for row in rows}) == len(rows),
-            'duplicate dependency override package')
+    require(len({(row.get('package'), row.get('target')) for row in rows}) == len(rows),
+            'duplicate dependency override target')
     validated = []
     for row in rows:
         package = row.get('package')
         require(isinstance(package, str) and re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', package),
                 'invalid dependency override package')
         target = safe_relative(row.get('target'))
-        require(target.parts[:2] == ('packages', package) and target.name == 'build.sh',
+        require(target.parts[:2] == ('packages', package) and len(target.parts) >= 3,
                 'invalid dependency override target')
         overlay = safe_relative(row.get('overlay'))
         overlay_path = overlay_root / Path(*overlay.parts)
