@@ -197,8 +197,8 @@ class NativeHandoff(unittest.TestCase):
                 shutil.copyfile(native/'build.json', root/'build.json')
                 for k in ('build', 'webapp'):
                     proof[k+'_sha256'] = recipe.sha((root/(k+'.json')).read_bytes())
-                proof['codec_build_sha256'] = recipe.sha(work/'build/codec/codec-build.json')
-                proof['codec_bundle_sha256'] = recipe.sha(work/'build/codec/codec-bundle.tar')
+                proof['codec_build_sha256'] = recipe.sha((work/'build/codec/codec-build.json').read_bytes())
+                proof['codec_bundle_sha256'] = recipe.sha((work/'build/codec/codec-bundle.tar').read_bytes())
                 (root/'provenance.json').write_bytes(b'fixture provenance\n')
                 proof['provenance_sha256'] = recipe.sha((root/'provenance.json').read_bytes())
 
