@@ -17,13 +17,20 @@ def digest(data: bytes) -> str:
 
 class CodecBuildTests(unittest.TestCase):
     def test_candidate_receipt_is_bound_and_rejects_replay(self):
+        policy = MODULE['load_builder_policy']()
         receipt = {
             'schema': 1,
             'candidate': {'head': 'a' * 40, 'inputs': 'b' * 64},
-            'builder': {'commit': 'c' * 40, 'tree': 'd' * 40},
-            'packages': [{'name': 'fixture', 'version': '1', 'filename': 'fixture.deb',
-                          'sha256': 'e' * 64, 'size': 1}],
-            'payload_members': [{'package': 'fixture', 'target': 'runtime-libs/lib/libfixture.so',
+            'builder': {'commit': 'c' * 40, 'tree': 'd' * 40, 'arch': 'aarch64',
+                        'library': 'bionic', 'format': 'debian'},
+            'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
+                          'sha256': 'e' * 64, 'size': 1,
+                          'architecture': 'aarch64',
+                          'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
+                                       'kind': 'file', 'sha256': 'f' * 64, 'size': 1}]}
+                         for name in policy['packages']],
+            'payload_members': [{'package': policy['packages'][0],
+                                 'target': 'runtime-libs/lib/' + policy['packages'][0],
                                  'kind': 'file', 'sha256': 'f' * 64, 'size': 1}],
             'bundle_sha256': '1' * 64,
         }

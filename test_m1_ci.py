@@ -51,9 +51,13 @@ def codec_fixture(directory):
     receipt = {
         'schema': 1,
         'candidate': {'head': HEAD, 'inputs': INPUTS},
-        'builder': {'commit': policy['commit'], 'tree': policy['tree']},
-        'packages': [{'name': 'fixture', 'version': '1', 'filename': 'fixture.deb',
-                      'sha256': recipe.sha(bundle), 'size': len(bundle)}],
+        'builder': {'commit': policy['commit'], 'tree': policy['tree'], 'arch': 'aarch64',
+                    'library': 'bionic', 'format': 'debian'},
+        'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
+                      'sha256': recipe.sha(bundle), 'size': len(bundle),
+                      'members': [{'member': 'data/data/com.termux/files/usr/lib/' + name,
+                                   'kind': 'file', 'sha256': recipe.sha(bundle), 'size': len(bundle)}]}
+                     for name in policy['packages']],
         'payload_members': [], 'bundle_sha256': recipe.sha(bundle),
     }
     (directory/'codec-build.json').write_bytes(offline.encode(receipt))

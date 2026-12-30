@@ -247,10 +247,23 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
             'codec candidate identity')
     builder = receipt.get('builder')
     require(isinstance(builder, dict) and builder.get('commit') == builder_commit
-            and builder.get('tree') == builder_tree, 'codec builder identity')
+            and builder.get('tree') == builder_tree
+            and builder.get('arch') == 'aarch64' and builder.get('library') == 'bionic'
+            and builder.get('format') == 'debian', 'codec builder identity')
     packages = receipt.get('packages')
-    require(isinstance(packages, list) and packages and len({row.get('name') for row in packages}) == len(packages),
-            'codec package receipt')
+    policy = load_builder_policy()
+    require(isinstance(packages, list) and {row.get('name') for row in packages} == set(policy['packages'])
+            and len(packages) == len(policy['packages']), 'codec package receipt')
+    for row in packages:
+        require(isinstance(row, dict)
+                and isinstance(row.get('version'), str) and row['version']
+                and row.get('architecture') == 'aarch64'
+                and isinstance(row.get('filename'), str)
+                and row['filename'] == row['name'] + '_' + row['version'] + '_aarch64.deb'
+                and re.fullmatch(r'[0-9a-f]{64}', row.get('sha256', ''))
+                and type(row.get('size')) is int and row['size'] > 0
+                and isinstance(row.get('members'), list) and row['members'],
+                'codec package metadata')
     require(isinstance(receipt.get('payload_members'), list), 'codec payload mapping')
 
 
@@ -391,7 +404,9 @@ def overlay_bundle(root: Path, codec: Path, *, expected_head=None, expected_inpu
                 deb.write_bytes(data)
                 extracted = temp / (filename + '.root')
                 subprocess.run(['dpkg-deb', '-x', str(deb), str(extracted)], check=True)
-                require(deb_metadata(deb)['Package'] == row['name'], 'codec package identity')
+                metadata = deb_metadata(deb)
+                require(metadata == {'Package': row['name'], 'Version': row['version'],
+                                     'Architecture': row['architecture']}, 'codec package identity')
                 require(deb_members(deb) == row['members'], 'codec member digest changed')
                 mappings.extend(overlay_existing(root, extracted, row['name']))
     mappings.sort(key=lambda row: (row['package'], row['target']))
