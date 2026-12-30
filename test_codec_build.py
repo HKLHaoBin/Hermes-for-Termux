@@ -390,6 +390,10 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('sha256sum -c -', script)
         self.assertIn('unzip -q "$NDK_ARCHIVE"', script)
 
+    def test_sealed_codec_container_grants_fowner_for_nonroot_tar_metadata(self):
+        script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
+        self.assertIn('--cap-add=FOWNER', script)
+
     def test_sealed_workflow_initializes_arch_marker_before_bind_mount(self):
         script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
