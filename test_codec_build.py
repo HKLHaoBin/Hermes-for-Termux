@@ -177,7 +177,7 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual(command[:2], ['bash', str(builder / 'build-package.sh')])
             self.assertNotIn('-a', command)
             self.assertIn('-I', command)
-            self.assertNotIn('-F', command)
+            self.assertIn('-F', command)
 
     @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
                          'requires POSIX no-follow directory opens')
@@ -401,6 +401,15 @@ class CodecBuildTests(unittest.TestCase):
             self.assertNotIn('PYTHONHOME', child_env)
             self.assertEqual(child_env['LD_LIBRARY_PATH'],
                              '/data/data/com.termux/files/usr/lib:/work/runtime/runtime-libs/lib')
+
+    def test_build_packages_forces_all_dependency_rebuilds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with mock.patch.object(MODULE['subprocess'], 'run') as run:
+                MODULE['build_packages'](
+                    root / 'builder', root / 'output', [],
+                    {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
+            self.assertIn('-F', run.call_args.args[0])
 
     def test_codec_environment_installs_bison_and_flex_for_doxygen(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
