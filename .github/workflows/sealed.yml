@@ -16,6 +16,8 @@ defaults:
 jobs:
   bionic:
     if: github.repository == 'HKLHaoBin/Hermes-for-Termux'
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
     steps:
@@ -32,7 +34,7 @@ jobs:
           test "$GITHUB_REPOSITORY" = "HKLHaoBin/Hermes-for-Termux"
           test "$GITHUB_ACTOR" = "$EXPECTED_ACTOR"
           test -n "$EXPECTED_SHA"
-          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$EXPECTED_SHA" = "$CANDIDATE_SHA"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NousResearch/hermes-agent
@@ -66,7 +68,7 @@ jobs:
             -v "$PWD/source-provenance.py:/recipe/source-provenance.py:ro" \
             -v "$PWD/materials.lock.json:/recipe/materials.lock.json:ro" \
             -v "$PWD/policy:/recipe/policy:ro" \
-            "$image" bash /recipe/codec.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/codec-build.log" 2>&1 || {
+            "$image" bash /recipe/codec.sh "$CANDIDATE_SHA" "$inputs" >"$RUNNER_TEMP/codec-build.log" 2>&1 || {
               echo "codec build failed; log follows" >&2
               cat "$RUNNER_TEMP/codec-build.log" >&2 || true
               exit 1
@@ -84,7 +86,7 @@ jobs:
             -v "$PWD/.work/build:/work" -v "$PWD/native.sh:/recipe/native.sh:ro" \
             -v "$PWD/ci/native.py:/recipe/ci/native.py:ro" -v "$PWD/pins.json:/recipe/pins.json:ro" \
             -v "$PWD/recipe.py:/recipe/recipe.py:ro" -v "$PWD/verify_inputs.py:/recipe/verify_inputs.py:ro" \
-            "$image" bash /recipe/native.sh "$GITHUB_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1 || {
+            "$image" bash /recipe/native.sh "$CANDIDATE_SHA" "$inputs" >"$RUNNER_TEMP/bionic-build.log" 2>&1 || {
               echo "bionic build failed; log follows" >&2
               cat "$RUNNER_TEMP/bionic-build.log" >&2 || true
               exit 1
@@ -96,13 +98,13 @@ jobs:
           test ! -e .work/web && test ! -L .work/web || exit 1
           mkdir .work/web-home
           env -i HOME="$PWD/.work/web-home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 CI=true \
-            GITHUB_SHA="$GITHUB_SHA" python3 -B offline.py webapp .work/inputs .work/web \
+            GITHUB_SHA="$CANDIDATE_SHA" python3 -B offline.py webapp .work/inputs .work/web \
             >"$RUNNER_TEMP/web-build.log" 2>&1 || {
               echo "webapp build failed; log follows" >&2
               cat "$RUNNER_TEMP/web-build.log" >&2 || true
               exit 1
             }
-          /usr/bin/python3 -B ci/web.py .work/web "$GITHUB_SHA"
+          /usr/bin/python3 -B ci/web.py .work/web "$CANDIDATE_SHA"
       - name: Freeze, assemble twice without a network, compare and audit
         run: |
           bash ci/cold.sh >"$RUNNER_TEMP/cold.log" 2>&1 || {
