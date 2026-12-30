@@ -57,7 +57,7 @@ jobs:
           image=$(jq -er .builder pins.json)
           inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
           docker pull --platform linux/arm64 "$image"
-          touch .work/build/TERMUX_ARCH
+          printf 'aarch64\n' > .work/build/TERMUX_ARCH
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
             --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \
@@ -82,7 +82,7 @@ jobs:
           image=$(jq -er .builder pins.json)
           inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
           docker pull --platform linux/arm64 "$image"
-          touch .work/build/TERMUX_ARCH
+          printf 'aarch64\n' > .work/build/TERMUX_ARCH
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
             --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \

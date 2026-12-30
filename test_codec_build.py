@@ -387,6 +387,11 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('sha256sum -c -', script)
         self.assertIn('unzip -q "$NDK_ARCHIVE"', script)
 
+    def test_sealed_workflow_initializes_arch_marker_before_bind_mount(self):
+        script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
+        self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
+        self.assertIn('$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH', script)
+
     def test_codec_environment_inventory_does_not_require_bootstrapped_meson(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
