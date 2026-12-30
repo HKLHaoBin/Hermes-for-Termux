@@ -37,7 +37,7 @@
       "package": "doxygen",
       "target": "packages/doxygen/build.sh",
       "overlay": "policy/termux-codec-dependency-overrides/doxygen.build.sh",
-      "base_sha256": "3769243f85cdeec1629a2b61c1b8e93bbf46dce11d7ac51f243a36beaa95f562",
+      "base_sha256": "37692439b19fb94b49c651f767a86b9a9d98693632068460c3a29fd9a9bf4170",
       "overlay_sha256": "2307fe7caf303b7760e77678a232c071dc82d5479b36c83d137e900ab26fcad3",
       "source_url": "https://github.com/doxygen/doxygen/releases/download/Release_1_19_0/doxygen-1.19.0.src.tar.gz",
       "source_sha256": "cc251f5cb22e567494d4438d4974fed676b89233bcbd1bcedc75fd5aff2a7f21",
