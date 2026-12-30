@@ -43,14 +43,14 @@ def wheel_fixture(path, image=None):
         z.writestr(info+'RECORD', ''.join(rows)+info+'RECORD,,\n')
 
 
-def codec_fixture(directory):
+def codec_fixture(directory, inputs=INPUTS):
     directory.mkdir(parents=True, exist_ok=True)
     bundle = b'fixture codec bundle\n'
     (directory/'codec-bundle.tar').write_bytes(bundle)
     policy = codec_build.load_builder_policy()
     receipt = {
         'schema': 1,
-        'candidate': {'head': HEAD, 'inputs': INPUTS},
+        'candidate': {'head': HEAD, 'inputs': inputs},
         'builder': {'commit': policy['commit'], 'tree': policy['tree'], 'arch': 'aarch64',
                     'library': 'bionic', 'format': 'debian'},
         'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
@@ -68,7 +68,7 @@ def prepare_handoff(work):
     (work/'inputs/git.json').write_bytes(b'{}')
     inputs = offline.seal(work/'inputs', offline.identity(HEAD))
     (work/'build/native').mkdir(parents=True)
-    codec_fixture(work/'build/codec')
+    codec_fixture(work/'build/codec', inputs)
     (work/'build/origin.json').write_bytes(offline.encode({'head': HEAD, 'inputs': inputs}))
     dist = work/'web/dist-webapp'
     dist.mkdir(parents=True)

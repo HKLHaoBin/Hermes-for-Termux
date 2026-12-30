@@ -12,9 +12,6 @@ import struct
 import sys
 import tempfile
 
-import codec_build
-
-
 HERE = Path(__file__).resolve().parent
 POLICY = json.loads((HERE / 'policy/runtime.json').read_bytes())
 LIBRARY_SUFFIX = re.compile(r'\.(?:so(?:\.\d+)*|node)$')
@@ -709,6 +706,7 @@ def codec_disposition(codec_entries, needed, package):
 def load_codec_provenance(root):
     """Validate the candidate-bound codec receipt against final payload bytes."""
     try:
+        import codec_build
         data = json.loads((root / 'provenance.json').read_bytes(), object_pairs_hook=unique_fields)
         receipt = data['codec_build']
         policy = codec_build.load_builder_policy()

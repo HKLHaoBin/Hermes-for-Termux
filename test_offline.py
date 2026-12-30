@@ -26,7 +26,8 @@ class OfflineTests(unittest.TestCase):
         inputs.mkdir()
         (inputs/'runtime').mkdir()
         kit = self.tmp/'cold kit'
-        self.cli_failure('unexpected input layout', 'freeze', inputs, self.tmp/'native', self.tmp/'web', kit)
+        self.cli_failure('unexpected input layout', 'freeze', inputs, self.tmp/'native', self.tmp/'web',
+                         self.tmp/'codec', kit)
         self.assertFalse(kit.exists())
 
     def test_assemble_rejects_resealed_and_prebuilt_kits(self):
