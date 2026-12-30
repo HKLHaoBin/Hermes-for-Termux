@@ -406,12 +406,12 @@ def create_builder_host_tools(root: Path, prefix: str):
     tool_dir.mkdir(parents=True, exist_ok=True)
     real_uname = prefix.rstrip('/') + '/bin/uname'
     (tool_dir / 'uname').write_text(
-        '#!/bin/sh\\n'
-        'if [ "${1-}" = "-o" ]; then\\n'
-        '    printf "%s\\n" GNU/Linux\\n'
-        'else\\n'
-        f'    exec {shlex.quote(real_uname)} "$@"\\n'
-        'fi\\n', encoding='utf-8')
+        '#!/bin/sh\n'
+        'if [ "${1-}" = "-o" ]; then\n'
+        '    printf "%s\n" GNU/Linux\n'
+        'else\n'
+        f'    exec {shlex.quote(real_uname)} "$@"\n'
+        'fi\n', encoding='utf-8')
     (tool_dir / 'uname').chmod(0o755)
     return tool_dir
 

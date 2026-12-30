@@ -5,6 +5,7 @@ import json
 import os
 import re
 import runpy
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -432,6 +433,9 @@ class CodecBuildTests(unittest.TestCase):
             script = uname.read_text(encoding='utf-8')
             self.assertIn('GNU/Linux', script)
             self.assertIn('/data/data/com.termux/files/usr/bin/uname', script)
+            if os.name == 'posix':
+                result = subprocess.run([str(uname), '-o'], capture_output=True, text=True, check=False)
+                self.assertEqual((result.returncode, result.stdout), (0, 'GNU/Linux\n'), result.stderr)
 
     def test_build_packages_forces_requested_packages_only(self):
         with tempfile.TemporaryDirectory() as directory:
