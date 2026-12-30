@@ -485,7 +485,7 @@ class CodecBuildTests(unittest.TestCase):
             tar = prefix / 'bin/tar'
             script = tar.read_text(encoding='utf-8')
             self.assertIn('--no-same-owner --no-same-permissions', script)
-            self.assertIn('--transform=s#^.$#data#', script)
+            self.assertIn("--transform='s#^.$#data#'", script)
             self.assertIn('/work/.termux-tar-stage-$$', script)
             self.assertIn('cp -R --no-preserve=mode,ownership', script)
             self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
