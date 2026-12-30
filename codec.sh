@@ -11,9 +11,10 @@ printf 'deb https://packages.termux.dev/apt/termux-main stable main\n' > "$PREFI
 rm -f "$PREFIX/etc/apt/sources.list.d/"*.list
 apt-get -o Acquire::Retries=4 update
 apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \
-    libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq \
+    libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq termux-exec \
     cmake ninja autoconf automake libtool
 ln -sf "$PREFIX/bin/sh" /bin/sh
+export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so${LD_PRELOAD:+:$LD_PRELOAD}"
 mkdir -p "$PREFIX/tmp"
 export HOME=/work/codec-home HERMES_HOME=/work/codec-home/hermes
 export CARGO_BUILD_JOBS=1 MAKEFLAGS=-j1 ANDROID_API_LEVEL=24 CARGO_NET_RETRY=5
@@ -37,7 +38,7 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
 {
   printf '{"schema":1,"packages":['
   dpkg-query -W -f='{"name":"${binary:Package}","version":"${Version}"}\n' \
-    libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq cmake ninja autoconf automake libtool \
+    libc++ clang rust make git binutils pkg-config libheif openssl patchelf jq termux-exec cmake ninja autoconf automake libtool \
     | sort | paste -sd, -
   printf '],"rust":"'
   rustc -vV | tr '\n' ';' | sed 's/"/\\"/g'
