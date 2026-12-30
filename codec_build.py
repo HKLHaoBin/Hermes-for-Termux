@@ -420,7 +420,10 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
         if meta['Package'] in packages:
             require(meta['Package'] not in found, 'duplicate generated package')
             found[meta['Package']] = (path, meta)
-    require(set(found) == set(packages), 'missing generated package')
+    missing = sorted(set(packages) - set(found))
+    output_files = sorted(path.name for path in output.iterdir() if path.is_file())
+    require(not missing,
+            f'missing generated package: missing={missing!r} output={output_files!r}')
     return found
 
 
