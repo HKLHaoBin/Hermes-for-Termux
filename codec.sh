@@ -23,6 +23,7 @@ export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFI
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 PYROOT=/work/runtime/tools/python$PREFIX
 PY=$PYROOT/bin/python3.14
+export PATH="$PYROOT/bin:$PATH"
 export PYTHONHOME="$PYROOT"
 export LDFLAGS="-L$PYROOT/lib -L/work/runtime/runtime-libs/lib" CFLAGS="-I$PYROOT/include/python3.14 -I$PREFIX/include"
 export RUSTFLAGS="-L$PYROOT/lib" CC=clang CXX=clang++
