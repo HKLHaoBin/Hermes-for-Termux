@@ -390,7 +390,10 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('sha256sum -c -', script)
         self.assertIn('unzip -q "$NDK_ARCHIVE"', script)
 
-    def test_sealed_workflow_initializes_arch_marker_before_bind_mount(self):
+    def test_sealed_codec_container_hides_android_system_marker(self):
+        script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
+        self.assertIn('--tmpfs /system:uid=1000,gid=1000,mode=0755,exec', script)
+
         script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
         self.assertIn('$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH', script)
