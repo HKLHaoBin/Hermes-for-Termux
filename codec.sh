@@ -21,10 +21,23 @@ export CARGO_BUILD_JOBS=1 MAKEFLAGS=-j1 ANDROID_API_LEVEL=24 CARGO_NET_RETRY=5
 export TERMUX_PKG_MAKE_PROCESSES=2
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_OPT_LEVEL=1
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-read -r NDK_URL NDK_SHA256 NDK_SIZE NDK_ARCHIVE NDK_DIR < <(
-    jq -er -r '.ndk | [.url, .sha256, (.size|tostring), .archive, .directory] | @tsv' \
-        /recipe/policy/termux-codec-build.json
-)
+NDK_SPEC=$(jq -er -r '
+    .ndk
+    | select(type == "object")
+    | select((.url | type) == "string" and
+             (.url | startswith("https://dl.google.com/android/repository/")))
+    | select((.sha256 | type) == "string" and
+             (.sha256 | test("^[0-9a-f]{64}$")))
+    | select((.size | type) == "number")
+    | select(.size > 0 and (.size | floor) == .size)
+    | select((.archive | type) == "string" and
+             (.archive | test("^android-ndk-r[0-9]+-linux[.]zip$")))
+    | select((.directory | type) == "string" and
+             (.directory | test("^android-ndk-r[0-9]+$")))
+    | select((.archive | sub("-linux[.]zip$"; "")) == .directory)
+    | [.url, .sha256, (.size | tostring), .archive, .directory] | @tsv
+' /recipe/policy/termux-codec-build.json)
+IFS=$'\t' read -r NDK_URL NDK_SHA256 NDK_SIZE NDK_ARCHIVE NDK_DIR <<< "$NDK_SPEC"
 NDK_ARCHIVE=/work/codec-cache/$NDK_ARCHIVE
 NDK_CACHE_OK=false
 if [[ -f "$NDK_ARCHIVE" && ! -L "$NDK_ARCHIVE" \

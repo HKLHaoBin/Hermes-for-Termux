@@ -484,7 +484,7 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
     packages = receipt.get('packages')
     policy = load_builder_policy()
     toolchain = receipt.get('toolchain')
-    if toolchain is not None:
+    if 'toolchain' in receipt:
         require(toolchain == {'ndk': policy['ndk']}, 'codec toolchain identity')
     require(isinstance(packages, list) and {row.get('name') for row in packages} == set(policy['packages'])
             and len(packages) == len(policy['packages']), 'codec package receipt')

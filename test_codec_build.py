@@ -50,6 +50,10 @@ class CodecBuildTests(unittest.TestCase):
         null_host['build_host'] = None
         with self.assertRaises(ValueError):
             MODULE['check_receipt_identity'](null_host, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
+        null_toolchain = dict(receipt)
+        null_toolchain['toolchain'] = None
+        with self.assertRaises(ValueError):
+            MODULE['check_receipt_identity'](null_toolchain, 'a' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
         with self.assertRaises(ValueError):
             MODULE['check_receipt_identity'](receipt, 'e' * 40, 'b' * 64, 'c' * 40, 'd' * 40)
         with self.assertRaises(ValueError):
@@ -377,7 +381,9 @@ class CodecBuildTests(unittest.TestCase):
 
     def test_codec_environment_stages_locked_android_ndk(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
-        self.assertIn(".ndk | [.url, .sha256, (.size|tostring), .archive, .directory]", script)
+        self.assertIn("NDK_SPEC=$(jq -er -r", script)
+        self.assertIn(".ndk", script)
+        self.assertIn(".size | floor", script)
         self.assertIn('sha256sum -c -', script)
         self.assertIn('unzip -q "$NDK_ARCHIVE"', script)
 
