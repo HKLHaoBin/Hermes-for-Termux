@@ -12,7 +12,7 @@ rm -f "$PREFIX/etc/apt/sources.list.d/"*.list
 apt-get -o Acquire::Retries=4 update
 apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \
     libc++ clang rust make git binutils pkg-config libheif openssl patchelf \
-    cmake ninja meson autoconf automake libtool
+    cmake ninja autoconf automake libtool
 ln -sf "$PREFIX/bin/sh" /bin/sh
 mkdir -p "$PREFIX/tmp"
 export HOME=/work/codec-home HERMES_HOME=/work/codec-home/hermes
