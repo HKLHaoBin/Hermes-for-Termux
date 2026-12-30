@@ -437,7 +437,9 @@ def install_builder_tar_override(prefix: str):
     require(real.is_file() and not real.is_symlink(), 'Termux tar delegate missing')
     target.write_text(
         '#!/bin/sh\n'
-        f'exec {shlex.quote(str(real))} --no-same-owner --no-same-permissions "$@"\n',
+        'operation=${1-}\n'
+        'shift\n'
+        f'exec {shlex.quote(str(real))} "$operation" --no-same-owner --no-same-permissions "$@"\n',
         encoding='utf-8')
     target.chmod(0o755)
     return target, real
