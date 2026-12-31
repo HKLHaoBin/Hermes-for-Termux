@@ -197,7 +197,7 @@ class CodecBuildTests(unittest.TestCase):
             self.assertIn('-I', command)
             self.assertIn('-f', command)
             self.assertNotIn('-F', command)
-            self.assertIn('-include cfloat', run.call_args.kwargs['env']['CXXFLAGS'])
+            self.assertIn('-include float.h', run.call_args.kwargs['env']['CXXFLAGS'])
 
     @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
                          'requires POSIX no-follow directory opens')
@@ -495,7 +495,7 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('write_cross "$triplet$api-clang"', overlay)
         self.assertIn('case \\"\\$0\\" in *-cpp|cpp)', overlay)
         self.assertIn('case \\"$compiler\\" in clang++)', overlay)
-        self.assertIn('-include cfloat', overlay)
+        self.assertIn('-include float.h', overlay)
         self.assertIn('write_cpp "$triplet-cpp"', overlay)
         self.assertIn('/data/data/com.termux/files/usr/bin/termux-elf-cleaner', mover)
         self.assertIn('*/termux-elf-cleaner', mover)
