@@ -35,9 +35,11 @@ class CodecBuildTests(unittest.TestCase):
                            'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                            'clangxx_override': 'termux-prefix/bin/clang++',
                            'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
+                           'clangxx_driver_mode': 'g++',
                            'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                            'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                            'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
+                           'ndk_clangxx_driver_mode': 'g++',
                            'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                            'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
                            'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
@@ -503,7 +505,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertTrue((prefix_bin / 'clang++.hermes-real').is_file())
-            self.assertIn('-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-DFLT_MIN=__FLT_MIN__\n-c\nsource.cc\n',
+            self.assertIn('--driver-mode=g++\n-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-DFLT_MIN=__FLT_MIN__\n-c\nsource.cc\n',
                           log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -547,7 +549,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertTrue((ndk_bin / 'clang++.hermes-real').is_file())
-            self.assertIn('-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-DFLT_MIN=__FLT_MIN__\n-c\nsource.cc\n',
+            self.assertIn('--driver-mode=g++\n-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-DFLT_MIN=__FLT_MIN__\n-c\nsource.cc\n',
                           log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')

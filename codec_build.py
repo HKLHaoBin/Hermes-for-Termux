@@ -489,7 +489,7 @@ def create_builder_host_tools(root: Path, prefix: str):
         f'        real_compiler={shlex.quote(prefix.rstrip("/") + "/bin/")}"$compiler.hermes-real"\n'
         '        if [ -x "$real_compiler" ]; then\n'
         '            case "$mode" in\n'
-        '                cxx) printf "%s\\n" "exec \\"$real_compiler\\" -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest" ;;\n'
+        '                cxx) printf "%s\\n" "exec \\"$real_compiler\\" --driver-mode=g++ -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest" ;;\n'
         '                cpp) printf "%s\\n" "exec \\"$real_compiler\\" --target=$target --sysroot=\\"$toolroot/sysroot\\" -E \\"\\$@\\"" >> "$dest" ;;\n'
         '                *) printf "%s\\n" "exec \\"$real_compiler\\" --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest" ;;\n'
         '            esac\n'
@@ -544,7 +544,7 @@ def create_builder_host_tools(root: Path, prefix: str):
         '    real="$prefix/bin/$compiler.hermes-real"\n'
         '    if [ -x "$real" ]; then\n'
         '        if [ "$compiler" = clang++ ]; then\n'
-        '            printf "%s\\n" "exec \\"$real\\" -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
+        '            printf "%s\\n" "exec \\"$real\\" --driver-mode=g++ -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
         '        else\n'
         '            printf "%s\\n" "exec \\"$real\\" --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
         '        fi\n'
@@ -646,10 +646,11 @@ def install_compiler_override(target: Path, header: str):
     if not real.exists():
         target.replace(real)
     require(real.is_file(), f'{target.name} delegate missing')
+    driver_mode = ' --driver-mode=g++' if target.name == 'clang++' else ''
     target.write_text(
         '#!/bin/sh\n'
         f'set -- -include {header} -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ "$@"\n'
-        f'exec {shlex.quote(str(real))} "$@"\n',
+        f'exec {shlex.quote(str(real))}{driver_mode} "$@"\n',
         encoding='utf-8')
     target.chmod(0o755)
     return target, real
@@ -771,9 +772,11 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
                 'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                 'clangxx_override': 'termux-prefix/bin/clang++',
                 'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
+                'clangxx_driver_mode': 'g++',
                 'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                 'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                 'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
+                'ndk_clangxx_driver_mode': 'g++',
                 'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                 'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
                 'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
@@ -848,9 +851,11 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                        'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                        'clangxx_override': 'termux-prefix/bin/clang++',
                        'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
+                       'clangxx_driver_mode': 'g++',
                        'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                        'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                        'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
+                       'ndk_clangxx_driver_mode': 'g++',
                        'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                        'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
                        'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
