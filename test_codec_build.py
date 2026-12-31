@@ -491,6 +491,7 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn(': > "$target/.hermes-overlay-emulated"', overlay)
         self.assertIn('--target=$triplet$api', overlay)
         self.assertIn('write_cross "$triplet$api-clang"', overlay)
+        self.assertIn('case \\"\\$0\\" in *-cpp|cpp)', overlay)
         self.assertIn('write_cpp "$triplet-cpp"', overlay)
         self.assertIn('/data/data/com.termux/files/usr/bin/termux-elf-cleaner', mover)
         self.assertIn('*/termux-elf-cleaner', mover)
