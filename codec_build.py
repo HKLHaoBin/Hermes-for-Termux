@@ -486,7 +486,7 @@ def create_builder_host_tools(root: Path, prefix: str):
         f'        {shlex.quote(real_rm)} -f "$dest"\n'
         '        printf "%s\\n" "#!/bin/sh" > "$dest"\n'
         '        case "$mode" in\n'
-        '            cxx) printf "%s\\n" "set -- -include cfloat \\"\\$@\\"" >> "$dest" ;;\n'
+        '            cxx) printf "%s\\n" "set -- -include float.h \\"\\$@\\"" >> "$dest" ;;\n'
         '            cpp) printf "%s\\n" "set -- -E \\"\\$@\\"" >> "$dest" ;;\n'
         '        esac\n'
         f'        printf "%s\\n" "exec {prefix.rstrip("/")}/bin/$compiler --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest"\n'
@@ -532,7 +532,7 @@ def create_builder_host_tools(root: Path, prefix: str):
         '    rm -f "$target/bin/$name"\n'
         '    printf "%s\\n" "#!/bin/sh" "case \\"\\$0\\" in *-cpp|cpp) set -- -E \\"\\$@\\" ;; esac" > "$target/bin/$name"\n'
         '    if [ "$compiler" = clang++ ]; then\n'
-        '        printf "%s\\n" "set -- -include cfloat \\"\\$@\\"" >> "$target/bin/$name"\n'
+        '        printf "%s\\n" "set -- -include float.h \\"\\$@\\"" >> "$target/bin/$name"\n'
         '    fi\n'
         '    printf "%s\\n" "exec \\"$prefix/bin/$compiler\\" --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
         '    chmod +x "$target/bin/$name"\n'
@@ -621,20 +621,29 @@ def install_builder_tar_override(prefix: str):
     return target, real
 
 
-def install_builder_clangxx_override(prefix: str):
-    target = Path(prefix) / 'bin/clang++'
-    real = Path(prefix) / 'bin/clang++.hermes-real'
+def install_clangxx_override(target: Path):
+    real = target.with_name(target.name + '.hermes-real')
     require(target.is_file(), 'Termux clang++ is not available')
     if not real.exists():
         target.replace(real)
     require(real.is_file(), 'Termux clang++ delegate missing')
     target.write_text(
         '#!/bin/sh\n'
-        'set -- -include cfloat "$@"\n'
+        'set -- -include float.h "$@"\n'
         f'exec {shlex.quote(str(real))} "$@"\n',
         encoding='utf-8')
     target.chmod(0o755)
     return target, real
+
+
+def install_builder_clangxx_override(prefix: str):
+    return install_clangxx_override(Path(prefix) / 'bin/clang++')
+
+
+def install_ndk_clangxx_override(ndk_root: str, directory: str):
+    target = (Path(ndk_root) / directory / 'toolchains/llvm/prebuilt/'
+              'linux-x86_64/bin/clang++')
+    return install_clangxx_override(target)
 
 
 def build_packages(builder: Path, output: Path, packages: list[str], policy: dict):
@@ -654,11 +663,19 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     clangxx_path = Path(prefix) / 'bin/clang++'
     if clangxx_path.is_file():
         install_builder_clangxx_override(prefix)
+    ndk = policy.get('ndk')
+    if isinstance(ndk, dict) and isinstance(ndk.get('directory'), str):
+        ndk_root = env.get('HOME')
+        require(ndk_root, 'NDK home missing')
+        ndk_clangxx = (Path(ndk_root) / 'lib' / ndk['directory']
+                       / 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++')
+        require(ndk_clangxx.is_file(), 'NDK clang++ is not available')
+        install_ndk_clangxx_override(str(Path(ndk_root) / 'lib'), ndk['directory'])
     env['PATH'] = str(host_tools) + os.pathsep + env.get('PATH', '')
     env['HERMES_HOST_TOOLS'] = str(host_tools)
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
-    env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include cfloat').strip()
+    env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include float.h').strip()
     env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
     subprocess.run(command, cwd=builder, env=env, check=True)
     found = {}
@@ -704,7 +721,10 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
                 'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                 'clangxx_override': 'termux-prefix/bin/clang++',
                 'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
-                'clangxx_injects': '-include cfloat',
+                'clangxx_injects': '-include float.h',
+                'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
+                'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
+                'ndk_clangxx_injects': '-include float.h',
             })
         require(build_host == expected_build_host, 'codec build host')
     packages = receipt.get('packages')
@@ -775,7 +795,10 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                        'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                        'clangxx_override': 'termux-prefix/bin/clang++',
                        'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
-                       'clangxx_injects': '-include cfloat'},
+                       'clangxx_injects': '-include float.h',
+                       'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
+                       'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
+                       'ndk_clangxx_injects': '-include float.h'},
         'toolchain': {'ndk': policy['ndk']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],
