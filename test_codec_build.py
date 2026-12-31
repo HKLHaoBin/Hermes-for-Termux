@@ -32,7 +32,10 @@ class CodecBuildTests(unittest.TestCase):
                            'uname_override': 'codec-build-tools/uname',
                            'delegates_to': '/data/data/com.termux/files/usr/bin/uname',
                            'tar_override': 'termux-prefix/bin/tar',
-                           'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real'},
+                           'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
+                           'clangxx_override': 'termux-prefix/bin/clang++',
+                           'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
+                           'clangxx_injects': '-include cfloat'},
             'toolchain': {'ndk': policy['ndk']},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1,
@@ -198,7 +201,7 @@ class CodecBuildTests(unittest.TestCase):
             self.assertIn('-I', command)
             self.assertIn('-f', command)
             self.assertNotIn('-F', command)
-            self.assertIn('-include float.h', run.call_args.kwargs['env']['CXXFLAGS'])
+            self.assertIn('-include cfloat', run.call_args.kwargs['env']['CXXFLAGS'])
 
     @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
                          'requires POSIX no-follow directory opens')
@@ -475,6 +478,47 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual(child_env['LD_LIBRARY_PATH'],
                              '/data/data/com.termux/files/usr/lib:/work/runtime/runtime-libs/lib')
 
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_clangxx_override_injects_cfloat_at_final_compiler_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            prefix_bin = prefix / 'bin'
+            prefix_bin.mkdir(parents=True)
+            log = root / 'clangxx-args'
+            original = prefix_bin / 'clang++'
+            original.write_text(
+                f'#!/bin/sh\nprintf "%s\\n" "$@" > {shlex.quote(str(log))}\n',
+                encoding='utf-8')
+            original.chmod(0o755)
+            MODULE['install_builder_clangxx_override'](str(prefix))
+            result = subprocess.run(
+                [str(prefix_bin / 'clang++'), '-c', 'source.cc'],
+                capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            self.assertTrue((prefix_bin / 'clang++.hermes-real').is_file())
+            self.assertIn('-include\ncfloat\n-c\nsource.cc\n',
+                          log.read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_build_packages_installs_final_clangxx_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            prefix_bin = prefix / 'bin'
+            prefix_bin.mkdir(parents=True)
+            original = prefix_bin / 'clang++'
+            original.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            original.chmod(0o755)
+            with mock.patch.dict(os.environ, {'PREFIX': str(prefix)}, clear=False):
+                with mock.patch.object(MODULE['subprocess'], 'run'):
+                    MODULE['build_packages'](
+                        root / 'builder', root / 'output', [],
+                        {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
+            self.assertTrue((prefix_bin / 'clang++.hermes-real').is_file())
+            self.assertIn('set -- -include cfloat "$@"',
+                          (prefix_bin / 'clang++').read_text(encoding='utf-8'))
+
     def test_codec_receipt_records_force_rebuild_flag(self):
         source = Path(__file__).with_name('codec_build.py').read_text(encoding='utf-8')
         receipt_command = source.split("'command':", 1)[1].split('}),', 1)[0]
@@ -499,7 +543,7 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('write_cross "$triplet$api-clang"', overlay)
         self.assertIn('case \\"\\$0\\" in *-cpp|cpp)', overlay)
         self.assertIn('if [ "$compiler" = clang++ ]; then', overlay)
-        self.assertIn('-include float.h', overlay)
+        self.assertIn('-include cfloat', overlay)
         self.assertIn('write_cpp "$triplet-cpp"', overlay)
         self.assertIn('/data/data/com.termux/files/usr/bin/termux-elf-cleaner', mover)
         self.assertIn('*/termux-elf-cleaner', mover)
@@ -507,7 +551,7 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('/data/data/com.termux/files/usr/bin/cmake', mover)
         self.assertIn('target=${base%-clang++}', copier)
         self.assertIn('target=${base%-cpp}', copier)
-        self.assertIn('set -- -include float.h', copier)
+        self.assertIn('set -- -include cfloat', copier)
         self.assertIn('set -- -E', copier)
         self.assertIn('cp_delegate=', mover)
         self.assertIn('cp.hermes-real', mover)
@@ -601,7 +645,46 @@ class CodecBuildTests(unittest.TestCase):
                              (0, source.read_bytes()), result.stderr)
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
-    def test_generated_clangxx_wrapper_injects_float_header(self):
+    def test_overlay_replaces_cached_prefix_cp_for_distinct_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            prefix_bin = prefix / 'bin'
+            prefix_bin.mkdir(parents=True)
+            original = prefix_bin / 'cp'
+            original.write_text('#!/bin/sh\nexec /bin/cp "$@"\n', encoding='utf-8')
+            original.chmod(0o755)
+            original_rm = prefix_bin / 'rm'
+            original_rm.write_text('#!/bin/sh\nexec /bin/rm "$@"\n', encoding='utf-8')
+            original_rm.chmod(0o755)
+            tool_dir = MODULE['create_builder_host_tools'](root, str(prefix))
+            lower = root / 'lower'
+            (lower / 'bin').mkdir(parents=True)
+            target = root / 'toolchain'
+            source = root / 'compiler-source'
+            destination = target / 'bin/aarch64-linux-android-clang++'
+            source.write_text('original compiler bytes\n', encoding='utf-8')
+            script = '\n'.join([
+                'set -eu',
+                f'export PATH={shlex.quote(str(prefix_bin))}:$PATH',
+                f'cp {shlex.quote(str(source))} {shlex.quote(str(root / "cached-copy"))}',
+                f'{shlex.quote(str(tool_dir / "fuse-overlayfs"))} '
+                f'{shlex.quote(str(target))} lowerdir={shlex.quote(str(lower))}',
+                f'export PATH={shlex.quote(str(target / "bin"))}:$PATH',
+                f'cp {shlex.quote(str(source))} {shlex.quote(str(destination))}',
+            ])
+            environment = dict(os.environ)
+            environment['TERMUX_PREFIX'] = str(prefix)
+            environment['HERMES_HOST_TOOLS'] = str(tool_dir)
+            result = subprocess.run(
+                ['bash', '-c', script], capture_output=True, text=True,
+                timeout=3, check=False, env=environment)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            self.assertIn('set -- -include cfloat "$@"',
+                          destination.read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_generated_clangxx_wrapper_injects_cfloat_header(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             prefix = root / 'prefix'
@@ -636,10 +719,10 @@ class CodecBuildTests(unittest.TestCase):
                 [str(wrapper), '-c', 'source.cc'],
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
-            self.assertIn('-include\nfloat.h\n', log.read_text(encoding='utf-8'))
+            self.assertIn('-include\ncfloat\n', log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
-    def test_cp_interceptor_generates_clangxx_wrapper_with_float_header(self):
+    def test_cp_interceptor_generates_clangxx_wrapper_with_cfloat_header(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             prefix = root / 'prefix'
@@ -680,7 +763,7 @@ class CodecBuildTests(unittest.TestCase):
                 [str(destination), '-c', 'source.cc'],
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
-            self.assertIn('-include\nfloat.h\n', log.read_text(encoding='utf-8'))
+            self.assertIn('-include\ncfloat\n', log.read_text(encoding='utf-8'))
 
     def test_build_packages_wraps_dependency_tar_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
