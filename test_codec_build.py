@@ -197,6 +197,7 @@ class CodecBuildTests(unittest.TestCase):
             self.assertIn('-I', command)
             self.assertIn('-f', command)
             self.assertNotIn('-F', command)
+            self.assertIn('-include cfloat', run.call_args.kwargs['env']['CXXFLAGS'])
 
     @unittest.skipUnless(os.name == 'posix' and hasattr(os, 'O_NOFOLLOW'),
                          'requires POSIX no-follow directory opens')

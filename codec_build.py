@@ -582,6 +582,7 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     env['PATH'] = str(host_tools) + os.pathsep + env.get('PATH', '')
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
+    env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include cfloat').strip()
     env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
     subprocess.run(command, cwd=builder, env=env, check=True)
     found = {}
