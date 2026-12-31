@@ -566,6 +566,39 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual((result.returncode, destination.read_bytes()),
                              (0, source.read_bytes()), result.stderr)
 
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_overlay_copies_cp_into_distinct_toolchain_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            prefix_bin = prefix / 'bin'
+            prefix_bin.mkdir(parents=True)
+            original = prefix_bin / 'cp'
+            original.write_text('#!/bin/sh\nexec /bin/cp "$@"\n', encoding='utf-8')
+            original.chmod(0o755)
+            tool_dir = MODULE['create_builder_host_tools'](root, str(prefix))
+            lower = root / 'lower'
+            (lower / 'bin').mkdir(parents=True)
+            target = root / 'toolchain'
+            environment = dict(os.environ)
+            environment['PATH'] = str(tool_dir) + os.pathsep + environment.get('PATH', '')
+            environment['TERMUX_PREFIX'] = str(prefix)
+            environment['HERMES_HOST_TOOLS'] = str(tool_dir)
+            overlay = subprocess.run(
+                [str(tool_dir / 'fuse-overlayfs'), str(target), f'lowerdir={lower}'],
+                capture_output=True, text=True, timeout=3, check=False, env=environment)
+            self.assertEqual((overlay.returncode, overlay.stderr), (0, ''), overlay.stdout)
+            self.assertTrue((target / 'bin/cp').is_file())
+            self.assertFalse((target / 'bin/cp.hermes-real').exists())
+            source = root / 'source'
+            destination = root / 'destination'
+            source.write_bytes(b'distinct target delegate\n')
+            result = subprocess.run(
+                [str(target / 'bin/cp'), str(source), str(destination)],
+                capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, destination.read_bytes()),
+                             (0, source.read_bytes()), result.stderr)
+
     def test_build_packages_wraps_dependency_tar_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

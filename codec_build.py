@@ -569,10 +569,14 @@ def create_builder_host_tools(root: Path, prefix: str):
         'done\n'
         'host_tools=${HERMES_HOST_TOOLS:-${0%/*}}\n'
         'if [ -f "$host_tools/cp" ]; then\n'
-        '    if [ ! -e "$target/bin/cp.hermes-real" ]; then\n'
-        '        "$prefix/bin/cp" -L "$target/bin/cp" "$target/bin/cp.hermes-real"\n'
+        '    if [ "$target" = "$prefix" ]; then\n'
+        '        if [ ! -e "$prefix/bin/cp.hermes-real" ]; then\n'
+        '            "$prefix/bin/cp" -L "$prefix/bin/cp" "$prefix/bin/cp.hermes-real"\n'
+        '        fi\n'
+        '        "$prefix/bin/cp.hermes-real" "$host_tools/cp" "$target/bin/cp"\n'
+        '    else\n'
+        '        "$prefix/bin/cp" "$host_tools/cp" "$target/bin/cp"\n'
         '    fi\n'
-        '    "$target/bin/cp.hermes-real" "$host_tools/cp" "$target/bin/cp"\n'
         'fi\n'
         ': > "$target/.hermes-overlay-emulated"\n', encoding='utf-8')
     (tool_dir / 'fuse-overlayfs').chmod(0o755)
