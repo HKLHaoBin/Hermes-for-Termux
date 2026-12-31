@@ -697,11 +697,17 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
             diagnostic.extend([ndk_bin / 'clang++', ndk_bin / 'clang'])
         diagnostic.extend(sorted(Path(env.get('HOME', '/nonexistent')).glob(
             '.termux-build/_cache/android-r*-v*/bin/aarch64-linux-android-clang++')))
+        print(f'HERMES compiler diagnostic paths: {diagnostic!r}', file=sys.stderr, flush=True)
         for path in diagnostic:
             try:
-                print(f'HERMES compiler entrypoint {path}:', file=sys.stderr)
-                print(path.read_text(encoding='utf-8')[:1000], file=sys.stderr)
-            except (OSError, UnicodeDecodeError) as error:
+                target = os.readlink(path) if path.is_symlink() else None
+                head = path.read_bytes()[:256]
+                print(
+                    f'HERMES compiler entrypoint {path}: '
+                    f'mode={path.stat().st_mode:o} size={path.stat().st_size} '
+                    f'symlink={target!r} head={head!r}',
+                    file=sys.stderr, flush=True)
+            except (OSError, UnicodeError) as error:
                 print(f'HERMES compiler entrypoint unreadable: {error!r}', file=sys.stderr)
         raise
     found = {}
