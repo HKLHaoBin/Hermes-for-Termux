@@ -443,7 +443,7 @@ def install_builder_tar_override(prefix: str):
         '    stage=/work/.termux-tar-stage-$$\n'
         '    mkdir "$stage"\n'
         "    trap 'rm -rf \"$stage\"' 0 1 2 3 15\n"
-        f"    {shlex.quote(str(real))} --no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -xJ -C \"$stage\" || exit $?\n"
+        f"    {shlex.quote(str(real))} --no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -xJ -C \"$stage\" \"$@\" || exit $?\n"
         '    cp -R -n --no-preserve=mode,ownership "$stage/data/." /data/\n'
         '    exit $?\n'
         'fi\n'
