@@ -489,13 +489,13 @@ def create_builder_host_tools(root: Path, prefix: str):
         f'        real_compiler={shlex.quote(prefix.rstrip("/") + "/bin/")}"$compiler.hermes-real"\n'
         '        if [ -x "$real_compiler" ]; then\n'
         '            case "$mode" in\n'
-        '                cxx) printf "%s\\n" "exec \\"$real_compiler\\" -include float.h -DFLT_MAX=__FLT_MAX__ --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest" ;;\n'
+        '                cxx) printf "%s\\n" "exec \\"$real_compiler\\" -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest" ;;\n'
         '                cpp) printf "%s\\n" "exec \\"$real_compiler\\" --target=$target --sysroot=\\"$toolroot/sysroot\\" -E \\"\\$@\\"" >> "$dest" ;;\n'
         '                *) printf "%s\\n" "exec \\"$real_compiler\\" --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest" ;;\n'
         '            esac\n'
         '        else\n'
         '            case "$mode" in\n'
-        '                cxx) printf "%s\\n" "set -- -include float.h -DFLT_MAX=__FLT_MAX__ \\"\\$@\\"" >> "$dest" ;;\n'
+        '                cxx) printf "%s\\n" "set -- -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ \\"\\$@\\"" >> "$dest" ;;\n'
         '                cpp) printf "%s\\n" "set -- -E \\"\\$@\\"" >> "$dest" ;;\n'
         '            esac\n'
         f'            printf "%s\\n" "exec {prefix.rstrip("/")}/bin/$compiler --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest"\n'
@@ -544,13 +544,13 @@ def create_builder_host_tools(root: Path, prefix: str):
         '    real="$prefix/bin/$compiler.hermes-real"\n'
         '    if [ -x "$real" ]; then\n'
         '        if [ "$compiler" = clang++ ]; then\n'
-        '            printf "%s\\n" "exec \\"$real\\" -include float.h -DFLT_MAX=__FLT_MAX__ --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
+        '            printf "%s\\n" "exec \\"$real\\" -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
         '        else\n'
         '            printf "%s\\n" "exec \\"$real\\" --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
         '        fi\n'
         '    else\n'
         '        if [ "$compiler" = clang++ ]; then\n'
-        '            printf "%s\\n" "set -- -include float.h -DFLT_MAX=__FLT_MAX__ \\"\\$@\\"" >> "$target/bin/$name"\n'
+        '            printf "%s\\n" "set -- -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ \\"\\$@\\"" >> "$target/bin/$name"\n'
         '        fi\n'
         '        printf "%s\\n" "exec \\"$prefix/bin/$compiler\\" --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" >> "$target/bin/$name"\n'
         '    fi\n'
@@ -648,7 +648,7 @@ def install_compiler_override(target: Path, header: str):
     require(real.is_file(), f'{target.name} delegate missing')
     target.write_text(
         '#!/bin/sh\n'
-        f'set -- -include {header} -DFLT_MAX=__FLT_MAX__ "$@"\n'
+        f'set -- -include {header} -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__ "$@"\n'
         f'exec {shlex.quote(str(real))} "$@"\n',
         encoding='utf-8')
     target.chmod(0o755)
@@ -704,7 +704,7 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     env['HERMES_HOST_TOOLS'] = str(host_tools)
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
-    env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include float.h -DFLT_MAX=__FLT_MAX__').strip()
+    env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__').strip()
     env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
     try:
         subprocess.run(command, cwd=builder, env=env, check=True)
@@ -771,13 +771,13 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
                 'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                 'clangxx_override': 'termux-prefix/bin/clang++',
                 'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
-                'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
+                'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                 'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                 'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
-                'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
+                'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                 'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
                 'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
-                'ndk_clang_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
+                'ndk_clang_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
             })
         require(build_host == expected_build_host, 'codec build host')
     packages = receipt.get('packages')
@@ -848,13 +848,13 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                        'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                        'clangxx_override': 'termux-prefix/bin/clang++',
                        'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
-                       'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
+                       'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                        'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                        'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
-                       'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
+                       'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__',
                        'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
                        'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
-                       'ndk_clang_injects': '-include float.h -DFLT_MAX=__FLT_MAX__'},
+                       'ndk_clang_injects': '-include float.h -DFLT_MAX=__FLT_MAX__ -DFLT_MIN=__FLT_MIN__'},
         'toolchain': {'ndk': policy['ndk']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],
