@@ -455,6 +455,37 @@ def create_builder_host_tools(root: Path, prefix: str):
         'fi\n'
         f'exec {shlex.quote(real_mv)} "$@"\n', encoding='utf-8')
     (tool_dir / 'mv').chmod(0o755)
+    (tool_dir / 'cp').write_text(
+        '#!/bin/sh\n'
+        'if [ "$#" = 2 ]; then\n'
+        '    dest=$2\n'
+        '    base=${dest##*/}\n'
+        '    compiler=\n'
+        '    target=\n'
+        '    mode=\n'
+        '    case "$base" in\n'
+        '        *-clang++) compiler=clang++; target=${base%-clang++}; mode=cxx ;;\n'
+        '        *-g++) compiler=clang++; target=${base%-g++}; mode=cxx ;;\n'
+        '        *-clang) compiler=clang; target=${base%-clang}; mode=c ;;\n'
+        '        *-gcc) compiler=clang; target=${base%-gcc}; mode=c ;;\n'
+        '        *-cpp) compiler=clang; target=${base%-cpp}; mode=cpp ;;\n'
+        '    esac\n'
+        '    if [ -n "$compiler" ]; then\n'
+        '        case "$target" in *[0-9]) ;; *) target="$target${TERMUX_PKG_API_LEVEL:-24}" ;; esac\n'
+        '        toolroot=${dest%/bin/*}\n'
+        f'        {shlex.quote(real_rm)} -f "$dest"\n'
+        '        printf "%s\\n" "#!/bin/sh" > "$dest"\n'
+        '        case "$mode" in\n'
+        '            cxx) printf "%s\\n" "set -- -include float.h \\"\\$@\\"" >> "$dest" ;;\n'
+        '            cpp) printf "%s\\n" "set -- -E \\"\\$@\\"" >> "$dest" ;;\n'
+        '        esac\n'
+        f'        printf "%s\\n" "exec {prefix.rstrip("/")}/bin/$compiler --target=$target --sysroot=\\"$toolroot/sysroot\\" \\"\\$@\\"" >> "$dest"\n'
+        '        chmod 755 "$dest"\n'
+        '        exit 0\n'
+        '    fi\n'
+        'fi\n'
+        f'exec {shlex.quote(real_cp)} "$@"\n', encoding='utf-8')
+    (tool_dir / 'cp').chmod(0o755)
     real_unzip = prefix.rstrip('/') + '/bin/unzip'
     (tool_dir / 'unzip').write_text(
         '#!/bin/sh\n'
