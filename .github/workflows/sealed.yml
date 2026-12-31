@@ -58,15 +58,17 @@ jobs:
           inputs=$(sha256sum .work/inputs/manifest.json | cut -d' ' -f1)
           docker pull --platform linux/arm64 "$image"
           printf 'aarch64\n' > .work/build/TERMUX_ARCH
-          sudo rm -rf .work/build/system-bin .work/build/built-packages
-          mkdir -p .work/build/system-bin .work/build/built-packages
+          sudo rm -rf .work/build/system-bin .work/build/built-packages .work/build/bin
+          mkdir -p .work/build/system-bin .work/build/built-packages .work/build/bin
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
             -v "$PWD/.work/build:/work" \
-            "$image" bash -c 'cp -a /system/bin/. /work/system-bin/ && rm -f /work/system-bin/app_process'
+            "$image" bash -c 'cp -a /system/bin/. /work/system-bin/ && rm -f /work/system-bin/app_process && cp -L /data/data/com.termux/files/usr/bin/bash /work/bin/sh'
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
+            --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \
             -v "$PWD/.work/build:/work" \
+            -v "$PWD/.work/build/bin/sh:/bin/sh:ro" \
             -v "$PWD/.work/build/system-bin:/system/bin:ro" \
             -v "$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH" \
             -v "$PWD/.work/build/built-packages:/data/data/.built-packages" \
