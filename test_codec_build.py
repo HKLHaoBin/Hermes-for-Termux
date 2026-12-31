@@ -88,6 +88,21 @@ class CodecBuildTests(unittest.TestCase):
         self.assertEqual(rows[0]['overlay_sha256'],
                          'd9c2e63005fc68330248c52bfde4125dfedbedb0cb6e66f9469570565134fb7d')
 
+    def test_locked_policy_pins_librav1e_android_rust_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'librav1e']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['target'], 'packages/librav1e/build.sh')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/librav1e.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('local hermes_original_on_device="$TERMUX_ON_DEVICE_BUILD"', overlay)
+        self.assertIn('export TERMUX_ON_DEVICE_BUILD=true', overlay)
+        self.assertIn('termux_setup_rust', overlay)
+        self.assertIn('termux_setup_cargo_c', overlay)
+        self.assertIn('export TERMUX_ON_DEVICE_BUILD="$hermes_original_on_device"', overlay)
+
     def test_stage_sources_rejects_package_set_or_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
