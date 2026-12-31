@@ -888,6 +888,57 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertIn('-include\nfloat.h\n', log.read_text(encoding='utf-8'))
 
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_cp_interceptor_prefers_saved_real_compiler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            prefix_bin = prefix / 'bin'
+            prefix_bin.mkdir(parents=True)
+            original_cp = prefix_bin / 'cp'
+            original_cp.write_text('#!/bin/sh\nexec /bin/cp "$@"\n', encoding='utf-8')
+            original_cp.chmod(0o755)
+            original_rm = prefix_bin / 'rm'
+            original_rm.write_text('#!/bin/sh\nexec /bin/rm "$@"\n', encoding='utf-8')
+            original_rm.chmod(0o755)
+            prefix_log = root / 'prefix-args'
+            real_log = root / 'real-args'
+            fake_clangxx = prefix_bin / 'clang++'
+            fake_clangxx.write_text(
+                f'#!/bin/sh\nprintf "prefix\\n" > {shlex.quote(str(prefix_log))}\n',
+                encoding='utf-8')
+            fake_clangxx.chmod(0o755)
+            real_clangxx = prefix_bin / 'clang++.hermes-real'
+            real_clangxx.write_text(
+                f'#!/bin/sh\nprintf "%s\\n" "$@" > {shlex.quote(str(real_log))}\n',
+                encoding='utf-8')
+            real_clangxx.chmod(0o755)
+            tool_dir = MODULE['create_builder_host_tools'](root, str(prefix))
+            lower = root / 'lower'
+            (lower / 'bin').mkdir(parents=True)
+            target = root / 'toolchain'
+            environment = dict(os.environ)
+            environment['PATH'] = str(tool_dir) + os.pathsep + environment.get('PATH', '')
+            environment['TERMUX_PREFIX'] = str(prefix)
+            environment['HERMES_HOST_TOOLS'] = str(tool_dir)
+            overlay = subprocess.run(
+                [str(tool_dir / 'fuse-overlayfs'), str(target), f'lowerdir={lower}'],
+                capture_output=True, text=True, timeout=3, check=False, env=environment)
+            self.assertEqual((overlay.returncode, overlay.stderr), (0, ''), overlay.stdout)
+            source = root / 'compiler-source'
+            source.write_text('original compiler bytes\n', encoding='utf-8')
+            destination = target / 'bin/aarch64-linux-android-clang++'
+            copied = subprocess.run(
+                [str(target / 'bin/cp'), '-L', str(source), str(destination)],
+                capture_output=True, text=True, timeout=3, check=False, env=environment)
+            self.assertEqual((copied.returncode, copied.stderr), (0, ''), copied.stdout)
+            result = subprocess.run(
+                [str(destination), '-c', 'source.cc'],
+                capture_output=True, text=True, timeout=3, check=False, env=environment)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            self.assertIn('-include\nfloat.h\n', real_log.read_text(encoding='utf-8'))
+            self.assertFalse(prefix_log.exists())
+
     def test_build_packages_wraps_dependency_tar_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
