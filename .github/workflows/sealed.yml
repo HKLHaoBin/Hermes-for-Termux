@@ -66,6 +66,7 @@ jobs:
             "$image" bash -c 'cp -a /system/bin/. /work/system-bin/ && rm -f /work/system-bin/app_process && cp -L /data/data/com.termux/files/usr/bin/bash /work/bin/sh'
           sudo chown -hR 1000:1000 .work/build
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
+            --tmpfs /tmp:uid=1000,gid=1000,mode=1777,exec \
             --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \
             -v "$PWD/.work/build:/work" \
             -v "$PWD/.work/build/system-bin:/system/bin:ro" \

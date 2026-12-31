@@ -402,6 +402,7 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn("cp /work/bin/sh /bin/sh && exec bash /recipe/codec.sh", script)
         codec_step = script.split('Build the locked codec closure on Bionic', 1)[1].split('Compile raw wheels on Bionic', 1)[0]
         self.assertIn('--tmpfs /bin', codec_step)
+        self.assertIn('--tmpfs /tmp:uid=1000,gid=1000,mode=1777,exec', codec_step)
 
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
         self.assertIn('$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH', script)
@@ -498,7 +499,7 @@ class CodecBuildTests(unittest.TestCase):
             tar = prefix / 'bin/tar'
             script = tar.read_text(encoding='utf-8')
             self.assertIn('''--no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -xJ -C "$stage" "$@"''', script)
-            self.assertIn('${PREFIX:-/data/data/com.termux/files/usr}/tmp/.termux-tar-stage-$$', script)
+            self.assertIn('/tmp/.termux-tar-stage-$$', script)
             self.assertIn('cp -R -n --no-preserve=mode,ownership', script)
             self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
 
