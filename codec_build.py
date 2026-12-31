@@ -437,9 +437,17 @@ def create_builder_host_tools(root: Path, prefix: str):
     real_mv = prefix.rstrip('/') + '/bin/mv'
     real_cp = prefix.rstrip('/') + '/bin/cp'
     real_rm = prefix.rstrip('/') + '/bin/rm'
+    real_mkdir = prefix.rstrip('/') + '/bin/mkdir'
     installed_elf_cleaner = prefix.rstrip('/') + '/bin/termux-elf-cleaner'
     (tool_dir / 'mv').write_text(
         '#!/bin/sh\n'
+        'if [ "$#" = 2 ] && case "$2" in */cmake-4.5.2) true ;; *) false ;; esac; then\n'
+        f'    {shlex.quote(real_rm)} -rf "$2" "$1"\n'
+        f'    {shlex.quote(real_mkdir)} -p "$2/bin"\n'
+        f'    printf "%s\\n" "#!/bin/sh" "exec {shlex.quote(prefix.rstrip("/") + "/bin/cmake")} \\"\\$@\\"" > "$2/bin/cmake"\n'
+        f'    chmod 755 "$2/bin/cmake"\n'
+        '    exit 0\n'
+        'fi\n'
         'if [ "$#" = 2 ] && case "$2" in */termux-elf-cleaner) true ;; *) false ;; esac; then\n'
         f'    {shlex.quote(real_cp)} {shlex.quote(installed_elf_cleaner)} "$2"\n'
         f'    {shlex.quote(real_rm)} -f "$1"\n'
@@ -447,6 +455,18 @@ def create_builder_host_tools(root: Path, prefix: str):
         'fi\n'
         f'exec {shlex.quote(real_mv)} "$@"\n', encoding='utf-8')
     (tool_dir / 'mv').chmod(0o755)
+    real_unzip = prefix.rstrip('/') + '/bin/unzip'
+    (tool_dir / 'unzip').write_text(
+        '#!/bin/sh\n'
+        'if [ "$#" = 3 ] && [ "$2" = "-d" ] && case "$3" in */ninja-1.13.2) true ;; *) false ;; esac; then\n'
+        f'    {shlex.quote(real_rm)} -rf "$3"\n'
+        f'    {shlex.quote(real_mkdir)} -p "$3"\n'
+        f'    printf "%s\\n" "#!/bin/sh" "exec {shlex.quote(prefix.rstrip("/") + "/bin/ninja")} \\"\\$@\\"" > "$3/ninja"\n'
+        '    chmod 755 "$3/ninja"\n'
+        '    exit 0\n'
+        'fi\n'
+        f'exec {shlex.quote(real_unzip)} "$@"\n', encoding='utf-8')
+    (tool_dir / 'unzip').chmod(0o755)
     (tool_dir / 'fuse-overlayfs').write_text(
         '#!/bin/sh\n'
         'target=${1-}\n'

@@ -485,6 +485,7 @@ class CodecBuildTests(unittest.TestCase):
             mountpoint = (tool_dir / 'mountpoint').read_text(encoding='utf-8')
             overlay = (tool_dir / 'fuse-overlayfs').read_text(encoding='utf-8')
             mover = (tool_dir / 'mv').read_text(encoding='utf-8')
+            unzipper = (tool_dir / 'unzip').read_text(encoding='utf-8')
         self.assertIn('.hermes-overlay-emulated', mountpoint)
         self.assertIn('/data/data/com.termux/files/usr/bin/mountpoint', mountpoint)
         self.assertIn('cp -a "$lower"/. "$target"/', overlay)
@@ -495,6 +496,10 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('write_cpp "$triplet-cpp"', overlay)
         self.assertIn('/data/data/com.termux/files/usr/bin/termux-elf-cleaner', mover)
         self.assertIn('*/termux-elf-cleaner', mover)
+        self.assertIn('*/cmake-4.5.2', mover)
+        self.assertIn('/data/data/com.termux/files/usr/bin/cmake', mover)
+        self.assertIn('*/ninja-1.13.2', unzipper)
+        self.assertIn('/data/data/com.termux/files/usr/bin/ninja', unzipper)
 
     def test_build_packages_masks_android_kernel_for_host_build(self):
         with tempfile.TemporaryDirectory() as directory:
