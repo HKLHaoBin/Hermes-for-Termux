@@ -68,7 +68,6 @@ jobs:
           docker run --rm --platform linux/arm64 --user 1000:1000 --network bridge \
             --tmpfs /bin:uid=1000,gid=1000,mode=0755,exec \
             -v "$PWD/.work/build:/work" \
-            -v "$PWD/.work/build/bin/sh:/bin/sh:ro" \
             -v "$PWD/.work/build/system-bin:/system/bin:ro" \
             -v "$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH" \
             -v "$PWD/.work/build/built-packages:/data/data/.built-packages" \
@@ -79,7 +78,7 @@ jobs:
             -v "$PWD/source-provenance.py:/recipe/source-provenance.py:ro" \
             -v "$PWD/materials.lock.json:/recipe/materials.lock.json:ro" \
             -v "$PWD/policy:/recipe/policy:ro" \
-            "$image" bash /recipe/codec.sh "$CANDIDATE_SHA" "$inputs" >"$RUNNER_TEMP/codec-build.log" 2>&1 || {
+            "$image" bash -c 'cp /work/bin/sh /bin/sh && exec bash /recipe/codec.sh "$1" "$2"' -- "$CANDIDATE_SHA" "$inputs" >"$RUNNER_TEMP/codec-build.log" 2>&1 || {
               echo "codec build failed; log follows" >&2
               cat "$RUNNER_TEMP/codec-build.log" >&2 || true
               exit 1

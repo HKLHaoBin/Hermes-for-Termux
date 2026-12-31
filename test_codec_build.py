@@ -398,7 +398,8 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('rm -f /work/system-bin/app_process', script)
         self.assertIn('system-bin:/system/bin:ro', script)
         self.assertIn("cp -L /data/data/com.termux/files/usr/bin/bash /work/bin/sh", script)
-        self.assertIn('bin/sh:/bin/sh:ro', script)
+        self.assertNotIn('bin/sh:/bin/sh:ro', script)
+        self.assertIn("cp /work/bin/sh /bin/sh && exec bash /recipe/codec.sh", script)
         codec_step = script.split('Build the locked codec closure on Bionic', 1)[1].split('Compile raw wheels on Bionic', 1)[0]
         self.assertIn('--tmpfs /bin', codec_step)
 
