@@ -35,13 +35,13 @@ class CodecBuildTests(unittest.TestCase):
                            'tar_delegates_to': '/data/data/com.termux/files/usr/bin/tar.hermes-real',
                            'clangxx_override': 'termux-prefix/bin/clang++',
                            'clangxx_delegates_to': '/data/data/com.termux/files/usr/bin/clang++.hermes-real',
-                           'clangxx_injects': '-include float.h',
+                           'clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
                            'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                            'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
-                           'ndk_clangxx_injects': '-include float.h',
+                           'ndk_clangxx_injects': '-include float.h -DFLT_MAX=__FLT_MAX__',
                            'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
                            'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
-                           'ndk_clang_injects': '-include float.h'},
+                           'ndk_clang_injects': '-include float.h -DFLT_MAX=__FLT_MAX__'},
             'toolchain': {'ndk': policy['ndk']},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1,
@@ -503,7 +503,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertTrue((prefix_bin / 'clang++.hermes-real').is_file())
-            self.assertIn('-include\nfloat.h\n-c\nsource.cc\n',
+            self.assertIn('-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-c\nsource.cc\n',
                           log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -525,7 +525,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertTrue((ndk_bin / 'clang.hermes-real').is_file())
-            self.assertIn('-include\nfloat.h\n-c\nsource.c\n',
+            self.assertIn('-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-c\nsource.c\n',
                           log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -547,7 +547,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertTrue((ndk_bin / 'clang++.hermes-real').is_file())
-            self.assertIn('-include\nfloat.h\n-c\nsource.cc\n',
+            self.assertIn('-include\nfloat.h\n-DFLT_MAX=__FLT_MAX__\n-c\nsource.cc\n',
                           log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -577,10 +577,10 @@ class CodecBuildTests(unittest.TestCase):
                         {'jobs': 2, 'format': 'debian', 'library': 'bionic',
                          'ndk': {'directory': 'android-ndk-r30'}})
             self.assertTrue((ndk_bin / 'clang++.hermes-real').is_file())
-            self.assertIn('set -- -include float.h "$@"',
+            self.assertIn('set -- -include float.h -DFLT_MAX=__FLT_MAX__ "$@"',
                           ndk_clangxx.read_text(encoding='utf-8'))
             self.assertTrue((ndk_bin / 'clang.hermes-real').is_file())
-            self.assertIn('set -- -include float.h "$@"',
+            self.assertIn('set -- -include float.h -DFLT_MAX=__FLT_MAX__ "$@"',
                           ndk_clang.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -599,7 +599,7 @@ class CodecBuildTests(unittest.TestCase):
                         root / 'builder', root / 'output', [],
                         {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
             self.assertTrue((prefix_bin / 'clang++.hermes-real').is_file())
-            self.assertIn('set -- -include float.h "$@"',
+            self.assertIn('set -- -include float.h -DFLT_MAX=__FLT_MAX__ "$@"',
                           (prefix_bin / 'clang++').read_text(encoding='utf-8'))
 
     def test_codec_receipt_records_force_rebuild_flag(self):
@@ -763,7 +763,7 @@ class CodecBuildTests(unittest.TestCase):
                 ['bash', '-c', script], capture_output=True, text=True,
                 timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
-            self.assertIn('set -- -include float.h "$@"',
+            self.assertIn('set -- -include float.h -DFLT_MAX=__FLT_MAX__ "$@"',
                           destination.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -803,6 +803,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertIn('-include\nfloat.h\n', log.read_text(encoding='utf-8'))
+            self.assertIn('-DFLT_MAX=__FLT_MAX__\n', log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
     def test_generated_clangxx_wrapper_prefers_saved_real_compiler(self):
@@ -842,6 +843,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertIn('-include\nfloat.h\n', real_log.read_text(encoding='utf-8'))
+            self.assertIn('-DFLT_MAX=__FLT_MAX__\n', real_log.read_text(encoding='utf-8'))
             self.assertFalse(prefix_log.exists())
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
@@ -887,6 +889,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertIn('-include\nfloat.h\n', log.read_text(encoding='utf-8'))
+            self.assertIn('-DFLT_MAX=__FLT_MAX__\n', log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
     def test_cp_interceptor_prefers_saved_real_compiler(self):
@@ -937,6 +940,7 @@ class CodecBuildTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
             self.assertIn('-include\nfloat.h\n', real_log.read_text(encoding='utf-8'))
+            self.assertIn('-DFLT_MAX=__FLT_MAX__\n', real_log.read_text(encoding='utf-8'))
             self.assertFalse(prefix_log.exists())
 
     def test_build_packages_wraps_dependency_tar_permissions(self):
