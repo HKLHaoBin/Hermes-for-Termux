@@ -440,7 +440,7 @@ def install_builder_tar_override(prefix: str):
         'operation=${1-}\n'
         'shift\n'
         'if [ "$operation" = "xJ" ]; then\n'
-        '    stage=/tmp/.termux-tar-stage-$$\n'
+        '    stage="${PREFIX:-/data/data/com.termux/files/usr}/tmp/.termux-tar-stage-$$"\n'
         '    mkdir "$stage"\n'
         "    trap 'rm -rf \"$stage\"' 0 1 2 3 15\n"
         f"    {shlex.quote(str(real))} --no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -xJ -C \"$stage\" \"$@\" || exit $?\n"
