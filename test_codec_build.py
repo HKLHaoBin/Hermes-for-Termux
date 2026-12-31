@@ -493,6 +493,8 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('cp -a "$lower"/. "$target"/', overlay)
         self.assertIn(': > "$target/.hermes-overlay-emulated"', overlay)
         self.assertIn('--target=$triplet$api', overlay)
+        self.assertIn('target/bin/cp', overlay)
+        self.assertIn('HERMES_HOST_TOOLS', overlay)
         self.assertIn('write_cross "$triplet$api-clang"', overlay)
         self.assertIn('case \\"\\$0\\" in *-cpp|cpp)', overlay)
         self.assertIn('case \\"$compiler\\" in clang++)', overlay)

@@ -562,6 +562,10 @@ def create_builder_host_tools(root: Path, prefix: str):
         'for tool in llvm-ar llvm-ranlib llvm-strip llvm-nm llvm-objcopy llvm-readelf llvm-size llvm-strings llvm-as llvm-dwarfdump ld.lld lld; do\n'
         '    write_llvm "$tool" "$tool"\n'
         'done\n'
+        'host_tools=${HERMES_HOST_TOOLS:-${0%/*}}\n'
+        'if [ -f "$host_tools/cp" ]; then\n'
+        '    "$prefix/bin/cp" "$host_tools/cp" "$target/bin/cp"\n'
+        'fi\n'
         ': > "$target/.hermes-overlay-emulated"\n', encoding='utf-8')
     (tool_dir / 'fuse-overlayfs').chmod(0o755)
     return tool_dir
@@ -611,6 +615,7 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     if tar_path.is_file():
         install_builder_tar_override(prefix)
     env['PATH'] = str(host_tools) + os.pathsep + env.get('PATH', '')
+    env['HERMES_HOST_TOOLS'] = str(host_tools)
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
     env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include float.h').strip()
