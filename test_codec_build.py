@@ -405,6 +405,8 @@ class CodecBuildTests(unittest.TestCase):
 
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
         self.assertIn('$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH', script)
+        codec = (Path(__file__).parent / 'codec.sh').read_text(encoding='utf-8')
+        self.assertNotIn('ln -sf "$PREFIX/bin/sh" /bin/sh', codec)
 
     def test_codec_environment_inventory_does_not_require_bootstrapped_meson(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')

@@ -13,7 +13,9 @@ apt-get -o Acquire::Retries=4 update
 apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \
     libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file \
     cmake ninja autoconf automake bison flex libtool unzip curl
-ln -sf "$PREFIX/bin/sh" /bin/sh
+# The sealed container pre-populates a real writable /bin/sh before this script.
+# Do not symlink it back to the Termux prefix: the image prefix may point back
+# to /bin, which would create a shell loop.
 export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so${LD_PRELOAD:+:$LD_PRELOAD}"
 mkdir -p "$PREFIX/tmp"
 export HOME=/work/codec-home HERMES_HOME=/work/codec-home/hermes
