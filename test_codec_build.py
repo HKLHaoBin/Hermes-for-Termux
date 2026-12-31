@@ -415,6 +415,14 @@ class CodecBuildTests(unittest.TestCase):
         inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
         self.assertNotIn(' meson ', inventory)
 
+    def test_codec_environment_installs_overlay_tools(self):
+        script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
+        install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('# The sealed container', 1)[0]
+        inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
+        for package in ('util-linux', 'fuse-overlayfs'):
+            self.assertIn(package, install)
+            self.assertIn(package, inventory)
+
     def test_codec_environment_does_not_preinstall_closure_target(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('ln -sf', 1)[0]
