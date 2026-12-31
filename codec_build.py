@@ -436,6 +436,7 @@ def create_builder_host_tools(root: Path, prefix: str):
     (tool_dir / 'mountpoint').chmod(0o755)
     real_mv = prefix.rstrip('/') + '/bin/mv'
     real_cp = prefix.rstrip('/') + '/bin/cp'
+    real_cp_delegate = prefix.rstrip('/') + '/bin/cp.hermes-real'
     real_rm = prefix.rstrip('/') + '/bin/rm'
     real_mkdir = prefix.rstrip('/') + '/bin/mkdir'
     installed_elf_cleaner = prefix.rstrip('/') + '/bin/termux-elf-cleaner'
@@ -449,7 +450,9 @@ def create_builder_host_tools(root: Path, prefix: str):
         '    exit 0\n'
         'fi\n'
         'if [ "$#" = 2 ] && case "$2" in */termux-elf-cleaner) true ;; *) false ;; esac; then\n'
-        f'    {shlex.quote(real_cp)} {shlex.quote(installed_elf_cleaner)} "$2"\n'
+        f'    cp_delegate={shlex.quote(real_cp_delegate)}\n'
+        f'    if [ ! -f "$cp_delegate" ] || [ -L "$cp_delegate" ]; then cp_delegate={shlex.quote(real_cp)}; fi\n'
+        f'    "$cp_delegate" {shlex.quote(installed_elf_cleaner)} "$2"\n'
         f'    {shlex.quote(real_rm)} -f "$1"\n'
         '    exit 0\n'
         'fi\n'
@@ -457,6 +460,8 @@ def create_builder_host_tools(root: Path, prefix: str):
     (tool_dir / 'mv').chmod(0o755)
     (tool_dir / 'cp').write_text(
         '#!/bin/sh\n'
+        f'cp_delegate={shlex.quote(real_cp_delegate)}\n'
+        f'if [ ! -f "$cp_delegate" ] || [ -L "$cp_delegate" ]; then cp_delegate={shlex.quote(real_cp)}; fi\n'
         'if [ "$#" = 2 ]; then\n'
         '    dest=$2\n'
         '    base=${dest##*/}\n'
@@ -484,7 +489,7 @@ def create_builder_host_tools(root: Path, prefix: str):
         '        exit 0\n'
         '    fi\n'
         'fi\n'
-        f'exec {shlex.quote(real_cp)} "$@"\n', encoding='utf-8')
+        'exec "$cp_delegate" "$@"\n', encoding='utf-8')
     (tool_dir / 'cp').chmod(0o755)
     real_unzip = prefix.rstrip('/') + '/bin/unzip'
     (tool_dir / 'unzip').write_text(
@@ -564,7 +569,10 @@ def create_builder_host_tools(root: Path, prefix: str):
         'done\n'
         'host_tools=${HERMES_HOST_TOOLS:-${0%/*}}\n'
         'if [ -f "$host_tools/cp" ]; then\n'
-        '    "$prefix/bin/cp" "$host_tools/cp" "$target/bin/cp"\n'
+        '    if [ ! -e "$target/bin/cp.hermes-real" ]; then\n'
+        '        "$prefix/bin/cp" -L "$target/bin/cp" "$target/bin/cp.hermes-real"\n'
+        '    fi\n'
+        '    "$target/bin/cp.hermes-real" "$host_tools/cp" "$target/bin/cp"\n'
         'fi\n'
         ': > "$target/.hermes-overlay-emulated"\n', encoding='utf-8')
     (tool_dir / 'fuse-overlayfs').chmod(0o755)

@@ -508,6 +508,10 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('target=${base%-cpp}', copier)
         self.assertIn('set -- -include float.h', copier)
         self.assertIn('set -- -E', copier)
+        self.assertIn('cp_delegate=', mover)
+        self.assertIn('cp.hermes-real', mover)
+        self.assertIn('cp_delegate=', copier)
+        self.assertIn('cp.hermes-real', copier)
         self.assertIn('/data/data/com.termux/files/usr/bin/cp', copier)
         self.assertIn('/data/data/com.termux/files/usr/bin/ninja', unzipper)
 
@@ -528,6 +532,39 @@ class CodecBuildTests(unittest.TestCase):
             if os.name == 'posix':
                 result = subprocess.run([str(uname), '-o'], capture_output=True, text=True, check=False)
                 self.assertEqual((result.returncode, result.stdout), (0, 'GNU/Linux\n'), result.stderr)
+
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_host_cp_delegates_to_preserved_cp_after_overlay_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            prefix_bin = prefix / 'bin'
+            prefix_bin.mkdir(parents=True)
+            original = prefix_bin / 'cp'
+            original.write_text('#!/bin/sh\nexec /bin/cp "$@"\n', encoding='utf-8')
+            original.chmod(0o755)
+            tool_dir = MODULE['create_builder_host_tools'](root, str(prefix))
+            lower = root / 'lower'
+            lower.mkdir()
+            environment = dict(os.environ)
+            environment['PATH'] = str(tool_dir) + os.pathsep + environment.get('PATH', '')
+            environment['TERMUX_PREFIX'] = str(prefix)
+            environment['HERMES_HOST_TOOLS'] = str(tool_dir)
+            overlay = subprocess.run(
+                [str(tool_dir / 'fuse-overlayfs'), str(prefix), f'lowerdir={lower}'],
+                capture_output=True, text=True, timeout=3, check=False, env=environment)
+            self.assertEqual((overlay.returncode, overlay.stderr), (0, ''), overlay.stdout)
+            self.assertTrue((prefix_bin / 'cp.hermes-real').is_file())
+            self.assertNotEqual((prefix_bin / 'cp').read_bytes(),
+                                (prefix_bin / 'cp.hermes-real').read_bytes())
+            source = root / 'source'
+            destination = root / 'destination'
+            source.write_bytes(b'preserve this byte stream\n')
+            result = subprocess.run(
+                [str(tool_dir / 'cp'), str(source), str(destination)],
+                capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, destination.read_bytes()),
+                             (0, source.read_bytes()), result.stderr)
 
     def test_build_packages_wraps_dependency_tar_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
