@@ -419,9 +419,10 @@ class CodecBuildTests(unittest.TestCase):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
         install = script.split('apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \\\n', 1)[1].split('# The sealed container', 1)[0]
         inventory = script.split("dpkg-query -W -f=", 1)[1].split("| sort", 1)[0]
-        for package in ('util-linux', 'fuse-overlayfs'):
-            self.assertIn(package, install)
-            self.assertIn(package, inventory)
+        self.assertIn('util-linux', install)
+        self.assertIn('util-linux', inventory)
+        self.assertNotIn('fuse-overlayfs', install)
+        self.assertNotIn('fuse-overlayfs', inventory)
 
     def test_codec_environment_does_not_preinstall_closure_target(self):
         script = Path(__file__).with_name('codec.sh').read_text(encoding='utf-8')
@@ -475,6 +476,16 @@ class CodecBuildTests(unittest.TestCase):
         receipt_command = source.split("'command':", 1)[1].split('}),', 1)[0]
         self.assertIn("'-f'", receipt_command)
         self.assertNotIn("'-F'", receipt_command)
+
+    def test_builder_host_tools_emulate_overlay_mount(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool_dir = MODULE['create_builder_host_tools'](Path(directory), '/data/data/com.termux/files/usr')
+            mountpoint = (tool_dir / 'mountpoint').read_text(encoding='utf-8')
+            overlay = (tool_dir / 'fuse-overlayfs').read_text(encoding='utf-8')
+        self.assertIn('.hermes-overlay-emulated', mountpoint)
+        self.assertIn('/data/data/com.termux/files/usr/bin/mountpoint', mountpoint)
+        self.assertIn('cp -a "$lower"/. "$target"/', overlay)
+        self.assertIn(': > "$target/.hermes-overlay-emulated"', overlay)
 
     def test_build_packages_masks_android_kernel_for_host_build(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -425,6 +425,30 @@ def create_builder_host_tools(root: Path, prefix: str):
         f'    exec {shlex.quote(real_uname)} "$@"\n'
         'fi\n', encoding='utf-8')
     (tool_dir / 'uname').chmod(0o755)
+    real_mountpoint = prefix.rstrip('/') + '/bin/mountpoint'
+    (tool_dir / 'mountpoint').write_text(
+        '#!/bin/sh\n'
+        'if [ "${1-}" = "-q" ] && [ -f "${2-}/.hermes-overlay-emulated" ]; then\n'
+        '    exit 0\n'
+        'fi\n'
+        f'exec {shlex.quote(real_mountpoint)} "$@"\n', encoding='utf-8')
+    (tool_dir / 'mountpoint').chmod(0o755)
+    (tool_dir / 'fuse-overlayfs').write_text(
+        '#!/bin/sh\n'
+        'target=${1-}\n'
+        'shift\n'
+        'lower=\n'
+        'while [ "$#" -gt 0 ]; do\n'
+        '    case "$1" in\n'
+        '        lowerdir=*) lower=${1#lowerdir=} ;;\n'
+        '    esac\n'
+        '    shift\n'
+        'done\n'
+        '[ -n "$target" ] && [ -n "$lower" ] || exit 2\n'
+        'mkdir -p "$target"\n'
+        'cp -a "$lower"/. "$target"/\n'
+        ': > "$target/.hermes-overlay-emulated"\n', encoding='utf-8')
+    (tool_dir / 'fuse-overlayfs').chmod(0o755)
     return tool_dir
 
 
