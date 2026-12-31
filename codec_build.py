@@ -447,7 +447,7 @@ def install_builder_tar_override(prefix: str):
         '    cp -R -n --no-preserve=mode,ownership "$stage/data/." /data/\n'
         '    exit $?\n'
         'fi\n'
-        f'exec {shlex.quote(str(real))} "$operation" --no-same-owner --no-same-permissions "$@"\n',
+        f'exec {shlex.quote(str(real))} --no-same-owner --no-same-permissions "$operation" "$@"\n',
         encoding='utf-8')
     target.chmod(0o755)
     return target, real
