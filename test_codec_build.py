@@ -499,7 +499,8 @@ class CodecBuildTests(unittest.TestCase):
                         {'jobs': 2, 'format': 'debian', 'library': 'bionic'})
             tar = prefix / 'bin/tar'
             script = tar.read_text(encoding='utf-8')
-            self.assertIn('''--no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -xJ -C "$stage" "$@"''', script)
+            self.assertIn('''--no-same-owner --no-same-permissions --no-overwrite-dir --transform='s#^.$#data#' -xJ -C "$stage"''', script)
+            self.assertNotIn(' -C "$stage" "$@"', script)
             self.assertIn('/tar-stage/.termux-tar-stage-$$', script)
             self.assertIn('cp -R -n --no-preserve=mode,ownership', script)
             self.assertTrue((prefix / 'bin/tar.hermes-real').is_file())
