@@ -489,6 +489,8 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('/data/data/com.termux/files/usr/bin/mountpoint', mountpoint)
         self.assertIn('cp -a "$lower"/. "$target"/', overlay)
         self.assertIn(': > "$target/.hermes-overlay-emulated"', overlay)
+        self.assertIn('--target=$triplet$api', overlay)
+        self.assertIn('write_cross "$triplet$api-clang"', overlay)
         self.assertIn('/data/data/com.termux/files/usr/bin/termux-elf-cleaner', mover)
         self.assertIn('*/termux-elf-cleaner', mover)
 
