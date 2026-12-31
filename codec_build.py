@@ -433,6 +433,19 @@ def create_builder_host_tools(root: Path, prefix: str):
         'fi\n'
         f'exec {shlex.quote(real_mountpoint)} "$@"\n', encoding='utf-8')
     (tool_dir / 'mountpoint').chmod(0o755)
+    real_mv = prefix.rstrip('/') + '/bin/mv'
+    real_cp = prefix.rstrip('/') + '/bin/cp'
+    real_rm = prefix.rstrip('/') + '/bin/rm'
+    installed_elf_cleaner = prefix.rstrip('/') + '/bin/termux-elf-cleaner'
+    (tool_dir / 'mv').write_text(
+        '#!/bin/sh\n'
+        'if [ "$#" = 2 ] && case "$2" in */termux-elf-cleaner) true ;; *) false ;; esac; then\n'
+        f'    {shlex.quote(real_cp)} {shlex.quote(installed_elf_cleaner)} "$2"\n'
+        f'    {shlex.quote(real_rm)} -f "$1"\n'
+        '    exit 0\n'
+        'fi\n'
+        f'exec {shlex.quote(real_mv)} "$@"\n', encoding='utf-8')
+    (tool_dir / 'mv').chmod(0o755)
     (tool_dir / 'fuse-overlayfs').write_text(
         '#!/bin/sh\n'
         'target=${1-}\n'

@@ -12,7 +12,7 @@ rm -f "$PREFIX/etc/apt/sources.list.d/"*.list
 apt-get -o Acquire::Retries=4 update
 apt-get -o Acquire::Retries=4 -o Dpkg::Options::=--force-confnew install -y --no-install-recommends \
     libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file \
-    cmake ninja autoconf automake bison flex libtool unzip curl util-linux
+    cmake ninja autoconf automake bison flex libtool unzip curl util-linux termux-elf-cleaner
 # The sealed container pre-populates a real writable /bin/sh before this script.
 # Do not symlink it back to the Termux prefix: the image prefix may point back
 # to /bin, which would create a shell loop.
@@ -84,7 +84,7 @@ test "$(git -C /work/termux-packages rev-parse HEAD^{tree})" = "$BUILDER_TREE"
 {
   printf '{"schema":1,"packages":['
   dpkg-query -W -f='{"name":"${binary:Package}","version":"${Version}"}\n' \
-    libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file cmake ninja autoconf automake bison flex libtool unzip curl util-linux \
+    libc++ clang rust make git binutils pkg-config openssl patchelf jq termux-exec gnupg python-pip cargo-c file cmake ninja autoconf automake bison flex libtool unzip curl util-linux termux-elf-cleaner \
     | sort | paste -sd, -
   printf '],"rust":"'
   rustc -vV | tr '\n' ';' | sed 's/"/\\"/g'
