@@ -687,7 +687,22 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
     env['TERMUX_BUILD_IGNORE_LOCK'] = 'true'
     env['CXXFLAGS'] = (env.get('CXXFLAGS', '') + ' -include float.h').strip()
     env['TERMUX_PKG_MAKE_PROCESSES'] = str(policy['jobs'])
-    subprocess.run(command, cwd=builder, env=env, check=True)
+    try:
+        subprocess.run(command, cwd=builder, env=env, check=True)
+    except subprocess.CalledProcessError:
+        diagnostic = [Path(prefix) / 'bin/clang++', Path(prefix) / 'bin/clang']
+        if ndk_root and isinstance(ndk, dict) and isinstance(ndk.get('directory'), str):
+            ndk_bin = Path(ndk_root) / 'lib' / ndk['directory'] / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
+            diagnostic.extend([ndk_bin / 'clang++', ndk_bin / 'clang'])
+        diagnostic.extend(sorted(Path(env.get('HOME', '/nonexistent')).glob(
+            '.termux-build/_cache/android-r*-v*/bin/aarch64-linux-android-clang++')))
+        for path in diagnostic:
+            try:
+                print(f'HERMES compiler entrypoint {path}:', file=sys.stderr)
+                print(path.read_text(encoding='utf-8')[:1000], file=sys.stderr)
+            except (OSError, UnicodeDecodeError) as error:
+                print(f'HERMES compiler entrypoint unreadable: {error!r}', file=sys.stderr)
+        raise
     found = {}
     for path in sorted(output.glob('*.deb')):
         meta = deb_metadata(path)
