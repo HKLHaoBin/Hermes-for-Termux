@@ -397,8 +397,9 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('cp -a /system/bin/. /work/system-bin/', script)
         self.assertIn('rm -f /work/system-bin/app_process', script)
         self.assertIn('system-bin:/system/bin:ro', script)
+        codec_step = script.split('Build the locked codec closure on Bionic', 1)[1].split('Compile raw wheels on Bionic', 1)[0]
+        self.assertNotIn('--tmpfs /bin', codec_step)
 
-        script = (Path(__file__).parent / '.github/workflows/sealed.yml').read_text(encoding='utf-8')
         self.assertIn("printf 'aarch64\\n' > .work/build/TERMUX_ARCH", script)
         self.assertIn('$PWD/.work/build/TERMUX_ARCH:/data/TERMUX_ARCH', script)
 
