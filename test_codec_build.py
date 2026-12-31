@@ -673,7 +673,7 @@ class CodecBuildTests(unittest.TestCase):
             source.write_text('original compiler bytes\n', encoding='utf-8')
             destination = target / 'bin/aarch64-linux-android-clang++'
             copied = subprocess.run(
-                [str(target / 'bin/cp'), str(source), str(destination)],
+                [str(target / 'bin/cp'), '-L', str(source), str(destination)],
                 capture_output=True, text=True, timeout=3, check=False, env=environment)
             self.assertEqual((copied.returncode, copied.stderr), (0, ''), copied.stdout)
             result = subprocess.run(
