@@ -489,7 +489,7 @@ def create_builder_host_tools(root: Path, prefix: str):
         '    compiler=$2\n'
         '    triplet=$3\n'
         '    rm -f "$target/bin/$name"\n'
-        '    printf "%s\\n" "#!/bin/sh" "case \\"\\$0\\" in *-cpp|cpp) set -- -E \\"\\$@\\" ;; esac" "exec \\"$prefix/bin/$compiler\\" --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" > "$target/bin/$name"\n'
+        '    printf "%s\\n" "#!/bin/sh" "case \\"\\$0\\" in *-cpp|cpp) set -- -E \\"\\$@\\" ;; esac" "case \\"$compiler\\" in clang++) set -- -include cfloat \\"\\$@\\" ;; esac" "exec \\"$prefix/bin/$compiler\\" --target=$triplet$api --sysroot=\\"$sysroot\\" \\"\\$@\\"" > "$target/bin/$name"\n'
         '    chmod +x "$target/bin/$name"\n'
         '}\n'
         'write_llvm() {\n'
