@@ -38,7 +38,10 @@ class CodecBuildTests(unittest.TestCase):
                            'clangxx_injects': '-include float.h',
                            'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                            'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
-                           'ndk_clangxx_injects': '-include float.h'},
+                           'ndk_clangxx_injects': '-include float.h',
+                           'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
+                           'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
+                           'ndk_clang_injects': '-include float.h'},
             'toolchain': {'ndk': policy['ndk']},
             'packages': [{'name': name, 'version': '1', 'filename': f'{name}_1_aarch64.deb',
                           'sha256': 'e' * 64, 'size': 1,
@@ -504,6 +507,28 @@ class CodecBuildTests(unittest.TestCase):
                           log.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
+    def test_ndk_clang_override_injects_float_header_at_final_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ndk_bin = (root / 'lib/android-ndk-r30/toolchains/llvm/prebuilt/'
+                       'linux-x86_64/bin')
+            ndk_bin.mkdir(parents=True)
+            log = root / 'ndk-clang-args'
+            original = ndk_bin / 'clang'
+            original.write_text(
+                f'#!/bin/sh\nprintf "%s\\n" "$@" > {shlex.quote(str(log))}\n',
+                encoding='utf-8')
+            original.chmod(0o755)
+            MODULE['install_ndk_clang_override'](str(root / 'lib'), 'android-ndk-r30')
+            result = subprocess.run(
+                [str(ndk_bin / 'clang'), '-c', 'source.c'],
+                capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            self.assertTrue((ndk_bin / 'clang.hermes-real').is_file())
+            self.assertIn('-include\nfloat.h\n-c\nsource.c\n',
+                          log.read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
     def test_ndk_clangxx_override_injects_float_header_at_final_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -540,6 +565,9 @@ class CodecBuildTests(unittest.TestCase):
             ndk_clangxx = ndk_bin / 'clang++'
             ndk_clangxx.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
             ndk_clangxx.chmod(0o755)
+            ndk_clang = ndk_bin / 'clang'
+            ndk_clang.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            ndk_clang.chmod(0o755)
             with mock.patch.dict(os.environ, {
                     'PREFIX': str(root / 'prefix'), 'HOME': str(root / 'home')},
                     clear=False):
@@ -551,6 +579,9 @@ class CodecBuildTests(unittest.TestCase):
             self.assertTrue((ndk_bin / 'clang++.hermes-real').is_file())
             self.assertIn('set -- -include float.h "$@"',
                           ndk_clangxx.read_text(encoding='utf-8'))
+            self.assertTrue((ndk_bin / 'clang.hermes-real').is_file())
+            self.assertIn('set -- -include float.h "$@"',
+                          ndk_clang.read_text(encoding='utf-8'))
 
     @unittest.skipUnless(os.name == 'posix', 'requires a POSIX shell')
     def test_build_packages_installs_final_clangxx_override(self):

@@ -621,15 +621,15 @@ def install_builder_tar_override(prefix: str):
     return target, real
 
 
-def install_clangxx_override(target: Path):
+def install_compiler_override(target: Path, header: str):
     real = target.with_name(target.name + '.hermes-real')
-    require(target.is_file(), 'Termux clang++ is not available')
+    require(target.is_file(), f'{target.name} is not available')
     if not real.exists():
         target.replace(real)
-    require(real.is_file(), 'Termux clang++ delegate missing')
+    require(real.is_file(), f'{target.name} delegate missing')
     target.write_text(
         '#!/bin/sh\n'
-        'set -- -include float.h "$@"\n'
+        f'set -- -include {header} "$@"\n'
         f'exec {shlex.quote(str(real))} "$@"\n',
         encoding='utf-8')
     target.chmod(0o755)
@@ -637,13 +637,19 @@ def install_clangxx_override(target: Path):
 
 
 def install_builder_clangxx_override(prefix: str):
-    return install_clangxx_override(Path(prefix) / 'bin/clang++')
+    return install_compiler_override(Path(prefix) / 'bin/clang++', 'float.h')
 
 
 def install_ndk_clangxx_override(ndk_root: str, directory: str):
     target = (Path(ndk_root) / directory / 'toolchains/llvm/prebuilt/'
               'linux-x86_64/bin/clang++')
-    return install_clangxx_override(target)
+    return install_compiler_override(target, 'float.h')
+
+
+def install_ndk_clang_override(ndk_root: str, directory: str):
+    target = (Path(ndk_root) / directory / 'toolchains/llvm/prebuilt/'
+              'linux-x86_64/bin/clang')
+    return install_compiler_override(target, 'float.h')
 
 
 def build_packages(builder: Path, output: Path, packages: list[str], policy: dict):
@@ -671,6 +677,10 @@ def build_packages(builder: Path, output: Path, packages: list[str], policy: dic
                        / 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++')
         require(ndk_clangxx.is_file(), 'NDK clang++ is not available')
         install_ndk_clangxx_override(str(Path(ndk_root) / 'lib'), ndk['directory'])
+        ndk_clang = (Path(ndk_root) / 'lib' / ndk['directory']
+                     / 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang')
+        require(ndk_clang.is_file(), 'NDK clang is not available')
+        install_ndk_clang_override(str(Path(ndk_root) / 'lib'), ndk['directory'])
     env['PATH'] = str(host_tools) + os.pathsep + env.get('PATH', '')
     env['HERMES_HOST_TOOLS'] = str(host_tools)
     env['LD_LIBRARY_PATH'] = prefix + '/lib:/work/runtime/runtime-libs/lib'
@@ -725,6 +735,9 @@ def check_receipt_identity(receipt, head, inputs, builder_commit, builder_tree):
                 'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                 'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
                 'ndk_clangxx_injects': '-include float.h',
+                'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
+                'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
+                'ndk_clang_injects': '-include float.h',
             })
         require(build_host == expected_build_host, 'codec build host')
     packages = receipt.get('packages')
@@ -798,7 +811,10 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
                        'clangxx_injects': '-include float.h',
                        'ndk_clangxx_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++',
                        'ndk_clangxx_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.hermes-real',
-                       'ndk_clangxx_injects': '-include float.h'},
+                       'ndk_clangxx_injects': '-include float.h',
+                       'ndk_clang_override': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang',
+                       'ndk_clang_delegates_to': 'ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.hermes-real',
+                       'ndk_clang_injects': '-include float.h'},
         'toolchain': {'ndk': policy['ndk']},
         'source': {'manifest_sha256': staged['manifest_sha256'], 'lock_sha256': staged['lock_sha256'],
                    'archives': staged['archives'], 'recipes': staged['recipes'],
