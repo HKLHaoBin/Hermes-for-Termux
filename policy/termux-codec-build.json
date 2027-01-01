@@ -67,7 +67,7 @@
       "target": "packages/ffmpeg/build.sh",
       "overlay": "policy/termux-codec-dependency-overrides/ffmpeg.build.sh",
       "base_sha256": "789dbc0c392c6e6b55589e0a5b7a17d1f0f454f856fd9fbff5cf35632957341a",
-      "overlay_sha256": "9cff55abfb5a0116db6bf983a74f50b16a64464f10715ebac9679ae6d082378c",
+      "overlay_sha256": "f22558d38516f70055fca00230fa9758446be5283ed6ab0481164b9a11d9c224",
       "source_url": "https://www.ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz",
       "source_sha256": "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
       "source_size": 11732036,

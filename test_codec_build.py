@@ -121,6 +121,11 @@ class CodecBuildTests(unittest.TestCase):
         overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
         self.assertIn('TERMUX_PKG_BUILD_DEPENDS="opencl-headers, vulkan-headers, texinfo"', overlay)
 
+        self.assertIn('termux_step_pre_configure()', overlay)
+        self.assertIn('hermes_host_perl="$(PATH=/usr/bin:/bin command -v perl)"', overlay)
+        self.assertIn('exec "$hermes_host_perl" "$TERMUX_PREFIX/bin/texi2any" "\\$@"', overlay)
+        self.assertIn('PATH="$TERMUX_PKG_TMPDIR:$PATH"', overlay)
+
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
