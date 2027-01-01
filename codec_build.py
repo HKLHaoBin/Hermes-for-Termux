@@ -404,6 +404,15 @@ def deb_members(path: Path):
     return sorted(result, key=lambda row: row['member'])
 
 
+def member_key_delta(actual, locked):
+    actual_keys = {(row['member'], row['kind']) for row in actual}
+    locked_keys = {(row['member'], row['kind']) for row in locked}
+    return {
+        'missing': sorted(locked_keys - actual_keys),
+        'unexpected': sorted(actual_keys - locked_keys),
+    }
+
+
 def locked_material_members(materials: Path, package: str):
     lock = read_json(HERE / 'materials.lock.json')
     rows = [row for row in lock.get('materials', [])
@@ -820,9 +829,11 @@ def build(source_root: Path, builder: Path, cache: Path, materials: Path, output
         path, meta = generated[package]
         members = deb_members(path)
         locked, locked_meta = locked_material_members(materials, package)
-        require([(row['member'], row['kind']) for row in members]
-                == [(row['member'], row['kind']) for row in locked],
-                'generated package member set differs: ' + package)
+        delta = member_key_delta(members, locked)
+        require(not delta['missing'] and not delta['unexpected'],
+                'generated package member set differs: ' + package
+                + '; missing=' + repr(delta['missing'])
+                + '; unexpected=' + repr(delta['unexpected']))
         package_rows.append({'name': package, 'version': meta['Version'],
                              'architecture': meta['Architecture'], 'filename': path.name,
                              'sha256': digest_file(path), 'size': path.stat().st_size,

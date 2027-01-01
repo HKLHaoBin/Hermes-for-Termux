@@ -74,7 +74,29 @@ class CodecBuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE['check_receipt_identity'](receipt, 'a' * 40, 'f' * 64, 'c' * 40, 'd' * 40)
 
-    def test_locked_policy_pins_ffmpeg_libjxl_patch_overlay(self):
+    def test_deb_member_key_delta_reports_missing_and_unexpected(self):
+        actual = [
+            {'member': 'data/data/com.termux/files/usr/bin/ffmpeg', 'kind': 'file'},
+            {'member': 'data/data/com.termux/files/usr/lib/libavcodec.so', 'kind': 'link'},
+        ]
+        locked = [
+            {'member': 'data/data/com.termux/files/usr/bin/ffprobe', 'kind': 'file'},
+            {'member': 'data/data/com.termux/files/usr/lib/libavcodec.so', 'kind': 'file'},
+        ]
+        self.assertEqual(
+            MODULE['member_key_delta'](actual, locked),
+            {
+                'missing': [
+                    ('data/data/com.termux/files/usr/bin/ffprobe', 'file'),
+                    ('data/data/com.termux/files/usr/lib/libavcodec.so', 'file'),
+                ],
+                'unexpected': [
+                    ('data/data/com.termux/files/usr/bin/ffmpeg', 'file'),
+                    ('data/data/com.termux/files/usr/lib/libavcodec.so', 'link'),
+                ],
+            },
+        )
+
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
                 if row['package'] == 'ffmpeg']
