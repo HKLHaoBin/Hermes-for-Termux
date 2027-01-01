@@ -150,6 +150,23 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('stale libaom CMake reference', overlay)
         self.assertNotIn('find ', overlay)
 
+    def test_locked_policy_pins_libde265_flat_shared_library_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libde265' and row['target'] == 'packages/libde265/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         '5e1f44733ecadc54293bdfe4611b00c61d9dd1e1cefc24aa74948ad0b4157f19')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libde265.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('termux_step_post_make_install()', overlay)
+        self.assertIn('"$TERMUX_PREFIX"/lib/libde265.so.*', overlay)
+        self.assertIn('termux_error_exit', overlay)
+        self.assertIn('rm -f "$TERMUX_PREFIX/lib/libde265.so" "$TERMUX_PREFIX/lib/libde265.so.0"', overlay)
+        self.assertIn('mv "$hermes_libde265_real" "$TERMUX_PREFIX/lib/libde265.so"', overlay)
+        self.assertNotIn('find ', overlay)
+
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']

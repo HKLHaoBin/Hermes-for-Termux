@@ -85,6 +85,17 @@
       "cache_name": "libaom-3.15.1.tar.gz"
     },
     {
+      "package": "libde265",
+      "target": "packages/libde265/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libde265.build.sh",
+      "base_sha256": "5e1f44733ecadc54293bdfe4611b00c61d9dd1e1cefc24aa74948ad0b4157f19",
+      "overlay_sha256": "21e362538514aa4567936e3daf869a6e7de9ee81a7f153a0bc23d4a25b577b39",
+      "source_url": "https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz",
+      "source_sha256": "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905",
+      "source_size": 324452,
+      "cache_name": "libde265-1.1.3.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
