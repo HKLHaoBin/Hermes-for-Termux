@@ -99,7 +99,8 @@ class CodecBuildTests(unittest.TestCase):
 
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
-                if row['package'] == 'ffmpeg']
+                if row['package'] == 'ffmpeg'
+                and row['target'] == 'packages/ffmpeg/libavcodec-libjxlenc.c.patch']
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['target'],
                          'packages/ffmpeg/libavcodec-libjxlenc.c.patch')
@@ -109,6 +110,16 @@ class CodecBuildTests(unittest.TestCase):
                          'b0ea14a51b7efdce60b0b9b89224a01f0753e407104f2bde30dca5165320024d')
         self.assertEqual(rows[0]['overlay_sha256'],
                          'd9c2e63005fc68330248c52bfde4125dfedbedb0cb6e66f9469570565134fb7d')
+
+    def test_locked_policy_pins_ffmpeg_texinfo_docs_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'ffmpeg' and row['target'] == 'packages/ffmpeg/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         '789dbc0c392c6e6b55589e0a5b7a17d1f0f454f856fd9fbff5cf35632957341a')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('TERMUX_PKG_BUILD_DEPENDS="opencl-headers, vulkan-headers, texinfo"', overlay)
 
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
