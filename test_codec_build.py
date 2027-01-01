@@ -167,6 +167,24 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('mv "$hermes_libde265_real" "$TERMUX_PREFIX/lib/libde265.so"', overlay)
         self.assertNotIn('find ', overlay)
 
+    def test_locked_policy_pins_libjxl_flat_shared_library_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libjxl' and row['target'] == 'packages/libjxl/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         '2e00f6f08df9bfe948743b29de9d1f7f4472d27a1adc3b1be1b1cb6af5daec9b')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libjxl.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('termux_step_post_make_install()', overlay)
+        self.assertIn('for hermes_libjxl_name in libjxl libjxl_cms libjxl_threads', overlay)
+        self.assertIn('"$TERMUX_PREFIX"/lib/"$hermes_libjxl_name".so.*', overlay)
+        self.assertIn('termux_error_exit', overlay)
+        self.assertIn('rm -f "$TERMUX_PREFIX/lib/$hermes_libjxl_name.so"', overlay)
+        self.assertIn('mv "$hermes_libjxl_real" "$TERMUX_PREFIX/lib/$hermes_libjxl_name.so"', overlay)
+        self.assertNotIn('find ', overlay)
+
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
