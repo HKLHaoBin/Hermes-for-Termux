@@ -98,10 +98,13 @@ class CodecBuildTests(unittest.TestCase):
                          'policy/termux-codec-dependency-overrides/librav1e.build.sh')
         overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
         self.assertIn('local hermes_original_on_device="$TERMUX_ON_DEVICE_BUILD"', overlay)
+        self.assertIn('local hermes_original_package_manager="${TERMUX_APP_PACKAGE_MANAGER-}"', overlay)
         self.assertIn('export TERMUX_ON_DEVICE_BUILD=true', overlay)
+        self.assertIn('export TERMUX_APP_PACKAGE_MANAGER=apt', overlay)
         self.assertIn('termux_setup_rust', overlay)
         self.assertIn('termux_setup_cargo_c', overlay)
         self.assertIn('export TERMUX_ON_DEVICE_BUILD="$hermes_original_on_device"', overlay)
+        self.assertIn('unset TERMUX_APP_PACKAGE_MANAGER', overlay)
 
     def test_stage_sources_rejects_package_set_or_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:

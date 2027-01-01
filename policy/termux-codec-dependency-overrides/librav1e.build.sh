@@ -25,10 +25,17 @@ termux_step_pre_configure() {
 	# while locating those installed tools; keep host-mode semantics for the
 	# actual cross build.
 	local hermes_original_on_device="$TERMUX_ON_DEVICE_BUILD"
+	local hermes_original_package_manager="${TERMUX_APP_PACKAGE_MANAGER-}"
 	export TERMUX_ON_DEVICE_BUILD=true
+	export TERMUX_APP_PACKAGE_MANAGER=apt
 	termux_setup_rust
 	termux_setup_cargo_c
 	export TERMUX_ON_DEVICE_BUILD="$hermes_original_on_device"
+	if [[ -n "$hermes_original_package_manager" ]]; then
+		export TERMUX_APP_PACKAGE_MANAGER="$hermes_original_package_manager"
+	else
+		unset TERMUX_APP_PACKAGE_MANAGER
+	fi
 
 	export CARGO_BUILD_TARGET=$CARGO_TARGET_NAME
 
