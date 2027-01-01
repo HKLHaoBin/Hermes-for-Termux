@@ -44,6 +44,13 @@ termux_step_pre_configure() {
 	local env_host=$(printf '%s' "$CARGO_TARGET_NAME" | tr '[:lower:]-' '[:upper:]_')
 	export CARGO_TARGET_${env_host}_RUSTFLAGS+=" -C link-arg=$hermes_unwind_archive"
 	export RUSTFLAGS="${RUSTFLAGS-} -C link-arg=$hermes_unwind_archive"
+	local hermes_linker="$TMPDIR/hermes-rav1e-linker"
+	cat > "$hermes_linker" <<EOF
+#!/bin/sh
+exec "$CC" "\$@" -Wl,"$hermes_unwind_archive"
+EOF
+	chmod 755 "$hermes_linker"
+	export CARGO_TARGET_${env_host}_LINKER="$hermes_linker"
 
 	export CARGO_BUILD_TARGET=$CARGO_TARGET_NAME
 
