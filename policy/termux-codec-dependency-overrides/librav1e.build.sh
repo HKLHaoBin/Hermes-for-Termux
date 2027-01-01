@@ -37,6 +37,13 @@ termux_step_pre_configure() {
 		unset TERMUX_APP_PACKAGE_MANAGER
 	fi
 
+	local hermes_unwind_archive="$($CC -print-file-name=libunwind.a)"
+	if [[ "$hermes_unwind_archive" == "libunwind.a" || ! -f "$hermes_unwind_archive" ]]; then
+		termux_error_exit "NDK libunwind.a not found: $hermes_unwind_archive"
+	fi
+	local env_host=$(printf '%s' "$CARGO_TARGET_NAME" | tr '[:lower:]-' '[:upper:]_')
+	export CARGO_TARGET_${env_host}_RUSTFLAGS+=" -C link-arg=$hermes_unwind_archive"
+
 	export CARGO_BUILD_TARGET=$CARGO_TARGET_NAME
 
 	# clash with rust host build
