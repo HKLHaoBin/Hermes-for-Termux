@@ -74,6 +74,17 @@
       "cache_name": "ffmpeg-8.1.3.tar.xz"
     },
     {
+      "package": "libaom",
+      "target": "packages/libaom/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libaom.build.sh",
+      "base_sha256": "b8ed52cdfc797db01ba95307e21d528323ea2898af3f0269e3bc7a0dad7766ef",
+      "overlay_sha256": "c3b1df760d59d8a620b61c6300ede217bde1b50e16c2ac06e307cc0dfc07f28b",
+      "source_url": "https://storage.googleapis.com/aom-releases/libaom-3.15.1.tar.gz",
+      "source_sha256": "8ca0c52746174603500f0adb6f2a215d69c9ca2aab2acb3caa06fb791d8d01bf",
+      "source_size": 6623477,
+      "cache_name": "libaom-3.15.1.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
