@@ -78,7 +78,7 @@
       "target": "packages/libaom/build.sh",
       "overlay": "policy/termux-codec-dependency-overrides/libaom.build.sh",
       "base_sha256": "b8ed52cdfc797db01ba95307e21d528323ea2898af3f0269e3bc7a0dad7766ef",
-      "overlay_sha256": "6a5e90fb367b08710ed68105c31e19a721530d55f9a71d457d4d4f4fbe503c04",
+      "overlay_sha256": "a6bdc747d6aa90a7ec56b67537852eae6b0f60f0ccc23af9ad63e1d0b166170c",
       "source_url": "https://storage.googleapis.com/aom-releases/libaom-3.15.1.tar.gz",
       "source_sha256": "8ca0c52746174603500f0adb6f2a215d69c9ca2aab2acb3caa06fb791d8d01bf",
       "source_size": 6623477,
