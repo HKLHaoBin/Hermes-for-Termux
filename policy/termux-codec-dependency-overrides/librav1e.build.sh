@@ -43,6 +43,7 @@ termux_step_pre_configure() {
 	fi
 	local env_host=$(printf '%s' "$CARGO_TARGET_NAME" | tr '[:lower:]-' '[:upper:]_')
 	export CARGO_TARGET_${env_host}_RUSTFLAGS+=" -C link-arg=$hermes_unwind_archive"
+	export RUSTFLAGS="${RUSTFLAGS-} -C link-arg=$hermes_unwind_archive"
 
 	export CARGO_BUILD_TARGET=$CARGO_TARGET_NAME
 

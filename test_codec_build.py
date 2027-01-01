@@ -105,6 +105,7 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('termux_setup_cargo_c', overlay)
         self.assertIn('hermes_unwind_archive="$($CC -print-file-name=libunwind.a)"', overlay)
         self.assertIn('CARGO_TARGET_${env_host}_RUSTFLAGS', overlay)
+        self.assertIn('export RUSTFLAGS=', overlay)
         self.assertIn('-C link-arg=$hermes_unwind_archive', overlay)
         self.assertIn('export TERMUX_ON_DEVICE_BUILD="$hermes_original_on_device"', overlay)
         self.assertIn('unset TERMUX_APP_PACKAGE_MANAGER', overlay)

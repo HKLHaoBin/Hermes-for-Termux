@@ -78,7 +78,7 @@
       "target": "packages/librav1e/build.sh",
       "overlay": "policy/termux-codec-dependency-overrides/librav1e.build.sh",
       "base_sha256": "9daeeb7e9a781f05980465ae282db28bd1ccf38fad9788fc67d5a197e35a7f0c",
-      "overlay_sha256": "f3b95fe26fea43354581fe7738231db4ee27360f9d3869eecfebdf9e0ec8fee8",
+      "overlay_sha256": "571b63644c15ce7e175a54641602facccaef4f4c0fc23ebe154cd4434a76fb0c",
       "source_url": "https://github.com/xiph/rav1e/archive/refs/tags/v0.8.1.tar.gz",
       "source_sha256": "06d1523955fb6ed9cf9992eace772121067cca7e8926988a1ee16492febbe01e",
       "source_size": 3040879,
