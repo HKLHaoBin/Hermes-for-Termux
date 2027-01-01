@@ -140,6 +140,10 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('termux_error_exit', overlay)
         self.assertIn('rm -f "$TERMUX_PREFIX/lib/libaom.so" "$TERMUX_PREFIX/lib/libaom.so.3"', overlay)
         self.assertIn('mv "$hermes_libaom_real" "$TERMUX_PREFIX/lib/libaom.so"', overlay)
+        self.assertIn('TERMUX_PREFIX/lib/cmake/AOM', overlay)
+        self.assertIn('grep -rl -- "$hermes_libaom_real"', overlay)
+        self.assertIn('sed -i', overlay)
+        self.assertIn('stale libaom CMake reference', overlay)
         self.assertNotIn('find ', overlay)
 
     def test_locked_policy_pins_librav1e_android_rust_override(self):

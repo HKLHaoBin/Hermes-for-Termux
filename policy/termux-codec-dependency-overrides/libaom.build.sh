@@ -45,4 +45,20 @@ termux_step_post_make_install() {
 	fi
 	rm -f "$TERMUX_PREFIX/lib/libaom.so" "$TERMUX_PREFIX/lib/libaom.so.3"
 	mv "$hermes_libaom_real" "$TERMUX_PREFIX/lib/libaom.so"
+
+	local hermes_libaom_config_dir="$TERMUX_PREFIX/lib/cmake/AOM"
+	local hermes_libaom_config_refs=
+	if [ -d "$hermes_libaom_config_dir" ]; then
+		hermes_libaom_config_refs=$(grep -rl -- "$hermes_libaom_real" "$hermes_libaom_config_dir" || true)
+		if [ -n "$hermes_libaom_config_refs" ]; then
+			while IFS= read -r hermes_libaom_config; do
+				sed -i "s|$hermes_libaom_real|$TERMUX_PREFIX/lib/libaom.so|g" "$hermes_libaom_config"
+			done <<EOF
+$hermes_libaom_config_refs
+EOF
+		fi
+		if grep -R -q -- "$hermes_libaom_real" "$hermes_libaom_config_dir"; then
+			termux_error_exit "stale libaom CMake reference"
+		fi
+	fi
 }
