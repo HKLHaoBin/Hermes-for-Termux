@@ -20,13 +20,13 @@ share/man/man1/ffplay*
 termux_step_pre_configure() {
 	# The downloaded texinfo package is a target Android Perl script.  FFmpeg's
 	# configure probes makeinfo while running on the native ARM64 builder, so
-	# invoke the same packaged texi2any program with the builder's Perl.
-	local hermes_host_perl
-	hermes_host_perl="$(PATH=/usr/bin:/bin command -v perl)" || \
-		termux_error_exit "native Perl is required for the FFmpeg documentation probe"
+	# invoke the same packaged texi2any program with the packaged Perl explicitly.
+	local hermes_termux_perl="$TERMUX_PREFIX/bin/perl"
+	"$hermes_termux_perl" -e 'exit 0' || \
+		termux_error_exit "Termux Perl is required for the FFmpeg documentation probe"
 	cat > "$TERMUX_PKG_TMPDIR/makeinfo" <<EOF
 #!/bin/sh
-exec "$hermes_host_perl" "$TERMUX_PREFIX/bin/texi2any" "\$@"
+exec "$hermes_termux_perl" "$TERMUX_PREFIX/bin/texi2any" "\$@"
 EOF
 	chmod 755 "$TERMUX_PKG_TMPDIR/makeinfo"
 	PATH="$TERMUX_PKG_TMPDIR:$PATH"

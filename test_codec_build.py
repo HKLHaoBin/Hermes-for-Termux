@@ -122,8 +122,9 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('TERMUX_PKG_BUILD_DEPENDS="opencl-headers, vulkan-headers, texinfo"', overlay)
 
         self.assertIn('termux_step_pre_configure()', overlay)
-        self.assertIn('hermes_host_perl="$(PATH=/usr/bin:/bin command -v perl)"', overlay)
-        self.assertIn('exec "$hermes_host_perl" "$TERMUX_PREFIX/bin/texi2any" "\\$@"', overlay)
+        self.assertIn('hermes_termux_perl="$TERMUX_PREFIX/bin/perl"', overlay)
+        self.assertIn('"$hermes_termux_perl" -e \'exit 0\'', overlay)
+        self.assertIn('exec "$hermes_termux_perl" "$TERMUX_PREFIX/bin/texi2any" "\\$@"', overlay)
         self.assertIn('PATH="$TERMUX_PKG_TMPDIR:$PATH"', overlay)
 
     def test_locked_policy_pins_librav1e_android_rust_override(self):
