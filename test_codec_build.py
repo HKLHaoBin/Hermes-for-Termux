@@ -168,6 +168,51 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('mv "$hermes_libde265_real" "$TERMUX_PREFIX/lib/libde265.so"', overlay)
         self.assertNotIn('find ', overlay)
 
+    def test_locked_policy_pins_libvidstab_flat_shared_library_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libvidstab'
+                and row['target'] == 'packages/libvidstab/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         'aab068b22e5733cabbd5c49985f2a8370e69030c2fa349398b0796a31e3d4c09')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libvidstab.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('termux_step_post_make_install()', overlay)
+        self.assertIn('"$TERMUX_PREFIX"/lib/libvidstab.so.*', overlay)
+        self.assertIn('termux_error_exit', overlay)
+        self.assertIn('rm -f "$TERMUX_PREFIX/lib/libvidstab.so"', overlay)
+        self.assertIn('mv "$hermes_libvidstab_real" "$TERMUX_PREFIX/lib/libvidstab.so"', overlay)
+        self.assertNotIn('find ', overlay)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'),
+                         'requires a POSIX shell')
+    def test_libvidstab_override_flattens_versioned_shared_library(self):
+        policy = MODULE['load_builder_policy']()
+        row = next(row for row in policy['dependency_overrides']
+                   if row['package'] == 'libvidstab')
+        overlay = Path(__file__).parent / row['overlay']
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory) / 'prefix'
+            lib = prefix / 'lib'
+            lib.mkdir(parents=True)
+            versioned = lib / 'libvidstab.so.1.2'
+            payload = b'vidstab shared library fixture'
+            versioned.write_bytes(payload)
+            (lib / 'libvidstab.so').symlink_to(versioned.name)
+            environment = os.environ.copy()
+            environment['TERMUX_PREFIX'] = prefix.as_posix()
+            script = f'set -euo pipefail; source {shlex.quote(overlay.as_posix())}; termux_step_post_make_install'
+            result = subprocess.run(['bash', '-c', script], env=environment,
+                                    capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            flattened = lib / 'libvidstab.so'
+            self.assertTrue(flattened.is_file())
+            self.assertFalse(flattened.is_symlink())
+            self.assertEqual(flattened.read_bytes(), payload)
+            self.assertFalse(versioned.exists())
+
     def test_locked_policy_pins_libjxl_flat_shared_library_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']

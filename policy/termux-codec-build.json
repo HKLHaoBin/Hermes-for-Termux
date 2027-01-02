@@ -140,6 +140,17 @@
       "cache_name": "libtheora-1.2.0.tar.gz"
     },
     {
+      "package": "libvidstab",
+      "target": "packages/libvidstab/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libvidstab.build.sh",
+      "base_sha256": "aab068b22e5733cabbd5c49985f2a8370e69030c2fa349398b0796a31e3d4c09",
+      "overlay_sha256": "e53b82f3a7c202b159c3ec131bf85e4516ce16e978395b7815a5e981dd2591a5",
+      "source_url": "https://github.com/georgmartius/vid.stab/archive/refs/tags/v1.1.2.tar.gz",
+      "source_sha256": "96db34d48a9e3aa13736a48744b56dfb76731ac9bb5193c716de8534c9fd709d",
+      "source_size": 131556,
+      "cache_name": "v1.1.2.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
