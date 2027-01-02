@@ -129,6 +129,17 @@
       "cache_name": "opus-1.6.1.tar.gz"
     },
     {
+      "package": "libtheora",
+      "target": "packages/libtheora/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libtheora.build.sh",
+      "base_sha256": "c6f283d9aacfd22e7de3b45cfe54e0c9b28753b6c9993f2ca87868da05894e77",
+      "overlay_sha256": "7bbd7f1ef17d5fd5f46815311aa1e10e5939b8a04157137c70cbe6bafca6482d",
+      "source_url": "https://downloads.xiph.org/releases/theora/libtheora-1.2.0.tar.gz",
+      "source_sha256": "279327339903b544c28a92aeada7d0dcfd0397b59c2f368cc698ac56f515906e",
+      "source_size": 2535283,
+      "cache_name": "libtheora-1.2.0.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",

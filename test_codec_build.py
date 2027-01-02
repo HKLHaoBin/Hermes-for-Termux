@@ -213,6 +213,20 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('TERMUX_PKG_EXTRA_CONFIGURE_ARGS="--disable-extra-programs --disable-doc"', overlay)
         self.assertNotIn('termux_step_post_make_install()', overlay)
 
+    def test_locked_policy_pins_libtheora_disable_docs_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libtheora'
+                and row['target'] == 'packages/libtheora/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         'c6f283d9aacfd22e7de3b45cfe54e0c9b28753b6c9993f2ca87868da05894e77')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libtheora.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('TERMUX_PKG_EXTRA_CONFIGURE_ARGS="--disable-examples --disable-doc"', overlay)
+        self.assertNotIn('termux_step_post_make_install()', overlay)
+
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
