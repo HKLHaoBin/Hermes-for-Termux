@@ -307,6 +307,72 @@ class CodecBuildTests(unittest.TestCase):
                 for name in names:
                     self.assertIn(f'{name}.so"', content)
 
+    def test_locked_policy_pins_libx265_flat_shared_library_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libx265'
+                and row['target'] == 'packages/libx265/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         'f3756d9bd27ae5157eed59eb6e11e674543ac06259e14dc134b2883f6376c362')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libx265.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('termux_step_post_make_install()', overlay)
+        self.assertIn('for hermes_libx265_candidate in "$TERMUX_PREFIX"/lib/libx265.so.*', overlay)
+        self.assertIn('termux_error_exit', overlay)
+        self.assertIn('patchelf --set-soname libx265.so "$hermes_libx265_real"', overlay)
+        self.assertIn('patchelf --print-soname "$hermes_libx265_real"', overlay)
+        self.assertIn('rm -f "$TERMUX_PREFIX/lib/libx265.so"', overlay)
+        self.assertIn('mv "$hermes_libx265_real" "$TERMUX_PREFIX/lib/libx265.so"', overlay)
+        self.assertNotIn('find ', overlay)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'),
+                         'requires a POSIX shell')
+    def test_libx265_override_flattens_versioned_shared_library(self):
+        policy = MODULE['load_builder_policy']()
+        row = next(row for row in policy['dependency_overrides']
+                   if row['package'] == 'libx265'
+                   and row['target'] == 'packages/libx265/build.sh')
+        overlay = Path(__file__).parent / row['overlay']
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory) / 'prefix'
+            lib = prefix / 'lib'
+            tools = prefix / 'tools'
+            lib.mkdir(parents=True)
+            tools.mkdir(parents=True)
+            patchelf = tools / 'patchelf'
+            patchelf.write_text(
+                '#!/usr/bin/env bash\n'
+                'set -euo pipefail\n'
+                'state="${PATCHELF_STATE:?}"\n'
+                'case "$1" in\n'
+                '  --set-soname) printf "%s" "$2" > "$state" ;;\n'
+                '  --print-soname) cat "$state" ;;\n'
+                '  *) exit 2 ;;\n'
+                'esac\n', encoding='utf-8')
+            patchelf.chmod(0o755)
+            versioned = lib / 'libx265.so.217'
+            payload = b'libx265 shared library fixture'
+            versioned.write_bytes(payload)
+            (lib / 'libx265.so').symlink_to(versioned.name)
+            (lib / 'libx265.so.0').symlink_to(versioned.name)
+            environment = os.environ.copy()
+            environment['TERMUX_PREFIX'] = prefix.as_posix()
+            environment['PATCHELF_STATE'] = (prefix / 'patchelf.soname').as_posix()
+            environment['PATH'] = tools.as_posix() + os.pathsep + environment['PATH']
+            script = f'set -euo pipefail; source {shlex.quote(overlay.as_posix())}; termux_step_post_make_install'
+            result = subprocess.run(['bash', '-c', script], env=environment,
+                                    capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            self.assertEqual((prefix / 'patchelf.soname').read_text(encoding='utf-8'), 'libx265.so')
+            flattened = lib / 'libx265.so'
+            self.assertTrue(flattened.is_file())
+            self.assertFalse(flattened.is_symlink())
+            self.assertEqual(flattened.read_bytes(), payload)
+            self.assertFalse((lib / 'libx265.so.0').exists())
+            self.assertFalse(any(lib.glob('libx265.so.*')))
+
     def test_locked_policy_pins_libopencore_amr_license_file_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']

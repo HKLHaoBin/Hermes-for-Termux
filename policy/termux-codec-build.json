@@ -163,6 +163,17 @@
     },
     {
       "package": "libx265",
+      "target": "packages/libx265/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libx265.build.sh",
+      "base_sha256": "f3756d9bd27ae5157eed59eb6e11e674543ac06259e14dc134b2883f6376c362",
+      "overlay_sha256": "21c41e66a5b89f40ee8c3a27857e6bc12d34b678b6e9aa0aeb99f3297ef0e19d",
+      "source_url": "https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz",
+      "source_sha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+      "source_size": 2052112,
+      "cache_name": "x265_4.3.tar.gz"
+    },
+    {
+      "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
       "base_sha256": "109eff27bc6c0340b45e470ce5d81047df5a9df594c7e11de44ab6305d927909",
