@@ -107,6 +107,17 @@
       "cache_name": "v0.12.0.tar.gz"
     },
     {
+      "package": "libopencore-amr",
+      "target": "packages/libopencore-amr/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libopencore-amr.build.sh",
+      "base_sha256": "47bfa248f6b0bc3e4f01d1c40751e0a9cf93642ae78fe380db9d523544aa6b7b",
+      "overlay_sha256": "c5b996e9e9043588d369e1f630c2677223da15bf5084c76a3937ebc1a913d39c",
+      "source_url": "https://downloads.sourceforge.net/project/opencore-amr/opencore-amr/opencore-amr-0.1.6.tar.gz",
+      "source_sha256": "483eb4061088e2b34b358e47540b5d495a96cd468e361050fae615b1809dc4a1",
+      "source_size": 939179,
+      "cache_name": "opencore-amr-0.1.6.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",

@@ -185,6 +185,20 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('mv "$hermes_libjxl_real" "$TERMUX_PREFIX/lib/$hermes_libjxl_name.so"', overlay)
         self.assertNotIn('find ', overlay)
 
+    def test_locked_policy_pins_libopencore_amr_license_file_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libopencore-amr'
+                and row['target'] == 'packages/libopencore-amr/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         '47bfa248f6b0bc3e4f01d1c40751e0a9cf93642ae78fe380db9d523544aa6b7b')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libopencore-amr.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('TERMUX_PKG_LICENSE_FILE="LICENSE"', overlay)
+        self.assertNotIn('termux_step_post_make_install()', overlay)
+
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
