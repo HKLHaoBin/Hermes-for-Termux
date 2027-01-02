@@ -231,6 +231,66 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('mv "$hermes_libjxl_real" "$TERMUX_PREFIX/lib/$hermes_libjxl_name.so"', overlay)
         self.assertNotIn('find ', overlay)
 
+    def test_locked_policy_pins_libwebp_flat_shared_library_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'libwebp'
+                and row['target'] == 'packages/libwebp/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         '861d2cf5d1c5b07e2d135e7842662cf8aa87a8ea5ae49b17c81d9eb5b087de79')
+        self.assertEqual(rows[0]['overlay'],
+                         'policy/termux-codec-dependency-overrides/libwebp.build.sh')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        self.assertIn('termux_step_post_make_install()', overlay)
+        self.assertIn('for hermes_libwebp_name in libsharpyuv libwebp libwebpdecoder libwebpdemux libwebpmux', overlay)
+        self.assertIn('"$TERMUX_PREFIX"/lib/"$hermes_libwebp_name".so.*', overlay)
+        self.assertIn('if [ -L "$hermes_libwebp_candidate" ]', overlay)
+        self.assertIn('termux_error_exit', overlay)
+        self.assertIn('rm -f "$TERMUX_PREFIX/lib/$hermes_libwebp_name.so"', overlay)
+        self.assertIn('mv "$hermes_libwebp_real" "$TERMUX_PREFIX/lib/$hermes_libwebp_name.so"', overlay)
+        self.assertNotIn('find ', overlay)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'),
+                         'requires a POSIX shell')
+    def test_libwebp_override_flattens_all_versioned_shared_libraries(self):
+        policy = MODULE['load_builder_policy']()
+        row = next(row for row in policy['dependency_overrides']
+                   if row['package'] == 'libwebp')
+        overlay = Path(__file__).parent / row['overlay']
+        names = {
+            'libsharpyuv': '0.1.2',
+            'libwebp': '7.2.0',
+            'libwebpdecoder': '3.2.0',
+            'libwebpdemux': '2.0.17',
+            'libwebpmux': '3.1.2',
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory) / 'prefix'
+            lib = prefix / 'lib'
+            lib.mkdir(parents=True)
+            payloads = {}
+            for name, version in names.items():
+                versioned = lib / f'{name}.so.{version}'
+                payload = f'{name} shared library fixture'.encode()
+                payloads[name] = payload
+                versioned.write_bytes(payload)
+                (lib / f'{name}.so').symlink_to(versioned.name)
+                (lib / f'{name}.so.0').symlink_to(versioned.name)
+            environment = os.environ.copy()
+            environment['TERMUX_PREFIX'] = prefix.as_posix()
+            script = f'set -euo pipefail; source {shlex.quote(overlay.as_posix())}; termux_step_post_make_install'
+            result = subprocess.run(['bash', '-c', script], env=environment,
+                                    capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            for name, payload in payloads.items():
+                flattened = lib / f'{name}.so'
+                self.assertTrue(flattened.is_file())
+                self.assertFalse(flattened.is_symlink())
+                self.assertEqual(flattened.read_bytes(), payload)
+                self.assertFalse((lib / f'{name}.so.0').exists())
+                self.assertFalse(any(lib.glob(f'{name}.so.*')))
+
     def test_locked_policy_pins_libopencore_amr_license_file_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']

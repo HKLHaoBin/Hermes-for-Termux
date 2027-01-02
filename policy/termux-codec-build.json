@@ -151,6 +151,17 @@
       "cache_name": "v1.1.2.tar.gz"
     },
     {
+      "package": "libwebp",
+      "target": "packages/libwebp/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libwebp.build.sh",
+      "base_sha256": "861d2cf5d1c5b07e2d135e7842662cf8aa87a8ea5ae49b17c81d9eb5b087de79",
+      "overlay_sha256": "c3050a7374589a91275d8a5926e7b4f7760c20ba22bd0f139178876a5052d35e",
+      "source_url": "https://github.com/webmproject/libwebp/archive/v1.6.0-rc1.tar.gz",
+      "source_sha256": "a8822fbd36e43fa1e5a83a7104d86c5be8692cee1e323d57030b5562ef884a8a",
+      "source_size": 3833460,
+      "cache_name": "v1.6.0-rc1.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
