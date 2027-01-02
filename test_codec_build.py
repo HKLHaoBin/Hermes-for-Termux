@@ -249,6 +249,10 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('termux_error_exit', overlay)
         self.assertIn('rm -f "$TERMUX_PREFIX/lib/$hermes_libwebp_name.so"', overlay)
         self.assertIn('mv "$hermes_libwebp_real" "$TERMUX_PREFIX/lib/$hermes_libwebp_name.so"', overlay)
+        self.assertIn('WebPTargets-release.cmake', overlay)
+        self.assertIn('WebPTargets.cmake', overlay)
+        self.assertIn('sed -E -i', overlay)
+        self.assertIn('libsharpyuv\\.so\\.[0-9.]+', overlay)
         self.assertNotIn('find ', overlay)
 
     @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'),
@@ -268,7 +272,9 @@ class CodecBuildTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             prefix = Path(directory) / 'prefix'
             lib = prefix / 'lib'
+            cmake = prefix / 'share' / 'WebP' / 'cmake'
             lib.mkdir(parents=True)
+            cmake.mkdir(parents=True)
             payloads = {}
             for name, version in names.items():
                 versioned = lib / f'{name}.so.{version}'
@@ -277,6 +283,11 @@ class CodecBuildTests(unittest.TestCase):
                 versioned.write_bytes(payload)
                 (lib / f'{name}.so').symlink_to(versioned.name)
                 (lib / f'{name}.so.0').symlink_to(versioned.name)
+            cmake_text = '\n'.join(
+                f'IMPORTED_LOCATION_RELEASE "{lib.as_posix()}/{name}.so.{version}"'
+                for name, version in names.items()) + '\n'
+            for config in ('WebPTargets.cmake', 'WebPTargets-release.cmake'):
+                (cmake / config).write_text(cmake_text, encoding='utf-8')
             environment = os.environ.copy()
             environment['TERMUX_PREFIX'] = prefix.as_posix()
             script = f'set -euo pipefail; source {shlex.quote(overlay.as_posix())}; termux_step_post_make_install'
@@ -290,6 +301,11 @@ class CodecBuildTests(unittest.TestCase):
                 self.assertEqual(flattened.read_bytes(), payload)
                 self.assertFalse((lib / f'{name}.so.0').exists())
                 self.assertFalse(any(lib.glob(f'{name}.so.*')))
+            for config in ('WebPTargets.cmake', 'WebPTargets-release.cmake'):
+                content = (cmake / config).read_text(encoding='utf-8')
+                self.assertNotRegex(content, r'lib(?:sharpyuv|webp(?:decoder|demux|mux)?)\.so\.[0-9.]+')
+                for name in names:
+                    self.assertIn(f'{name}.so"', content)
 
     def test_locked_policy_pins_libopencore_amr_license_file_override(self):
         policy = MODULE['load_builder_policy']()

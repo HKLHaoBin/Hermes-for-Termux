@@ -63,4 +63,20 @@ termux_step_post_make_install() {
 		done
 		mv "$hermes_libwebp_real" "$TERMUX_PREFIX/lib/$hermes_libwebp_name.so"
 	done
+
+	local hermes_libwebp_cmake
+	for hermes_libwebp_cmake in \
+		"$TERMUX_PREFIX/share/WebP/cmake/WebPTargets.cmake" \
+		"$TERMUX_PREFIX/share/WebP/cmake/WebPTargets-release.cmake"; do
+		if [ ! -f "$hermes_libwebp_cmake" ]; then
+			termux_error_exit "WebP CMake target file missing: $hermes_libwebp_cmake"
+		fi
+		sed -E -i \
+			-e 's@libsharpyuv\.so\.[0-9.]+@libsharpyuv.so@g' \
+			-e 's@libwebp\.so\.[0-9.]+@libwebp.so@g' \
+			-e 's@libwebpdecoder\.so\.[0-9.]+@libwebpdecoder.so@g' \
+			-e 's@libwebpdemux\.so\.[0-9.]+@libwebpdemux.so@g' \
+			-e 's@libwebpmux\.so\.[0-9.]+@libwebpmux.so@g' \
+			"$hermes_libwebp_cmake"
+	done
 }
