@@ -118,6 +118,17 @@
       "cache_name": "opencore-amr-0.1.6.tar.gz"
     },
     {
+      "package": "libopus",
+      "target": "packages/libopus/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/libopus.build.sh",
+      "base_sha256": "506864953b68ca89134497aac5b62e761e80ef8a15492bc57292b2ee288a74ab",
+      "overlay_sha256": "08852818c2fac444b52547ea0f0deac5ceea91ec46f941b5be322cb4c3fdd197",
+      "source_url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+      "source_sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+      "source_size": 10472813,
+      "cache_name": "opus-1.6.1.tar.gz"
+    },
+    {
       "package": "libx265",
       "target": "packages/libx265/backport-aac5f91.patch",
       "overlay": "policy/termux-codec-dependency-overrides/libx265-backport-aac5f91.patch",
