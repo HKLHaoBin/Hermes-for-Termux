@@ -6,6 +6,7 @@ import os
 import re
 import runpy
 import shlex
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -225,7 +226,36 @@ class CodecBuildTests(unittest.TestCase):
                          'policy/termux-codec-dependency-overrides/libtheora.build.sh')
         overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
         self.assertIn('TERMUX_PKG_EXTRA_CONFIGURE_ARGS="--disable-examples --disable-doc"', overlay)
+        self.assertIn('termux_step_pre_configure()', overlay)
+        self.assertIn('rm -rf -- "$TERMUX_PKG_SRCDIR/doc/libtheora/html"', overlay)
+        self.assertIn('rm -rf -- "$TERMUX_PKG_SRCDIR/doc/libtheora/latex"', overlay)
         self.assertNotIn('termux_step_post_make_install()', overlay)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'),
+                         'requires a POSIX shell')
+    def test_libtheora_override_removes_prebuilt_api_docs(self):
+        policy = MODULE['load_builder_policy']()
+        row = next(row for row in policy['dependency_overrides']
+                   if row['package'] == 'libtheora')
+        overlay = Path(__file__).parent / row['overlay']
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            html = source / 'doc' / 'libtheora' / 'html'
+            latex = source / 'doc' / 'libtheora' / 'latex'
+            html.mkdir(parents=True)
+            latex.mkdir(parents=True)
+            (html / 'index.html').write_text('generated', encoding='utf-8')
+            (latex / 'refman.tex').write_text('generated', encoding='utf-8')
+            (source / 'doc' / 'color.html').write_text('static', encoding='utf-8')
+            environment = os.environ.copy()
+            environment['TERMUX_PKG_SRCDIR'] = source.as_posix()
+            script = f'set -euo pipefail; source {shlex.quote(overlay.as_posix())}; termux_step_pre_configure'
+            result = subprocess.run(['bash', '-c', script], env=environment,
+                                    capture_output=True, text=True, timeout=3, check=False)
+            self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+            self.assertFalse(html.exists())
+            self.assertFalse(latex.exists())
+            self.assertTrue((source / 'doc' / 'color.html').is_file())
 
     def test_locked_policy_pins_librav1e_android_rust_override(self):
         policy = MODULE['load_builder_policy']()
