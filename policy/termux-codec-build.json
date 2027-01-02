@@ -193,6 +193,17 @@
       "source_sha256": "06d1523955fb6ed9cf9992eace772121067cca7e8926988a1ee16492febbe01e",
       "source_size": 3040879,
       "cache_name": "v0.8.1.tar.gz"
+    },
+    {
+      "package": "rubberband",
+      "target": "packages/rubberband/build.sh",
+      "overlay": "policy/termux-codec-dependency-overrides/rubberband.build.sh",
+      "base_sha256": "2b0b8fd70fd1ee5dcc1a3adb4108ad3d86d2125833c022c03f61d29f2c4b98cd",
+      "overlay_sha256": "177ae4f995ab133d8dc852c9056e8b299c12810b103fc72d09e94013cdb8a76e",
+      "source_url": "https://breakfastquay.com/files/releases/rubberband-4.0.0.tar.bz2",
+      "source_sha256": "af050313ee63bc18b35b2e064e5dce05b276aaf6d1aa2b8a82ced1fe2f8028e9",
+      "source_size": 236705,
+      "cache_name": "rubberband-4.0.0.tar.bz2"
     }
   ]
 }

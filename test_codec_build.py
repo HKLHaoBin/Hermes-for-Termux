@@ -213,6 +213,37 @@ class CodecBuildTests(unittest.TestCase):
             self.assertEqual(flattened.read_bytes(), payload)
             self.assertFalse(versioned.exists())
 
+    def test_locked_policy_pins_rubberband_jni_override(self):
+        policy = MODULE['load_builder_policy']()
+        rows = [row for row in policy['dependency_overrides']
+                if row['package'] == 'rubberband'
+                and row['target'] == 'packages/rubberband/build.sh']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['base_sha256'],
+                         '2b0b8fd70fd1ee5dcc1a3adb4108ad3d86d2125833c022c03f61d29f2c4b98cd')
+        self.assertEqual(rows[0]['source_url'],
+                         'https://breakfastquay.com/files/releases/rubberband-4.0.0.tar.bz2')
+        self.assertEqual(rows[0]['source_sha256'],
+                         'af050313ee63bc18b35b2e064e5dce05b276aaf6d1aa2b8a82ced1fe2f8028e9')
+        overlay = (Path(__file__).parent / rows[0]['overlay']).read_text(encoding='utf-8')
+        for recipe_line in (
+                'TERMUX_PKG_HOMEPAGE=https://breakfastquay.com/rubberband/',
+                'TERMUX_PKG_DESCRIPTION="An audio time-stretching and pitch-shifting library and utility program"',
+                'TERMUX_PKG_LICENSE="GPL-2.0"',
+                'TERMUX_PKG_MAINTAINER="@termux"',
+                'TERMUX_PKG_VERSION="4.0.0"',
+                'TERMUX_PKG_REVISION=1',
+                'TERMUX_PKG_SRCURL="https://breakfastquay.com/files/releases/rubberband-${TERMUX_PKG_VERSION}.tar.bz2"',
+                'TERMUX_PKG_SHA256=af050313ee63bc18b35b2e064e5dce05b276aaf6d1aa2b8a82ced1fe2f8028e9',
+                'TERMUX_PKG_AUTO_UPDATE=true',
+                'TERMUX_PKG_DEPENDS="fftw, libc++, libsamplerate, libsndfile"',
+        ):
+            self.assertIn(recipe_line, overlay)
+        self.assertIn('TERMUX_PKG_EXTRA_CONFIGURE_ARGS', overlay)
+        self.assertIn('-Dfft=fftw', overlay)
+        self.assertIn('-Dresampler=libsamplerate', overlay)
+        self.assertIn('-Djni=enabled', overlay)
+
     def test_locked_policy_pins_libjxl_flat_shared_library_override(self):
         policy = MODULE['load_builder_policy']()
         rows = [row for row in policy['dependency_overrides']
@@ -817,6 +848,8 @@ class CodecBuildTests(unittest.TestCase):
         self.assertIn('util-linux', inventory)
         self.assertIn('termux-elf-cleaner', install)
         self.assertIn('termux-elf-cleaner', inventory)
+        self.assertIn('openjdk-21', install)
+        self.assertIn('openjdk-21', inventory)
         self.assertNotIn('fuse-overlayfs', install)
         self.assertNotIn('fuse-overlayfs', inventory)
 
